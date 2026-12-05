@@ -206,26 +206,6 @@ export default function StandardBookingTopBar({
               {/* Navigation buttons */}
               <div className="flex gap-1.5 items-center">
                 
-                {/* 🔔 รอตรวจสลิป (Pending Approvals Button) */}
-                <button
-                  type="button"
-                  onClick={onOpenPendingApprovals}
-                  className={`px-2.5 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all shadow-xs cursor-pointer border ${
-                    pendingCount > 0
-                      ? 'bg-amber-600 hover:bg-amber-700 text-white border-amber-700 animate-pulse'
-                      : 'bg-[#FFFDF9] hover:bg-amber-50 text-[#8B4513] border-[#8B4513]/30'
-                  }`}
-                  title="ดูรายการจองรอตรวจสลิป / อนุมัติ"
-                >
-                  <Bell className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">รอตรวจสลิป</span>
-                  {pendingCount > 0 && (
-                    <span className="px-1.5 py-0.2 rounded-full bg-red-600 text-white text-[10px] font-black">
-                      {pendingCount}
-                    </span>
-                  )}
-                </button>
-
                 {/* Admin Management Dropdown */}
                 <div className="relative">
                   <button 

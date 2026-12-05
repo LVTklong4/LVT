@@ -71,30 +71,6 @@ export default function MobileBottomNav({
                 type="button"
                 onClick={() => {
                   setShowMoreMenu(false);
-                  onOpenPendingApprovals?.();
-                }}
-                className="p-3 bg-amber-500 hover:bg-amber-600 text-white active:scale-95 rounded-xl flex items-center justify-between shadow-xs transition-all cursor-pointer text-left col-span-2"
-              >
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-lg bg-amber-600 flex items-center justify-center text-white shrink-0 font-bold">
-                    <Bell className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <div className="font-black text-white">🔔 รอตรวจสลิป / อนุมัติ</div>
-                    <div className="text-[10px] text-amber-100 font-medium">จัดการรายการจองรายวัน</div>
-                  </div>
-                </div>
-                {unpaidCount > 0 && (
-                  <span className="px-2 py-0.5 rounded-full bg-red-600 text-white text-xs font-black">
-                    {unpaidCount}
-                  </span>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setShowMoreMenu(false);
                   onOpenOffGrid?.();
                 }}
                 className="p-3 bg-white hover:bg-amber-50 active:scale-95 border border-[#8B4513]/15 rounded-xl flex items-center gap-2.5 shadow-2xs transition-all cursor-pointer text-left"
