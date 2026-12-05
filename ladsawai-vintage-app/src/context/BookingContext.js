@@ -78,6 +78,7 @@ export function BookingProvider({ children }) {
   const [selectedDate, setSelectedDate] = useState('');
   const [dateOffset, setDateOffset] = useState(0);
   const [quickDates, setQuickDates] = useState([]);
+  const [closedMarketDate, setClosedMarketDate] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
   const [highlightedStall, setHighlightedStall] = useState(null);
@@ -343,10 +344,35 @@ export function BookingProvider({ children }) {
     };
   }, [selectedDate, fetchAllMonthly]);
 
+  const getLocalTodayStr = () => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const dayNum = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${dayNum}`;
+  };
+
+  const isLocalMarketClosed = (dateStr) => {
+    if (closedMarketDate === dateStr) return true;
+    if (typeof window === 'undefined') return false;
+    try {
+      const raw = localStorage.getItem(`daily_closing_${dateStr}`);
+      if (!raw) return false;
+      const parsed = JSON.parse(raw);
+      return parsed?.status === 'CLOSED';
+    } catch {
+      return false;
+    }
+  };
+
   const initDates = () => {
-    const today = new Date();
-    // Check cutoff (e.g. 19:00)
-    if (today.getHours() >= 19) {
+    const now = new Date();
+    const todayStr = getLocalTodayStr();
+    const todayClosed = isLocalMarketClosed(todayStr);
+
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    // ผังฝั่งเจ้าหน้าที่ยังคงอยู่จนถึงเที่ยงคืน หรือหายไปทันทีหลังปิดยอดตลาดประจำวันแล้ว
+    if (todayClosed) {
       today.setDate(today.getDate() + 1);
     }
     
@@ -386,8 +412,8 @@ export function BookingProvider({ children }) {
     const activeDates = dates.slice(dateOffset, dateOffset + 4);
     setQuickDates(activeDates);
     
-    // Set initial date if not set
-    if (!selectedDate && activeDates.length > 0) {
+    // Set initial date if not set, or advance to next market day if today's closing was just completed
+    if (activeDates.length > 0 && (!selectedDate || (todayClosed && selectedDate === todayStr))) {
       setSelectedDate(activeDates[0].dateStr);
     }
   };
@@ -395,7 +421,60 @@ export function BookingProvider({ children }) {
   useEffect(() => {
     initDates();
     fetchStandbyList();
-  }, [dateOffset]);
+  }, [dateOffset, closedMarketDate]);
+
+  // Check remote Market Daily Closing status for today & listen for closing / midnight rollover
+  useEffect(() => {
+    const checkTodayMarketClosing = async () => {
+      const todayStr = getLocalTodayStr();
+      try {
+        const res = await fetch(`/api/finance/daily-closing?date=${todayStr}`);
+        if (res.ok) {
+          const json = await res.json();
+          const rec = json?.data;
+          const hasMarketNumbers =
+            rec &&
+            rec.status === 'CLOSED' &&
+            ((rec.counted_cash !== null && rec.counted_cash !== undefined) ||
+              (rec.float_amount !== null && rec.float_amount !== undefined) ||
+              (rec.system_cash_in !== null && rec.system_cash_in !== undefined) ||
+              (rec.system_daily_income !== null && rec.system_daily_income !== undefined));
+          if (hasMarketNumbers) {
+            setClosedMarketDate(todayStr);
+          }
+        }
+      } catch (err) {
+        console.warn('Could not check today market closing status:', err?.message);
+      }
+    };
+
+    checkTodayMarketClosing();
+
+    const handleClosingSaved = (e) => {
+      const savedDate = e?.detail?.date;
+      if (savedDate === getLocalTodayStr()) {
+        setClosedMarketDate(savedDate);
+      }
+    };
+
+    // Midnight rollover check (if browser stays open past 00:00)
+    let lastKnownDay = getLocalTodayStr();
+    const midnightTimer = setInterval(() => {
+      const currentDay = getLocalTodayStr();
+      if (currentDay !== lastKnownDay) {
+        lastKnownDay = currentDay;
+        setClosedMarketDate(null);
+        initDates();
+        checkTodayMarketClosing();
+      }
+    }, 60000);
+
+    window.addEventListener('lvt_market_daily_closing_saved', handleClosingSaved);
+    return () => {
+      clearInterval(midnightTimer);
+      window.removeEventListener('lvt_market_daily_closing_saved', handleClosingSaved);
+    };
+  }, []);
 
   const showAlert = (message, title = 'แจ้งเตือน', isError = false) => {
     if (alertTimeoutRef.current) {
@@ -510,7 +589,26 @@ export function BookingProvider({ children }) {
           }
         }
 
-        setBookings(res?.data || []);
+        let activeBookings = res?.data || [];
+        try {
+          const holdRes = await fetch(`/api/booking/daily-hold?date=${selectedDate}`);
+          if (holdRes.ok) {
+            const holdJson = await holdRes.json();
+            if (holdJson.success && Array.isArray(holdJson.activeHolds)) {
+              const existingIds = new Set(activeBookings.map(b => b.id));
+              for (const hold of holdJson.activeHolds) {
+                if (!existingIds.has(hold.id)) {
+                  activeBookings = [...activeBookings, hold];
+                  existingIds.add(hold.id);
+                }
+              }
+            }
+          }
+        } catch (holdErr) {
+          // Ignore network errors in offline/local testing
+        }
+
+        setBookings(activeBookings);
       }
     } catch (e) {
       console.error("Error fetching date data:", e);

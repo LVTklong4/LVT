@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import CustomerDailyBookingOptions from './CustomerDailyBookingOptions';
 import { useBooking } from '@/context/BookingContext';
 import { useAuthAdmin } from '@/context/AuthAdminContext';
 import { cleanStallName, parseNumber, formatPrice } from '@/utils/numberHelper';
@@ -82,7 +83,7 @@ export default function BookingDetailModal({
         {/* Modal Body */}
         {!adminUser ? (
           // Customer / Guest Modal View
-          <div className="p-6 flex flex-col gap-4 text-center">
+          <div className="p-6 flex flex-col gap-4 text-center overflow-y-auto min-h-0">
             <div className="bg-gradient-to-br from-[#FAEBD7] to-amber-50/40 p-6 rounded-2xl border border-amber-200/80 shadow-sm flex flex-col items-center justify-center relative overflow-hidden group">
               <div className="w-16 h-16 rounded-full bg-white flex items-center justify-center mb-3 shadow-sm border border-amber-100 flex-shrink-0">
                 {selectedStall.type === 'อาหาร' ? (
@@ -138,6 +139,9 @@ export default function BookingDetailModal({
                   )}
 
                   {statusInfo.isVacant && (() => {
+                    if (process.env.NODE_ENV === 'development') {
+                      return <CustomerDailyBookingOptions key={`${selectedDate}:${selectedStall.name}`} selectedStall={selectedStall} selectedDate={selectedDate} price={statusInfo.price} />;
+                    }
                     const formattedDateStr = typeof getBookingLineDateFormat === 'function' ? getBookingLineDateFormat(selectedDate) : selectedDate;
                     const stallNameClean = cleanStallName(selectedStall.name);
 

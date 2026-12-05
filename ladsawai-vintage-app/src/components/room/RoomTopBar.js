@@ -1,0 +1,131 @@
+'use client';
+
+import React from 'react';
+import { useRoom } from '@/context/RoomContext';
+import { useAuthAdmin } from '@/context/AuthAdminContext';
+import { BANK_ACCOUNTS } from '@/config/bankConfig';
+import {
+  Home,
+  PlusCircle,
+  RefreshCw,
+  Calendar,
+  ExternalLink,
+  ShieldCheck,
+  CreditCard,
+  Building
+} from 'lucide-react';
+
+export default function RoomTopBar({ onOpenAddRoom }) {
+  const { selectedMonth, setSelectedMonth, fetchAllRoomData, loading, rooms } = useRoom();
+  const { adminUser } = useAuthAdmin();
+
+  // Generate recent 12 months for dropdown
+  const monthOptions = [];
+  const now = new Date();
+  for (let i = -2; i < 10; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const val = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    const thaiYear = d.getFullYear() + 543;
+    const thaiMonthNames = [
+      'มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน',
+      'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'
+    ];
+    const label = `${thaiMonthNames[d.getMonth()]} ${thaiYear}`;
+    monthOptions.push({ val, label });
+  }
+
+  const occupiedCount = rooms.filter(r => r.status === 'occupied').length;
+  const availableCount = rooms.filter(r => r.status === 'available').length;
+
+  return (
+    <header className="bg-gradient-to-r from-purple-950 via-purple-900 to-indigo-950 text-white shadow-lg border-b border-purple-800/50 sticky top-0 z-30">
+      <div className="max-w-7xl mx-auto px-4 py-3 sm:px-6 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        {/* Brand & Portal Title */}
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-purple-700/80 border border-purple-400/30 flex items-center justify-center shadow-inner text-amber-300">
+            <Building className="w-6 h-6" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="font-extrabold text-base sm:text-lg tracking-tight text-white flex items-center gap-2">
+                ระบบจัดการห้องเช่า
+                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-purple-800 text-purple-200 border border-purple-600/40">
+                  ตลาดนัดลาดสวายวินเทจ
+                </span>
+              </h1>
+            </div>
+            <div className="text-[11px] text-purple-200 flex items-center gap-2 mt-0.5">
+              <span>เลขที่ 52/34 หมู่ 5 ต.ลาดสวาย</span>
+              <span>•</span>
+              <span className="text-emerald-300 font-medium">มีผู้เช่า {occupiedCount}/{rooms.length} ห้อง</span>
+              {availableCount > 0 && (
+                <span className="text-amber-300 font-medium">(ว่าง {availableCount} ห้อง)</span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Bank Account Callout Banner (SCB Dedicated) */}
+        <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-purple-900/90 border border-purple-700 text-xs shadow-inner">
+          <CreditCard className="w-4 h-4 text-purple-300 shrink-0" />
+          <div className="text-left">
+            <div className="text-[10px] text-purple-300 font-medium leading-none">บัญชีรับโอนห้องเช่า:</div>
+            <div className="font-bold text-amber-200 text-xs mt-0.5 tracking-wide">
+              {BANK_ACCOUNTS.ROOM.bankName} {BANK_ACCOUNTS.ROOM.accountNo} ({BANK_ACCOUNTS.ROOM.accountName})
+            </div>
+          </div>
+        </div>
+
+        {/* Actions & Filters */}
+        <div className="flex items-center gap-2.5 flex-wrap sm:flex-nowrap justify-between md:justify-end">
+          {/* Month Selector */}
+          <div className="flex items-center gap-1.5 bg-purple-900/80 border border-purple-700 rounded-lg px-2.5 py-1 text-xs text-white">
+            <Calendar className="w-3.5 h-3.5 text-purple-300 shrink-0" />
+            <select
+              value={selectedMonth}
+              onChange={(e) => setSelectedMonth(e.target.value)}
+              className="bg-transparent border-0 text-white font-bold text-xs focus:outline-none cursor-pointer pr-1"
+            >
+              {monthOptions.map(m => (
+                <option key={m.val} value={m.val} className="text-gray-900 bg-white">
+                  {m.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Refresh Data */}
+          <button
+            type="button"
+            onClick={fetchAllRoomData}
+            disabled={loading}
+            className="p-1.5 rounded-lg bg-purple-900/80 hover:bg-purple-800 border border-purple-700 text-purple-200 hover:text-white transition-all cursor-pointer active:scale-95"
+            title="รีเฟรชข้อมูล"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-amber-300' : ''}`} />
+          </button>
+
+          {/* Add Room Button */}
+          <button
+            type="button"
+            onClick={onOpenAddRoom}
+            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-md transition-all active:scale-95 cursor-pointer"
+          >
+            <PlusCircle className="w-4 h-4" />
+            <span>เพิ่มห้องเช่า</span>
+          </button>
+
+          {/* Link back to Main Market Portal */}
+          <a
+            href="/"
+            className="px-2.5 py-1.5 rounded-lg bg-purple-950/90 hover:bg-black/40 border border-purple-700/60 text-purple-300 hover:text-white text-xs font-semibold flex items-center gap-1 transition-all"
+            title="กลับไปยังระบบผังตลาด"
+          >
+            <span>ระบบตลาด</span>
+            <ExternalLink className="w-3 h-3" />
+          </a>
+        </div>
+      </div>
+    </header>
+  );
+}

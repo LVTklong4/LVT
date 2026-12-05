@@ -9,14 +9,15 @@ import {
   MapPin, CalendarDays, Package, Banknote, Menu,
   Store, FileText, Settings, Info, LogOut, LogIn,
   X, CheckCircle, ChevronUp, AlertCircle, ClipboardList,
-  Copy, ShieldCheck
+  Copy, ShieldCheck, Home, ExternalLink, Bell
 } from 'lucide-react';
 
 export default function MobileBottomNav({
   onOpenOffGrid,
   onOpenKlongThom,
   onOpenDailyClosing,
-  onOpenCopyStallMap
+  onOpenCopyStallMap,
+  onOpenPendingApprovals
 }) {
   const { adminUser } = useAuthAdmin();
   const {
@@ -70,6 +71,30 @@ export default function MobileBottomNav({
                 type="button"
                 onClick={() => {
                   setShowMoreMenu(false);
+                  onOpenPendingApprovals?.();
+                }}
+                className="p-3 bg-amber-500 hover:bg-amber-600 text-white active:scale-95 rounded-xl flex items-center justify-between shadow-xs transition-all cursor-pointer text-left col-span-2"
+              >
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-lg bg-amber-600 flex items-center justify-center text-white shrink-0 font-bold">
+                    <Bell className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <div className="font-black text-white">🔔 รอตรวจสลิป / อนุมัติ</div>
+                    <div className="text-[10px] text-amber-100 font-medium">จัดการรายการจองรายวัน</div>
+                  </div>
+                </div>
+                {unpaidCount > 0 && (
+                  <span className="px-2 py-0.5 rounded-full bg-red-600 text-white text-xs font-black">
+                    {unpaidCount}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMoreMenu(false);
                   onOpenOffGrid?.();
                 }}
                 className="p-3 bg-white hover:bg-amber-50 active:scale-95 border border-[#8B4513]/15 rounded-xl flex items-center gap-2.5 shadow-2xs transition-all cursor-pointer text-left"
@@ -99,6 +124,25 @@ export default function MobileBottomNav({
                   <div className="text-[10px] text-gray-500 font-medium">จัดเก็บรายวันคลองถม</div>
                 </div>
               </button>
+
+              <a
+                href="/room-management"
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setShowMoreMenu(false)}
+                className="p-3 bg-purple-50 hover:bg-purple-100 active:scale-95 border border-purple-200 rounded-xl flex items-center gap-2.5 shadow-2xs transition-all cursor-pointer text-left col-span-2"
+              >
+                <div className="w-8 h-8 rounded-lg bg-purple-600 flex items-center justify-center text-white shrink-0">
+                  <Home className="w-4 h-4" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-purple-950 font-black flex items-center gap-1.5">
+                    <span>จัดการห้องเช่า</span>
+                    <ExternalLink className="w-3 h-3 text-purple-600 shrink-0" />
+                  </div>
+                  <div className="text-[10px] text-purple-700 font-medium truncate">ระบบบริหารห้องเช่า สัญญา และมิเตอร์ (เปิดแท็บใหม่)</div>
+                </div>
+              </a>
 
               <button
                 type="button"

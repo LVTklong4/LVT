@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useCallback } from 'react';
 import { supabase } from '@/lib/supabase';
+import { isRoomRental, BANK_ACCOUNTS } from '@/config/bankConfig';
 
 const FinanceContext = createContext();
 
@@ -324,8 +325,9 @@ export function FinanceProvider({ children }) {
   }, []);
 
   // Fetch Daily Summary for Closing Reconciliation (with Unclosed Carry-Forward & Float Handover)
-  const fetchDailySummary = useCallback(async (targetDate) => {
+  const fetchDailySummary = useCallback(async (targetDate, closingType = 'market') => {
     const selectedDate = targetDate || new Date().toISOString().split('T')[0];
+    const isRoomClosing = closingType === 'room';
     setLoading(true);
     try {
       // 0. Fetch previous closing for Float Handover & Post-Closing Cutoff (เงินทอนยกมา และจุดตัดยอดหลังปิดรอบก่อน)
@@ -405,13 +407,43 @@ export function FinanceProvider({ children }) {
 
       const bookings = bookingsRes.data || [];
       const txns = txnsRes.data || [];
-      let existingClosing = closingRes.data || null;
 
-      if (!existingClosing && typeof window !== 'undefined') {
-        try {
-          const local = localStorage.getItem(`daily_closing_${selectedDate}`);
-          if (local) existingClosing = JSON.parse(local);
-        } catch (e) {}
+      // Check existing closing for either market or room
+      let existingClosing = null;
+      let roomClosingFromDb = null;
+      let cleanMarketNote = closingRes.data?.discrepancy_note || '';
+
+      if (closingRes.data?.discrepancy_note?.includes('__ROOM_CLOSING_START__')) {
+        const match = closingRes.data.discrepancy_note.match(/__ROOM_CLOSING_START__([\s\S]*?)__ROOM_CLOSING_END__/);
+        if (match && match[1]) {
+          try {
+            roomClosingFromDb = JSON.parse(match[1]);
+          } catch (e) {}
+        }
+        cleanMarketNote = cleanMarketNote.replace(/__ROOM_CLOSING_START__[\s\S]*?__ROOM_CLOSING_END__/g, '').trim();
+      }
+
+      if (isRoomClosing) {
+        existingClosing = roomClosingFromDb;
+        if (!existingClosing && typeof window !== 'undefined') {
+          try {
+            const local = localStorage.getItem(`daily_closing_room_${selectedDate}`);
+            if (local) existingClosing = JSON.parse(local);
+          } catch (e) {}
+        }
+      } else {
+        if (closingRes.data) {
+          existingClosing = {
+            ...closingRes.data,
+            discrepancy_note: cleanMarketNote
+          };
+        }
+        if (!existingClosing && typeof window !== 'undefined') {
+          try {
+            const local = localStorage.getItem(`daily_closing_${selectedDate}`);
+            if (local) existingClosing = JSON.parse(local);
+          } catch (e) {}
+        }
       }
 
       // Summary Breakdown for selectedDate only (no carry-forward from past unclosed transactions)
@@ -451,16 +483,32 @@ export function FinanceProvider({ children }) {
       let postClosingTransfer = 0;
       let cashInAdvance = 0;
 
+      // Track Room transactions for badge indicator
+      let roomTxnCount = 0;
+      let roomTotalAmount = 0;
+
       txns.forEach(t => {
         const amt = parseFloat(t.total_amount || t.amount) || 0;
         const isExp = t.bill_type === 'รายจ่าย' || t.bill_type === 'expenses' || t.type === 'รายจ่าย' || t.category?.includes('จ่าย') || t.category?.includes('ค่าจ้าง') || t.category?.includes('ค่าซ่อม');
         const payment = parsePaymentBreakdown(t.payment_method || t.method, amt);
+        const isRoom = isRoomRental(t);
+
+        if (isRoom && !isExp) {
+          roomTxnCount++;
+          roomTotalAmount += amt;
+        }
+
+        // Split Closing Sessions:
+        // In room session, process ONLY room items
+        // In market session, process ONLY market items
+        if (isRoomClosing && !isRoom) return;
+        if (!isRoomClosing && isRoom) return;
         
         if (isExp) {
           totalExpenses += amt;
           expenseItems.push({
             id: t.id,
-            description: t.description || t.note || t.category || 'รายจ่าย',
+            description: t.description || t.note || t.category || (isRoom ? 'รายจ่ายห้องเช่า' : 'รายจ่าย'),
             category: t.category || 'ทั่วไป',
             amount: amt,
             method: payment.cash > 0 ? (payment.transfer > 0 ? 'เงินสด+โอน' : 'เงินสด') : 'โอนเงิน',
@@ -501,8 +549,8 @@ export function FinanceProvider({ children }) {
           if (isAdHocIncome) {
             adHocIncomeItems.push({
               id: t.id,
-              description: t.description || t.note || t.category || 'รายรับเฉพาะกิจ',
-              category: t.category || 'รายรับอื่นๆ',
+              description: t.description || t.note || t.category || (isRoom ? 'รายรับห้องเช่า' : 'รายรับเฉพาะกิจ'),
+              category: t.category || (isRoom ? 'ห้องเช่า' : 'รายรับอื่นๆ'),
               amount: amt,
               cash: payment.cash,
               transfer: payment.transfer,
@@ -523,7 +571,7 @@ export function FinanceProvider({ children }) {
 
           const itemData = {
             id: t.id,
-            stall: t.note || t.booking_ref || t.category || 'รายรับ',
+            stall: t.note || t.booking_ref || t.category || (isRoom ? 'ห้องเช่า' : 'รายรับ'),
             booker: t.officer || 'Admin',
             amount: amt,
             cash: payment.cash,
@@ -550,7 +598,12 @@ export function FinanceProvider({ children }) {
             }
           }
 
-          if (t.category?.includes('คลองถม') || t.bill_type === 'KlongThom') {
+          if (isRoom) {
+            monthlyIncome += amt;
+            breakdown.monthly.cash += payment.cash;
+            breakdown.monthly.transfer += payment.transfer;
+            breakdown.monthly.total += amt;
+          } else if (t.category?.includes('คลองถม') || t.bill_type === 'KlongThom') {
             klongthomIncome += amt;
             breakdown.klongthom.cash += payment.cash;
             breakdown.klongthom.transfer += payment.transfer;
@@ -560,7 +613,7 @@ export function FinanceProvider({ children }) {
             breakdown.storage.cash += payment.cash;
             breakdown.storage.transfer += payment.transfer;
             breakdown.storage.total += amt;
-          } else if (t.booking_ref && (t.category?.includes('รายเดือน') || t.category?.includes('สัญญา') || t.category?.includes('ห้องเช่า') || t.category?.includes('ห้องพัก'))) {
+          } else if (t.booking_ref && (t.category?.includes('รายเดือน') || t.category?.includes('สัญญา'))) {
             monthlyIncome += amt;
             breakdown.monthly.cash += payment.cash;
             breakdown.monthly.transfer += payment.transfer;
@@ -580,58 +633,61 @@ export function FinanceProvider({ children }) {
       });
 
       // 2. Bookings (Direct daily payments if not recorded in transactions)
-      bookings.forEach(b => {
-        const isPaid = b.status === 'ชำระแล้ว' || b.status === 'จ่ายแล้ว';
-        const amt = parseFloat(b.total_price || b.price || b.stall_price || 0);
-        if (isPaid && amt > 0 && b.type !== 'รายเดือน') {
-          // check if already counted in txns
-          const hasTxn = txns.some(t => t.booking_ref === b.id);
-          if (!hasTxn) {
-            const bPayment = parsePaymentBreakdown(b.payment_method, amt);
-            dailyStallIncome += amt;
-            cashIn += bPayment.cash;
-            transferIn += bPayment.transfer;
-            if (bPayment.transfer > 0) {
-              transferTxnCount++;
-            }
-            breakdown.dailyStall.cash += bPayment.cash;
-            breakdown.dailyStall.transfer += bPayment.transfer;
-            breakdown.dailyStall.total += amt;
+      // Only process stall bookings for Market closing (Room does not have daily stall bookings)
+      if (!isRoomClosing) {
+        bookings.forEach(b => {
+          const isPaid = b.status === 'ชำระแล้ว' || b.status === 'จ่ายแล้ว';
+          const amt = parseFloat(b.total_price || b.price || b.stall_price || 0);
+          if (isPaid && amt > 0 && b.type !== 'รายเดือน') {
+            // check if already counted in txns
+            const hasTxn = txns.some(t => t.booking_ref === b.id);
+            if (!hasTxn) {
+              const bPayment = parsePaymentBreakdown(b.payment_method, amt);
+              dailyStallIncome += amt;
+              cashIn += bPayment.cash;
+              transferIn += bPayment.transfer;
+              if (bPayment.transfer > 0) {
+                transferTxnCount++;
+              }
+              breakdown.dailyStall.cash += bPayment.cash;
+              breakdown.dailyStall.transfer += bPayment.transfer;
+              breakdown.dailyStall.total += amt;
 
-            const ts = b.updated_at || b.created_at;
-            const payDate = getPaymentDateStr(ts);
-            const payTime = ts ? new Date(ts).getTime() : null;
-            const itemData = {
-              id: b.id,
-              stall: b.stall_name,
-              booker: b.booker_name || b.customer_name || 'ลูกค้า',
-              amount: amt,
-              cash: bPayment.cash,
-              transfer: bPayment.transfer,
-              method: bPayment.cash > 0 ? (bPayment.transfer > 0 ? 'เงินสด+โอน' : 'เงินสด') : 'โอนเงิน',
-              payDate,
-              payTimestamp: ts
-            };
+              const ts = b.updated_at || b.created_at;
+              const payDate = getPaymentDateStr(ts);
+              const payTime = ts ? new Date(ts).getTime() : null;
+              const itemData = {
+                id: b.id,
+                stall: b.stall_name,
+                booker: b.booker_name || b.customer_name || 'ลูกค้า',
+                amount: amt,
+                cash: bPayment.cash,
+                transfer: bPayment.transfer,
+                method: bPayment.cash > 0 ? (bPayment.transfer > 0 ? 'เงินสด+โอน' : 'เงินสด') : 'โอนเงิน',
+                payDate,
+                payTimestamp: ts
+              };
 
-            if (payDate === selectedDate) {
-              if (bPayment.cash > 0) cashInToday += bPayment.cash;
-              if (bPayment.transfer > 0) transferInToday += bPayment.transfer;
-              todayPaymentItems.push(itemData);
-            } else if (payDate && payDate < selectedDate) {
-              const isAfterCutoff = prevCutoffTime ? (payTime && payTime > prevCutoffTime) : true;
-              if (isAfterCutoff) {
-                postClosingCash += bPayment.cash;
-                postClosingTransfer += bPayment.transfer;
-                postClosingItems.push(itemData);
-                if (bPayment.cash > 0) {
-                  cashInAdvance += bPayment.cash;
-                  advancePaymentItems.push(itemData);
+              if (payDate === selectedDate) {
+                if (bPayment.cash > 0) cashInToday += bPayment.cash;
+                if (bPayment.transfer > 0) transferInToday += bPayment.transfer;
+                todayPaymentItems.push(itemData);
+              } else if (payDate && payDate < selectedDate) {
+                const isAfterCutoff = prevCutoffTime ? (payTime && payTime > prevCutoffTime) : true;
+                if (isAfterCutoff) {
+                  postClosingCash += bPayment.cash;
+                  postClosingTransfer += bPayment.transfer;
+                  postClosingItems.push(itemData);
+                  if (bPayment.cash > 0) {
+                    cashInAdvance += bPayment.cash;
+                    advancePaymentItems.push(itemData);
+                  }
                 }
               }
             }
           }
-        }
-      });
+        });
+      }
 
       const bookedCount = bookings.filter(b => b.status === 'ชำระแล้ว' || b.status === 'จ่ายแล้ว' || b.status === 'จองแล้ว' || b.status === 'ค้างชำระ' || (b.customer_name && b.customer_name.trim() !== '') || (b.booker_name && b.booker_name.trim() !== '')).length;
       const occupancy = {
@@ -650,7 +706,14 @@ export function FinanceProvider({ children }) {
 
       const summary = {
         date: selectedDate,
-        suggestedFloat,
+        closingType,
+        isRoomClosing,
+        bank: isRoomClosing ? BANK_ACCOUNTS.ROOM : BANK_ACCOUNTS.MARKET,
+        roomStats: {
+          count: roomTxnCount,
+          total: roomTotalAmount
+        },
+        suggestedFloat: isRoomClosing ? 0 : suggestedFloat,
         cashInToday,
         transferInToday,
         cashInAdvance,
@@ -711,9 +774,11 @@ export function FinanceProvider({ children }) {
   const saveDailyClosing = useCallback(async (payload) => {
     setLoading(true);
     try {
+      const isRoom = payload.closingType === 'room';
       const closingObj = {
-        id: `CLOSE-${payload.date}`,
+        id: isRoom ? `CLOSE-ROOM-${payload.date}` : `CLOSE-${payload.date}`,
         date: payload.date,
+        closing_type: isRoom ? 'room' : 'market',
         status: payload.status || 'CLOSED',
         float_amount: parseFloat(payload.floatAmount) || 0,
         counted_cash: parseFloat(payload.countedCash) || 0,
@@ -753,15 +818,29 @@ export function FinanceProvider({ children }) {
         console.warn('API daily_closing save fallback to client supabase:', apiErr.message);
       }
 
-      if (!apiSaved) {
-        const { error } = await supabase.from('daily_closings').upsert([closingObj]).select();
+      if (!apiSaved && !isRoom) {
+        const dbFields = [
+          'id', 'date', 'status', 'float_amount', 'counted_cash',
+          'cash_shortage_surplus', 'discrepancy_note', 'system_daily_income',
+          'system_monthly_income', 'system_klongthom_income', 'system_storage_income',
+          'system_other_income', 'system_total_expenses', 'system_cash_in',
+          'system_transfer_in', 'system_cash_out', 'system_transfer_out',
+          'closed_by', 'closed_at'
+        ];
+        const dbPayload = {};
+        dbFields.forEach(f => { if (closingObj[f] !== undefined) dbPayload[f] = closingObj[f]; });
+        const { error } = await supabase.from('daily_closings').upsert([dbPayload], { onConflict: 'date' }).select();
         if (error) {
           console.warn('daily_closings table notice (saving local fallback):', error.message);
         }
       }
 
       if (typeof window !== 'undefined') {
-        localStorage.setItem(`daily_closing_${payload.date}`, JSON.stringify(closingObj));
+        const localKey = isRoom ? `daily_closing_room_${payload.date}` : `daily_closing_${payload.date}`;
+        localStorage.setItem(localKey, JSON.stringify(closingObj));
+        if (!isRoom) {
+          window.dispatchEvent(new CustomEvent('lvt_market_daily_closing_saved', { detail: { date: payload.date } }));
+        }
       }
 
       // 2. Stamp closing_id on closed transactions (gracefully attempts if column exists)
@@ -773,8 +852,8 @@ export function FinanceProvider({ children }) {
         if (payload.summary?.adHocIncomeItems) {
           payload.summary.adHocIncomeItems.forEach(i => { if (i.id) txnIdsToStamp.push(i.id); });
         }
-        if (payload.summary?.carryForward?.items) {
-          payload.summary.carryForward.items.forEach(i => { if (i.id) txnIdsToStamp.push(i.id); });
+        if (payload.summary?.todayPaymentItems) {
+          payload.summary.todayPaymentItems.forEach(i => { if (i.id) txnIdsToStamp.push(i.id); });
         }
 
         if (txnIdsToStamp.length > 0) {
@@ -784,21 +863,25 @@ export function FinanceProvider({ children }) {
             .in('id', txnIdsToStamp);
         }
 
-        // Also stamp transactions on this date
-        await supabase
-          .from('transactions')
-          .update({ closing_id: closingObj.id })
-          .eq('date', payload.date);
+        if (!isRoom) {
+          // Also stamp transactions on this date for market
+          await supabase
+            .from('transactions')
+            .update({ closing_id: closingObj.id })
+            .eq('date', payload.date);
+        }
       } catch (stampErr) {
         // Safe ignore if closing_id column does not exist yet
       }
 
-      // 3. Update in-memory closedDates set immediately
-      setClosedDates(prev => {
-        const next = new Set(prev);
-        next.add(payload.date);
-        return next;
-      });
+      // 3. Update in-memory closedDates set
+      if (!isRoom) {
+        setClosedDates(prev => {
+          const next = new Set(prev);
+          next.add(payload.date);
+          return next;
+        });
+      }
 
       setDailyClosingData(prev => prev ? { ...prev, existingClosing: closingObj } : prev);
       return { success: true, data: closingObj };

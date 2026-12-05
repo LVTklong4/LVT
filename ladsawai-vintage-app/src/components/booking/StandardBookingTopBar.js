@@ -26,7 +26,10 @@ import {
   LogOut,
   User,
   Copy,
-  ShieldCheck
+  ShieldCheck,
+  Home,
+  ExternalLink,
+  Bell
 } from 'lucide-react';
 
 export default function StandardBookingTopBar({
@@ -34,7 +37,8 @@ export default function StandardBookingTopBar({
   onOpenKlongThom,
   onOpenDailyClosing,
   onOpenDebtFollowUp,
-  onOpenCopyStallMap
+  onOpenCopyStallMap,
+  onOpenPendingApprovals
 }) {
   const { setShowDebtFollowUpModal } = useMonthlyBooking();
   const {
@@ -65,6 +69,32 @@ export default function StandardBookingTopBar({
 
   const [showGearDropdown, setShowGearDropdown] = useState(false);
   const [showProfileDropdown, setShowProfileDropdown] = useState(false);
+  const [activeHoldsCount, setActiveHoldsCount] = useState(0);
+
+  // Poll active holds count
+  React.useEffect(() => {
+    let isMounted = true;
+    const fetchCount = async () => {
+      try {
+        const res = await fetch(`/api/booking/daily-hold?date=${selectedDate || ''}`);
+        const data = await res.json();
+        if (isMounted && data.success && Array.isArray(data.activeHolds)) {
+          setActiveHoldsCount(data.activeHolds.length);
+        }
+      } catch (e) {}
+    };
+    fetchCount();
+    const interval = setInterval(fetchCount, 6000);
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+    };
+  }, [selectedDate]);
+
+  const pendingCount = React.useMemo(() => {
+    const fromBookings = (bookings || []).filter(b => b.status === 'ค้างชำระ').length;
+    return Math.max(fromBookings, activeHoldsCount);
+  }, [bookings, activeHoldsCount]);
 
   return (
     <header className="sticky top-0 z-40 bg-[AntiqueWhite] border-b-3 border-[#8B4513] shadow-md py-2 px-4">
@@ -176,6 +206,26 @@ export default function StandardBookingTopBar({
               {/* Navigation buttons */}
               <div className="flex gap-1.5 items-center">
                 
+                {/* 🔔 รอตรวจสลิป (Pending Approvals Button) */}
+                <button
+                  type="button"
+                  onClick={onOpenPendingApprovals}
+                  className={`px-2.5 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all shadow-xs cursor-pointer border ${
+                    pendingCount > 0
+                      ? 'bg-amber-600 hover:bg-amber-700 text-white border-amber-700 animate-pulse'
+                      : 'bg-[#FFFDF9] hover:bg-amber-50 text-[#8B4513] border-[#8B4513]/30'
+                  }`}
+                  title="ดูรายการจองรอตรวจสลิป / อนุมัติ"
+                >
+                  <Bell className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">รอตรวจสลิป</span>
+                  {pendingCount > 0 && (
+                    <span className="px-1.5 py-0.2 rounded-full bg-red-600 text-white text-[10px] font-black">
+                      {pendingCount}
+                    </span>
+                  )}
+                </button>
+
                 {/* Admin Management Dropdown */}
                 <div className="relative">
                   <button 
@@ -219,6 +269,19 @@ export default function StandardBookingTopBar({
                         >
                           <CalendarDays className="w-4 h-4 text-blue-700 shrink-0" /> จัดการรายเดือน
                         </button>
+                        <a 
+                          href="/room-management"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={() => setShowGearDropdown(false)}
+                          className="w-full text-left px-3.5 py-2.5 text-xs hover:bg-purple-50 text-purple-900 font-bold flex items-center justify-between transition-colors cursor-pointer group bg-purple-50/50"
+                        >
+                          <div className="flex items-center gap-2">
+                            <Home className="w-4 h-4 text-purple-700 shrink-0" />
+                            <span>จัดการห้องเช่า</span>
+                          </div>
+                          <ExternalLink className="w-3 h-3 text-purple-400 group-hover:text-purple-700 transition-colors shrink-0" />
+                        </a>
                         <button 
                           onClick={() => {
                             setShowGearDropdown(false);

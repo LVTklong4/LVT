@@ -76,26 +76,39 @@ export default function DailyClosingRemittancePrint({
       `}} />
 
       {/* Header with Title & Metadata */}
-      <div className="flex justify-between items-center border-b-2 border-black pb-2.5 mb-2.5">
-        <div className="flex items-center gap-3">
-          <img src="/logo.png" alt="Logo" className="w-14 h-14 object-contain shrink-0" />
-          <div>
-            <h1 className="text-xl font-black uppercase tracking-wide leading-tight text-black">ตลาดนัดลาดสวายวินเทจ</h1>
-            <h2 className="text-sm font-bold text-gray-900 leading-tight mt-0.5">
-              ใบนำส่งเงินและสรุปการปิดยอดประจำวัน (Daily Cash Settlement & Remittance Form)
-            </h2>
-            <p className="text-[11px] text-gray-600 mt-0.5">
-              ระบบควบคุมการเงินและการตรวจนับเงินสดประจำวัน (Dual Control Remittance)
-            </p>
+      {(() => {
+        const isRoomClosing = summary?.closingType === 'room' || summary?.isRoomClosing;
+        const bankTitle = isRoomClosing
+          ? 'ใบนำส่งเงินและสรุปการปิดยอดค่าเช่าห้องพัก / ห้องเช่า'
+          : 'ใบนำส่งเงินและสรุปการปิดยอดประจำวัน (Daily Cash Settlement & Remittance Form)';
+        const bankSub = isRoomClosing
+          ? 'ระบบควบคุมบัญชีห้องเช่า (SCB ธนาคารไทยพาณิชย์ เลขที่ 429-233518-4 นาย ทรงยศ ขอจุลช้วน)'
+          : 'ระบบควบคุมการเงินและการตรวจนับเงินสดประจำวัน (KBANK ธนาคารกสิกรไทย เลขที่ 204-1-25235-1 บจก.เดอะเบสฯ)';
+        const docNo = `CLS-${isRoomClosing ? 'ROOM-' : ''}${selectedDate ? selectedDate.split('-').join('') : ''}`;
+
+        return (
+          <div className="flex justify-between items-center border-b-2 border-black pb-2.5 mb-2.5">
+            <div className="flex items-center gap-3">
+              <img src="/logo.png" alt="Logo" className="w-14 h-14 object-contain shrink-0" />
+              <div>
+                <h1 className="text-xl font-black uppercase tracking-wide leading-tight text-black">ตลาดนัดลาดสวายวินเทจ</h1>
+                <h2 className="text-sm font-bold text-gray-900 leading-tight mt-0.5">
+                  {bankTitle}
+                </h2>
+                <p className="text-[11px] text-gray-600 mt-0.5">
+                  {bankSub}
+                </p>
+              </div>
+            </div>
+            <div className="text-right text-xs leading-relaxed shrink-0">
+              <p><span className="font-bold text-gray-700">วันที่ปิดยอด:</span> <span className="font-black text-sm text-black ml-1">{selectedDate}</span></p>
+              <p><span className="font-bold text-gray-700">เลขที่เอกสาร:</span> <span className="font-mono font-semibold ml-1">{docNo}</span></p>
+              <p><span className="font-bold text-gray-700">ผู้บันทึก:</span> <span className="font-bold ml-1">{summary?.existingClosing?.closed_by || 'Admin'}</span></p>
+              <p className="text-gray-500 text-[10px] mt-0.5">พิมพ์เมื่อ: {new Date().toLocaleString('th-TH')}</p>
+            </div>
           </div>
-        </div>
-        <div className="text-right text-xs leading-relaxed shrink-0">
-          <p><span className="font-bold text-gray-700">วันที่ปิดยอด:</span> <span className="font-black text-sm text-black ml-1">{selectedDate}</span></p>
-          <p><span className="font-bold text-gray-700">เลขที่เอกสาร:</span> <span className="font-mono font-semibold ml-1">CLS-{selectedDate ? selectedDate.split('-').join('') : ''}</span></p>
-          <p><span className="font-bold text-gray-700">ผู้บันทึก:</span> <span className="font-bold ml-1">{summary?.existingClosing?.closed_by || 'Admin'}</span></p>
-          <p className="text-gray-500 text-[10px] mt-0.5">พิมพ์เมื่อ: {new Date().toLocaleString('th-TH')}</p>
-        </div>
-      </div>
+        );
+      })()}
 
       {summary && (
         <div className="flex flex-col gap-3">

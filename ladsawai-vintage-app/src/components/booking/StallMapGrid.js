@@ -4,7 +4,7 @@ import React, { useMemo, useRef } from 'react';
 import { useBooking } from '@/context/BookingContext';
 import { Loader2, ClipboardList } from 'lucide-react';
 
-export default function StallMapGrid({ hideLegend = false }) {
+export default function StallMapGrid({ hideLegend = false, selectedStallNames = [], onSelectStall }) {
   const {
     stalls,
     bookings,
@@ -70,6 +70,7 @@ export default function StallMapGrid({ hideLegend = false }) {
 
   const handleSafeStallClick = (stall) => {
     if (hasDraggedRef.current) return;
+    if (onSelectStall?.(stall)) return;
     handleStallClick(stall);
   };
 
@@ -345,7 +346,8 @@ export default function StallMapGrid({ hideLegend = false }) {
                     disabled={!isClickable}
                     className={`stall-box relative p-0.5 rounded-sm border shadow-sm flex flex-col items-center justify-center transition-all ${statusClass} ${
                       isClickable ? 'clickable cursor-pointer active:scale-95' : 'non-clickable pointer-events-none'
-                    } ${isHighlighted ? 'search-highlight' : ''}`}
+                    } ${isHighlighted ? 'search-highlight' : ''} ${selectedStallNames.includes(stall.name) ? 'ring-2 ring-[#8B4513] ring-offset-1 z-10' : ''}`}
+                    aria-label={selectedStallNames.includes(stall.name) ? `ล็อค ${stall.name} เลือกในรายการแล้ว` : undefined}
                   >
                     <span className="text-[11px] font-black leading-none">{displayName}</span>
                     {statusText && (
