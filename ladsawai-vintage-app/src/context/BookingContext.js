@@ -432,14 +432,7 @@ export function BookingProvider({ children }) {
         if (res.ok) {
           const json = await res.json();
           const rec = json?.data;
-          const hasMarketNumbers =
-            rec &&
-            rec.status === 'CLOSED' &&
-            ((rec.counted_cash !== null && rec.counted_cash !== undefined) ||
-              (rec.float_amount !== null && rec.float_amount !== undefined) ||
-              (rec.system_cash_in !== null && rec.system_cash_in !== undefined) ||
-              (rec.system_daily_income !== null && rec.system_daily_income !== undefined));
-          if (hasMarketNumbers) {
+          if (rec && rec.status === 'CLOSED') {
             setClosedMarketDate(todayStr);
           }
         }
@@ -589,26 +582,7 @@ export function BookingProvider({ children }) {
           }
         }
 
-        let activeBookings = res?.data || [];
-        try {
-          const holdRes = await fetch(`/api/booking/daily-hold?date=${selectedDate}`);
-          if (holdRes.ok) {
-            const holdJson = await holdRes.json();
-            if (holdJson.success && Array.isArray(holdJson.activeHolds)) {
-              const existingIds = new Set(activeBookings.map(b => b.id));
-              for (const hold of holdJson.activeHolds) {
-                if (!existingIds.has(hold.id)) {
-                  activeBookings = [...activeBookings, hold];
-                  existingIds.add(hold.id);
-                }
-              }
-            }
-          }
-        } catch (holdErr) {
-          // Ignore network errors in offline/local testing
-        }
-
-        setBookings(activeBookings);
+        setBookings(res?.data || []);
       }
     } catch (e) {
       console.error("Error fetching date data:", e);

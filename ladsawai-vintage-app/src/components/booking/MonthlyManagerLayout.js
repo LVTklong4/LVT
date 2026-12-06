@@ -3,7 +3,7 @@
 import React from 'react';
 import { useBooking } from '@/context/BookingContext';
 import { useMonthlyBooking } from '@/context/MonthlyBookingContext';
-import { Search, Settings, CalendarDays, RotateCcw, User, Loader2, Plus, Trash2, CheckCircle, AlertCircle, X, CreditCard, FileText, Phone, Info, Sun, PlusCircle, Printer, Banknote, Check, Tag, CalendarX, Edit, HelpCircle, Home, ExternalLink } from 'lucide-react';
+import { Search, Settings, CalendarDays, RotateCcw, User, Loader2, Plus, Trash2, CheckCircle, AlertCircle, X, CreditCard, FileText, Phone, Info, Sun, PlusCircle, Printer, Banknote, Check, Tag, CalendarX, Edit, HelpCircle } from 'lucide-react';
 
 import NewMonthlyModal from './modals/NewMonthlyModal';
 import EditMonthlyModal from './modals/EditMonthlyModal';
@@ -213,17 +213,6 @@ export default function MonthlyManagerLayout() {
               <RotateCcw className="w-4 h-4" />
               ต่อสัญญา
             </button>
-            <a
-              href="/room-management"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-xs transition-all active:scale-95 bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 cursor-pointer"
-              title="เปิดระบบจัดการห้องเช่าในหน้าต่างใหม่"
-            >
-              <Home className="w-4 h-4 text-purple-700" />
-              จัดการห้องเช่า
-              <ExternalLink className="w-3 h-3 text-purple-500" />
-            </a>
           </div>
 
           {/* ค้นหาและตัวกรองรายเดือน */}

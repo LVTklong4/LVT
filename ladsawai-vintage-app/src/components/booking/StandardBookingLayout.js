@@ -23,7 +23,6 @@ import StandbyWaitlistModal from './modals/StandbyWaitlistModal';
 import ActivityLogsModal from './modals/ActivityLogsModal';
 import DailyReceiptPreviewModal from './modals/DailyReceiptPreviewModal';
 import CopyStallMapModal from './modals/CopyStallMapModal';
-import DailyPendingApprovalsModal from './modals/DailyPendingApprovalsModal';
 import { FinanceProvider } from '@/context/FinanceContext';
 import { KlongThomProvider } from '@/context/KlongThomContext';
 import StallMapGrid from './StallMapGrid';
@@ -87,9 +86,6 @@ export default function StandardBookingLayout() {
 
   // Copy Stall Map Modal State
   const [showCopyStallMapModal, setShowCopyStallMapModal] = React.useState(false);
-
-  // Daily Pending Approvals Modal State
-  const [showPendingApprovalsModal, setShowPendingApprovalsModal] = React.useState(false);
 
   // State & Handler for copying text from confirm modal (e.g. transfer amount)
   const [copiedConfirmText, setCopiedConfirmText] = React.useState(false);
@@ -246,7 +242,6 @@ export default function StandardBookingLayout() {
           onOpenKlongThom={() => setShowKlongThomModal(true)}
           onOpenDailyClosing={() => setShowDailyClosingModal(true)}
           onOpenCopyStallMap={() => setShowCopyStallMapModal(true)}
-          onOpenPendingApprovals={() => setShowPendingApprovalsModal(true)}
         />
       </div>
 
@@ -286,7 +281,6 @@ export default function StandardBookingLayout() {
           onOpenKlongThom={() => setShowKlongThomModal(true)}
           onOpenDailyClosing={() => setShowDailyClosingModal(true)}
           onOpenCopyStallMap={() => setShowCopyStallMapModal(true)}
-          onOpenPendingApprovals={() => setShowPendingApprovalsModal(true)}
         />
       </div>
 
@@ -535,17 +529,6 @@ export default function StandardBookingLayout() {
         isOpen={showCopyStallMapModal}
         onClose={() => setShowCopyStallMapModal(false)}
         defaultTargetDate={selectedDate || '2026-11-06'}
-      />
-
-      {/* 🛡️ Daily Pending Approvals Modal */}
-      <DailyPendingApprovalsModal 
-        isOpen={showPendingApprovalsModal}
-        onClose={() => setShowPendingApprovalsModal(false)}
-        selectedDate={selectedDate}
-        bookings={bookings}
-        onApprovalSuccess={() => {
-          fetchBookingsAndStorage();
-        }}
       />
     </div>
   );

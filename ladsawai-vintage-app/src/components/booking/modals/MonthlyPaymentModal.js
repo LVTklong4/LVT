@@ -6,7 +6,6 @@ import { CreditCard, Banknote, Tag, Loader2, X, AlertTriangle } from 'lucide-rea
 import { findEarlierUnpaidContracts } from '@/services/monthly/monthlyPaymentService';
 import { formatBookingMonth } from '@/utils/thaiDateHelper';
 import { cleanStallName } from '@/utils/numberHelper';
-import { getBankAccount } from '@/config/bankConfig';
 
 export default function MonthlyPaymentModal() {
   const {
@@ -342,30 +341,7 @@ export default function MonthlyPaymentModal() {
           </div>
 
           {monthlyPaymentForm.method === 'โอนจ่าย' && (
-            <div className="flex flex-col gap-2 p-3 bg-blue-50/30 rounded-xl border border-blue-100/60 text-left text-xs">
-              {/* ข้อมูลบัญชีธนาคารปลายทาง */}
-              {(() => {
-                const targetBank = getBankAccount(activeMonthlyBooking);
-                const isRoomAccount = targetBank.key === 'ROOM';
-                return (
-                  <div className={`p-2.5 rounded-lg border flex flex-col gap-1 ${
-                    isRoomAccount ? 'bg-purple-50 border-purple-200 text-purple-900' : 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                  }`}>
-                    <div className="flex items-center justify-between">
-                      <span className="font-extrabold flex items-center gap-1.5">
-                        <span className={`w-2 h-2 rounded-full ${isRoomAccount ? 'bg-purple-600' : 'bg-emerald-600'}`}></span>
-                        {isRoomAccount ? '🏠 บัญชีโอนค่าห้องเช่า (SCB)' : '🏦 บัญชีโอนของตลาด (KBANK)'}
-                      </span>
-                      <span className="text-[10px] font-bold opacity-80">{targetBank.bankName}</span>
-                    </div>
-                    <div className="flex items-center justify-between font-mono font-black text-sm pt-0.5">
-                      <span>{targetBank.accountNumber}</span>
-                      <span className="text-[11px] font-sans font-bold">{targetBank.accountName}</span>
-                    </div>
-                  </div>
-                );
-              })()}
-
+            <div className="flex flex-col gap-1.5 p-3 bg-blue-50/30 rounded-xl border border-blue-100/60 text-left text-xs">
               <label className="text-xs font-bold text-blue-900 flex justify-between">
                 <span>แนบภาพสลิปโอนเงิน (สแกนอัตโนมัติ)</span>
                 {slipPreviewUrl && (

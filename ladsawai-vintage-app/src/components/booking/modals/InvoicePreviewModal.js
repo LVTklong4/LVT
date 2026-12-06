@@ -5,7 +5,6 @@ import { useMonthlyBooking } from '@/context/MonthlyBookingContext';
 import { X, Info, Printer, Copy, Check, Share2, Loader2 } from 'lucide-react';
 import { copyReceiptImage, shareReceiptImage } from '@/utils/receiptImageHelper';
 import { calculateStallDayPrice, checkIsFullPackage } from '@/services/monthly/monthlyPricingService';
-import { getBankAccount } from '@/config/bankConfig';
 
 export default function InvoicePreviewModal() {
   const {
@@ -125,7 +124,6 @@ export default function InvoicePreviewModal() {
     }) + ' ' + now.toLocaleTimeString('th-TH', { hour12: false });
 
     const invoiceMonth = formatBookingMonth(invoicePreviewItem.booking_month);
-    const bank = getBankAccount(invoicePreviewItem);
 
     const printWindow = window.open('', '_blank', 'width=600,height=800');
     if (!printWindow) {
@@ -306,10 +304,9 @@ export default function InvoicePreviewModal() {
           
           <div class="bank-box">
             <div class="bank-title">ช่องทางการชำระเงิน</div>
-            <div class="bank-detail">${bank.bankName} (${bank.bankCode})</div>
-            <div class="bank-detail">เลขบัญชี : ${bank.accountNumber}</div>
-            <div class="bold" style="margin-top: 1mm; font-size: 9.5pt;">ชื่อบัญชี : ${bank.accountName}</div>
-            ${bank.branch ? `<div style="font-size: 8.5pt; color: #444; margin-top: 0.5mm;">สาขา : ${bank.branch}</div>` : ''}
+            <div class="bank-detail">ธนาคารกสิกรไทย (KBANK)</div>
+            <div class="bank-detail">เลขบัญชี : 204-1-25235-1</div>
+            <div class="bold" style="margin-top: 1mm; font-size: 9.5pt;">บจก.เดอะเบสพัฒนาและธุรกิจ</div>
           </div>
           
           <div class="footer-msg">
@@ -611,38 +608,17 @@ export default function InvoicePreviewModal() {
                 </div>
 
                 {/* Bank Account Footer Info */}
-                {(() => {
-                  const currentBank = getBankAccount(invoicePreviewItem);
-                  const isRoom = currentBank.key === 'ROOM';
-                  return (
-                    <div className={`border rounded-lg p-3 flex flex-col gap-1 mt-2 text-xs font-bold ${
-                      isRoom ? 'bg-purple-50/80 border-purple-200 text-purple-900' : 'bg-[#E8F5E9] border-green-200 text-green-800'
-                    }`}>
-                      <span className={`text-[10px] block mb-0.5 font-bold ${isRoom ? 'text-purple-700' : 'text-green-700'}`}>
-                        ช่องทางการชำระเงิน {isRoom ? '(เฉพาะห้องเช่า/ห้องพัก)' : ''}
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <div className={`text-white rounded-full w-5 h-5 flex items-center justify-center text-[10px] font-black shrink-0 ${
-                          isRoom ? 'bg-purple-700' : 'bg-emerald-600'
-                        }`}>
-                          {isRoom ? 'SCB' : 'K'}
-                        </div>
-                        <span className={`text-sm font-black ${isRoom ? 'text-purple-950' : 'text-green-950'}`}>
-                          {currentBank.accountNumber}
-                        </span>
-                        <span className={`text-[10px] font-bold ${isRoom ? 'text-purple-700' : 'text-green-600'}`}>
-                          {currentBank.bankName}
-                        </span>
-                      </div>
-                      <div className={`text-[10px] border-t pt-1 mt-0.5 font-bold ${
-                        isRoom ? 'border-purple-200/60 text-purple-950' : 'border-green-200/50 text-green-905'
-                      }`}>
-                        ชื่อบัญชี : {currentBank.accountName}
-                        {currentBank.branch && ` (สาขา${currentBank.branch})`}
-                      </div>
-                    </div>
-                  );
-                })()}
+                <div className="bg-[#E8F5E9] border border-green-200 rounded-lg p-3 flex flex-col gap-1 mt-2 text-xs font-bold text-green-800">
+                  <span className="text-[10px] text-green-700 block mb-0.5 font-bold">ช่องทางการชำระเงิน</span>
+                  <div className="flex items-center gap-2">
+                    <div className="bg-emerald-600 text-white rounded-full w-5 h-5 flex items-center justify-center text-[10px] font-black shrink-0">K</div>
+                    <span className="text-sm font-black text-green-950">204-1-25235-1</span>
+                    <span className="text-[10px] font-bold text-green-600">ธนาคารกสิกรไทย</span>
+                  </div>
+                  <div className="text-[10px] text-green-905 border-t border-green-200/50 pt-1 mt-0.5 font-bold">
+                    ชื่อบัญชี : บจก.เดอะเบสพัฒนาและธุรกิจ
+                  </div>
+                </div>
               </div>
             </div>
           </div>

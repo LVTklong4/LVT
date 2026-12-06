@@ -4,13 +4,11 @@ import React, { useState, useEffect } from "react";
 import { useBooking } from "@/context/BookingContext";
 import StallMapGrid from "@/components/booking/StallMapGrid";
 import KioskStallDetailModal from "@/components/booking/modals/KioskStallDetailModal";
-import CustomerSlipRecoveryModal from "@/components/booking/modals/CustomerSlipRecoveryModal";
-import { getKioskMarketDates, getBookingLineDateFormat } from "@/utils/thaiDateHelper";
-import { cleanStallName, parseNumber } from "@/utils/numberHelper";
+import { getKioskMarketDates } from "@/utils/thaiDateHelper";
 import { BROADCAST_CHANNEL_NAME } from "@/utils/broadcastSync";
 import { 
   CalendarDays, Search, RefreshCw,
-  Sparkles, Leaf, ShoppingBag, Sun, MessageCircle, FileText
+  Sparkles, Leaf, ShoppingBag, Sun, MessageCircle
 } from "lucide-react";
 
 export default function KioskBookingLayout() {
@@ -28,9 +26,7 @@ export default function KioskBookingLayout() {
     showBookingModal,
     setShowBookingModal,
     selectedStall,
-    setSelectedStall,
     selectedBooking,
-    setSelectedBooking,
     getStallStatus
   } = useBooking();
 
@@ -38,36 +34,6 @@ export default function KioskBookingLayout() {
   const [kioskDates, setKioskDates] = useState(() => getKioskMarketDates());
   const [lastSyncedTime, setLastSyncedTime] = useState(() => new Date());
   const [isSyncPulse, setIsSyncPulse] = useState(false);
-  const [showSlipRecoveryModal, setShowSlipRecoveryModal] = useState(false);
-
-  function changeKioskDate(date) {
-    setSelectedDate(date);
-  }
-
-  // Intercept stall click for Kiosk display (opens KioskStallDetailModal for all stalls including monthly & occupied)
-  const handleCustomerStallClick = (stall) => {
-    if (stall.type === 'ทางเดิน' || stall.type === 'อื่นๆ') return true;
-
-    const matchedBookings = (bookings || []).filter(b => 
-      b.stall_name === stall.name || 
-      (b.stall_name && b.stall_name.split(',').map(s => s.trim()).includes(stall.name))
-    );
-
-    let booking = matchedBookings.sort((a, b) => {
-      if (a.status === 'ลา' && b.status !== 'ลา') return 1;
-      if (a.status !== 'ลา' && b.status === 'ลา') return -1;
-      const isPaidA = a.status === 'ชำระแล้ว' || a.status === 'จ่ายแล้ว';
-      const isPaidB = b.status === 'ชำระแล้ว' || b.status === 'จ่ายแล้ว';
-      if (isPaidA && !isPaidB) return -1;
-      if (!isPaidA && isPaidB) return 1;
-      return 0;
-    })[0];
-
-    setSelectedStall(stall);
-    setSelectedBooking(booking || null);
-    setShowBookingModal(true);
-    return true;
-  };
 
   // Trigger brief visual pulse indicator when synced
   const triggerSyncFeedback = () => {
@@ -236,17 +202,8 @@ export default function KioskBookingLayout() {
               </div>
             </div>
 
-            {/* Mobile Actions: Recovery Slip, Refresh & LINE */}
+            {/* Mobile Actions: Refresh & LINE */}
             <div className="flex items-center gap-1.5 lg:hidden">
-              <button
-                type="button"
-                onClick={() => setShowSlipRecoveryModal(true)}
-                className="flex items-center gap-1 px-2.5 py-1.5 bg-[#8B4513] hover:bg-[#5D4037] text-white rounded-full text-xs font-bold shadow-xs cursor-pointer active:scale-95"
-                title="แนบสลิปโอนเงิน / ติดตามการจอง"
-              >
-                <FileText className="w-3.5 h-3.5 text-amber-200" />
-                <span>แนบสลิป</span>
-              </button>
               <button
                 type="button"
                 onClick={handleManualRefresh}
@@ -302,7 +259,7 @@ export default function KioskBookingLayout() {
                   <button
                     key={d.dateStr}
                     type="button"
-                    onClick={() => changeKioskDate(d.dateStr)}
+                    onClick={() => setSelectedDate(d.dateStr)}
                     className={`px-2.5 sm:px-3.5 py-1.5 rounded-full text-xs font-bold border flex items-center justify-center gap-1.5 transition-all duration-200 whitespace-nowrap cursor-pointer ${btnStyle}`}
                   >
                     <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -343,17 +300,6 @@ export default function KioskBookingLayout() {
                 </div>
               )}
             </div>
-
-            {/* Customer Slip Recovery Button */}
-            <button
-              type="button"
-              onClick={() => setShowSlipRecoveryModal(true)}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 bg-[#8B4513] hover:bg-[#5D4037] active:scale-95 text-white rounded-full text-xs font-black shadow-xs hover:shadow-md transition-all cursor-pointer"
-              title="แนบสลิปโอนเงิน / ค้นหาบิลจองของคุณ"
-            >
-              <FileText className="w-3.5 h-3.5 text-amber-200" />
-              <span>แนบสลิป</span>
-            </button>
 
             {/* Refresh Button */}
             <button
@@ -446,7 +392,7 @@ export default function KioskBookingLayout() {
       {/* 3. Stall Map Grid (Centered Hero Content) */}
       <main className="flex-1 w-full overflow-x-auto p-2 sm:p-4 flex flex-col items-center justify-start my-auto">
         <div className="w-full flex justify-center pb-6">
-          <StallMapGrid hideLegend={true} onSelectStall={handleCustomerStallClick} />
+          <StallMapGrid hideLegend={true} />
         </div>
       </main>
 
@@ -465,18 +411,7 @@ export default function KioskBookingLayout() {
         selectedStall={selectedStall}
         selectedBooking={selectedBooking}
         selectedDate={selectedDate}
-        stalls={stalls}
-        bookings={bookings}
         getStallStatus={getStallStatus}
-        onBookingSuccess={() => fetchBookingsAndStorage({ silent: true })}
-      />
-
-      {/* 6. Customer Slip Recovery Modal */}
-      <CustomerSlipRecoveryModal 
-        isOpen={showSlipRecoveryModal}
-        onClose={() => setShowSlipRecoveryModal(false)}
-        selectedDate={selectedDate}
-        onSlipSubmittedSuccess={() => fetchBookingsAndStorage({ silent: true })}
       />
 
     </div>

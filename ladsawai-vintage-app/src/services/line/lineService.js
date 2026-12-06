@@ -1,6 +1,5 @@
 import crypto from 'crypto';
 import { formatBookingMonth, monthNamesFull } from '@/utils/thaiDateHelper';
-import { getBankAccount } from '@/config/bankConfig';
 
 const LINE_API_URL = 'https://api.line.me/v2/bot';
 
@@ -20,19 +19,73 @@ export function verifyLineSignature(bodyText, signature) {
 }
 
 /**
- * Replies to a user's message using LINE Reply API (SAFETY LOCK: DISABLED)
+ * Replies to a user's message using LINE Reply API (Free - does not consume push quota!)
  */
 export async function replyLineMessage(replyToken, messages) {
-  console.warn('[LINE DISABLED] Outbound replyLineMessage is completely shut down.');
-  return { success: true, disabled: true, message: 'LINE outbound messaging is disabled by administrator' };
+  const token = process.env.LINE_CHANNEL_ACCESS_TOKEN;
+  if (!token || !replyToken) return { success: false, error: 'Missing token or replyToken' };
+
+  const messageList = Array.isArray(messages) ? messages : [messages];
+
+  try {
+    const res = await fetch(`${LINE_API_URL}/message/reply`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify({
+        replyToken,
+        messages: messageList
+      })
+    });
+
+    if (!res.ok) {
+      const errJson = await res.json().catch(() => ({}));
+      console.error('[LINE Reply Error]', res.status, errJson);
+      return { success: false, status: res.status, error: errJson };
+    }
+
+    return { success: true };
+  } catch (err) {
+    console.error('[LINE Reply Exception]', err);
+    return { success: false, error: err.message };
+  }
 }
 
 /**
- * Sends a direct message to a user using LINE Push Message API (SAFETY LOCK: DISABLED)
+ * Sends a direct message to a user using LINE Push Message API
  */
 export async function pushLineMessage(toUserId, messages) {
-  console.warn('[LINE DISABLED] Outbound pushLineMessage is completely shut down.');
-  return { success: true, disabled: true, message: 'LINE outbound messaging is disabled by administrator' };
+  const token = process.env.LINE_CHANNEL_ACCESS_TOKEN;
+  if (!token || !toUserId) return { success: false, error: 'Missing token or toUserId' };
+
+  const messageList = Array.isArray(messages) ? messages : [messages];
+
+  try {
+    const res = await fetch(`${LINE_API_URL}/message/push`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`
+      },
+      body: JSON.stringify({
+        to: toUserId,
+        messages: messageList
+      })
+    });
+
+    if (!res.ok) {
+      const errJson = await res.json().catch(() => ({}));
+      console.error('[LINE Push Error]', res.status, errJson);
+      return { success: false, status: res.status, error: errJson };
+    }
+
+    return { success: true };
+  } catch (err) {
+    console.error('[LINE Push Exception]', err);
+    return { success: false, error: err.message };
+  }
 }
 
 /**
@@ -533,25 +586,10 @@ export function buildFlexDebtReminder({ customerName, phone, contracts = [], cus
             contents: [
               {
                 type: 'text',
-                text: '📌 ช่องทางโอนชำระเงิน',
+                text: '📌 วิธีการชำระเงิน',
                 weight: 'bold',
                 size: 'xs',
                 color: '#8B4513'
-              },
-              {
-                type: 'text',
-                text: `${getBankAccount(contract).bankName} เลขบัญชี: ${getBankAccount(contract).accountNumber}`,
-                size: 'xs',
-                weight: 'bold',
-                color: '#1B5E20',
-                margin: 'xs'
-              },
-              {
-                type: 'text',
-                text: `ชื่อบัญชี: ${getBankAccount(contract).accountName}`,
-                size: 'xxs',
-                color: '#424242',
-                margin: 'xxs'
               },
               {
                 type: 'text',

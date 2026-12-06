@@ -469,19 +469,15 @@ export default function FinanceLedger({ onOpenDailyClosing, defaultDate }) {
                             <td className="p-3 text-center whitespace-nowrap">
                               {item.cashAmount > 0 && item.transferAmount > 0 ? (
                                 <span className="inline-block px-2 py-0.5 rounded text-[10px] font-bold bg-purple-50 text-purple-900 border border-purple-200">
-                                  💵 สด + 📱 โอน {item.category?.includes('ห้องเช่า') || item.category?.includes('ห้องพัก') ? '(SCB)' : '(KBANK)'}
+                                  💵 สด + 📱 โอน
                                 </span>
                               ) : (item.cashAmount > 0 || item.method?.includes('สด') || item.method?.toLowerCase() === 'cash') ? (
                                 <span className="inline-block px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-200">
                                   💵 เงินสด
                                 </span>
                               ) : (
-                                <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold ${
-                                  item.category?.includes('ห้องเช่า') || item.category?.includes('ห้องพัก')
-                                    ? 'bg-purple-100 text-purple-900 border border-purple-200'
-                                    : 'bg-blue-50 text-blue-800 border border-blue-200'
-                                }`}>
-                                  📱 โอน {item.category?.includes('ห้องเช่า') || item.category?.includes('ห้องพัก') ? 'SCB' : 'KBANK'}
+                                <span className="inline-block px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-800 border border-blue-200">
+                                  📱 โอนเงิน
                                 </span>
                               )}
                             </td>

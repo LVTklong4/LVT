@@ -89,8 +89,13 @@ export async function POST(req) {
       throw upsertError;
     }
 
-    // 3. Send direct push confirmation message into LINE chat (DISABLED FOR SAFETY)
-    // await pushLineMessage(lineUserId, [flexSuccess]);
+    // 3. Send direct push confirmation message into LINE chat
+    const flexSuccess = buildFlexRegistrationSuccess({
+      customerName,
+      phone: cleanInputPhone
+    });
+
+    await pushLineMessage(lineUserId, [flexSuccess]);
 
     return NextResponse.json({
       success: true,

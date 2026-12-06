@@ -64,26 +64,6 @@ export default function LoginModal() {
             </span>
           </button>
 
-          {/* Quick Local Login */}
-          <div className="border-t border-dashed border-stone-200 pt-2 flex flex-col gap-1.5">
-            <button
-              type="button"
-              onClick={() => {
-                const devUser = {
-                  email: 'test@example.com',
-                  name: 'ผู้ทดสอบระบบ (Local Admin)',
-                  role: 'Super Admin',
-                  status: 'เปิด'
-                };
-                localStorage.setItem('lvt_admin_session', JSON.stringify(devUser));
-                window.location.reload();
-              }}
-              className="w-full py-2.5 px-3 bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-700 hover:to-amber-800 text-white rounded-xl font-bold text-xs shadow transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98"
-            >
-              <span>⚡ เข้าสู่ระบบทดสอบทันที (ไม่ต้องผ่าน Google)</span>
-            </button>
-          </div>
-
           <div className="bg-amber-50/70 border border-amber-200/80 rounded-lg p-2.5 flex items-start gap-2 text-[11px] text-amber-900 font-medium leading-normal">
             <Lock className="w-3.5 h-3.5 text-amber-700 shrink-0 mt-0.5" />
             <span>เฉพาะอีเมล Gmail ที่ลงทะเบียนในตารางสิทธิ์แอดมินเท่านั้นที่จะสามารถเข้าใช้งานได้</span>

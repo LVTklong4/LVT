@@ -50,22 +50,7 @@ export function generateDailyClosingRemittanceHTML({
   const transferTxnCount = summary.transferTxnCount || 0;
   const transferTotal = summary.breakdown?.totalIncome?.transfer ?? summary.transferIn ?? 0;
 
-  const isRoomClosing = summary.closingType === 'room' || summary.isRoomClosing;
-  const bankInfo = isRoomClosing ? {
-    title: 'ใบนำส่งเงินและสรุปการปิดยอดค่าเช่าห้องพัก / ห้องเช่า',
-    subtitle: 'ระบบควบคุมบัญชีห้องเช่าและการโอนเงิน (SCB Separate Account)',
-    bankName: 'ธนาคารไทยพาณิชย์ (SCB)',
-    accNo: '429-233518-4',
-    accName: 'นาย ทรงยศ ขอจุลช้วน'
-  } : {
-    title: 'ใบนำส่งเงินและสรุปการปิดยอดประจำวัน (Daily Cash Settlement & Remittance Form)',
-    subtitle: 'ระบบควบคุมการเงินและการตรวจนับเงินสดประจำวัน (Dual Control Remittance)',
-    bankName: 'ธนาคารกสิกรไทย (KBANK)',
-    accNo: '204-1-25235-1',
-    accName: 'บจก.เดอะเบสพัฒนาและธุรกิจ'
-  };
-
-  const docNo = `CLS-${isRoomClosing ? 'ROOM-' : ''}${selectedDate ? selectedDate.split('-').join('') : ''}`;
+  const docNo = `CLS-${selectedDate ? selectedDate.split('-').join('') : ''}`;
   const recordedBy = summary?.existingClosing?.closed_by || officerName || 'Admin';
   const printTimestamp = new Date().toLocaleString('th-TH');
 
@@ -429,8 +414,8 @@ export function generateDailyClosingRemittanceHTML({
         <img src="/logo.png" alt="Logo" class="logo" />
         <div>
           <div class="title-h1">ตลาดนัดลาดสวายวินเทจ</div>
-          <div class="title-h2">${bankInfo.title}</div>
-          <div class="title-sub">${bankInfo.subtitle} | บัญชี: <strong>${bankInfo.bankName} ${bankInfo.accNo} (${bankInfo.accName})</strong></div>
+          <div class="title-h2">ใบนำส่งเงินและสรุปการปิดยอดประจำวัน (Daily Cash Settlement & Remittance Form)</div>
+          <div class="title-sub">ระบบควบคุมการเงินและการตรวจนับเงินสดประจำวัน (Dual Control Remittance)</div>
         </div>
       </div>
       <div class="header-meta">
@@ -444,18 +429,13 @@ export function generateDailyClosingRemittanceHTML({
     <!-- Stat Strip -->
     <div class="stat-strip">
       <div>
-        ${isRoomClosing ? `
-          <strong>หมวดหมู่:</strong>
-          <span>🏠 ค่าเช่าห้องพัก / ค่าน้ำค่าไฟห้องเช่า</span>
-        ` : `
-          <strong>สถิติแผงค้า:</strong>
-          <span>แผงทั้งหมด <strong>275</strong> แผง</span> |
-          <span>จอง/เปิดใช้งาน <strong>${bookedStalls}</strong> แผง</span> |
-          <span>แผงว่าง <strong>${availableStalls}</strong> แผง</span>
-        `}
+        <strong>สถิติแผงค้า:</strong>
+        <span>แผงทั้งหมด <strong>275</strong> แผง</span> |
+        <span>จอง/เปิดใช้งาน <strong>${bookedStalls}</strong> แผง</span> |
+        <span>แผงว่าง <strong>${availableStalls}</strong> แผง</span>
       </div>
       <div>
-        <strong>เงินโอนเข้าบัญชี (${bankInfo.bankName.split(' ')[0]}):</strong>
+        <strong>เงินโอนเข้าบัญชี:</strong>
         <span><strong style="color:#1e3a8a;">${transferTxnCount}</strong> รายการ</span>
         <span>(รวม <strong style="color:#1e3a8a;" class="font-mono">${fmt(transferTotal)} ฿</strong>)</span>
       </div>

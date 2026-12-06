@@ -31,27 +31,6 @@ export function AuthAdminProvider({ children }) {
               return;
             } catch (e) {}
           }
-
-          // Auto-mock admin session on localhost or LAN development for instant testing
-          const isLocalOrLan = typeof window !== 'undefined' && (
-            window.location.hostname === 'localhost' ||
-            window.location.hostname === '127.0.0.1' ||
-            window.location.hostname.startsWith('192.168.') ||
-            window.location.hostname.startsWith('10.') ||
-            window.location.hostname.endsWith('.local')
-          );
-          if (process.env.NODE_ENV === 'development' && isLocalOrLan) {
-            const devAdmin = {
-              email: 'test@example.com',
-              name: 'ผู้ทดสอบระบบ (Local Admin)',
-              role: 'Super Admin',
-              status: 'เปิด'
-            };
-            setAdminUser(devAdmin);
-            localStorage.setItem('lvt_admin_session', JSON.stringify(devAdmin));
-            return;
-          }
-
           setAdminUser(null);
         }
       } finally {
