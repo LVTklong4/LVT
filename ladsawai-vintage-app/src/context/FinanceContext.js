@@ -390,22 +390,47 @@ export function FinanceProvider({ children }) {
         if (!isNaN(d.getTime())) prevCutoffTime = d.getTime();
       } else {
         // If no prior closing record exists in DB/local, use previous day 20:30 Bangkok as sensible cutoff
-        const curDateObj = new Date(selectedDate);
+        const curDateObj = new Date(`${selectedDate}T00:00:00+07:00`);
         curDateObj.setDate(curDateObj.getDate() - 1);
-        const prevDateStr = curDateObj.toISOString().split('T')[0];
+        const prevDateStr = curDateObj.toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
         const d = new Date(`${prevDateStr}T20:30:00+07:00`);
         if (!isNaN(d.getTime())) prevCutoffTime = d.getTime();
       }
 
-      const [bookingsRes, txnsRes, closingRes] = await Promise.all([
+      const dayStartIso = `${selectedDate}T00:00:00+07:00`;
+      const dayEndIso = `${selectedDate}T23:59:59.999+07:00`;
+      const dayStartMs = new Date(dayStartIso).getTime();
+      const dayEndMs = new Date(dayEndIso).getTime();
+      const windowStartIso = prevCutoffTime && prevCutoffTime < dayStartMs
+        ? new Date(prevCutoffTime).toISOString()
+        : dayStartIso;
+
+      // Check existing closing for selectedDate (API first to bypass RLS, then client fallback)
+      let existingClosing = null;
+      try {
+        const curClosingApi = await fetch(`/api/finance/daily-closing?date=${selectedDate}`);
+        if (curClosingApi.ok) {
+          const curJson = await curClosingApi.json();
+          if (curJson.success && curJson.data) existingClosing = curJson.data;
+        }
+      } catch (e) {}
+
+      const [
+        bookingsRes,
+        txnsByTsRes,
+        txnsByDateRes,
+        paidBookingsByCreatedRes,
+        closingRes
+      ] = await Promise.all([
         supabase.from('bookings').select('*').eq('date', selectedDate),
+        supabase.from('transactions').select('*').gte('timestamp', windowStartIso).lte('timestamp', dayEndIso),
         supabase.from('transactions').select('*').eq('date', selectedDate),
-        supabase.from('daily_closings').select('*').eq('date', selectedDate).maybeSingle()
+        supabase.from('bookings').select('*').in('status', ['ชำระแล้ว', 'จ่ายแล้ว']).gte('created_at', windowStartIso).lte('created_at', dayEndIso),
+        existingClosing ? Promise.resolve({ data: existingClosing }) : supabase.from('daily_closings').select('*').eq('date', selectedDate).maybeSingle()
       ]);
 
       const bookings = bookingsRes.data || [];
-      const txns = txnsRes.data || [];
-      let existingClosing = closingRes.data || null;
+      if (!existingClosing) existingClosing = closingRes.data || null;
 
       if (!existingClosing && typeof window !== 'undefined') {
         try {
@@ -414,7 +439,26 @@ export function FinanceProvider({ children }) {
         } catch (e) {}
       }
 
-      // Summary Breakdown for selectedDate only (no carry-forward from past unclosed transactions)
+      // If selectedDate itself is already closed, cut off shift items at its closed_at timestamp
+      // so payments made AFTER today's closing flow cleanly into tomorrow's postClosing gap!
+      let currentClosingCutoffMs = dayEndMs;
+      if (existingClosing?.status === 'CLOSED' && existingClosing?.closed_at) {
+        const cd = new Date(existingClosing.closed_at).getTime();
+        // Apply cutoff if closed_at falls on selectedDate (or after dayStartMs)
+        if (!isNaN(cd) && cd >= dayStartMs) {
+          currentClosingCutoffMs = cd;
+        }
+      }
+
+      // Deduplicate merged transactions (covering both actual payment timestamp window and legacy date rows without timestamp)
+      const txnMap = new Map();
+      (txnsByTsRes.data || []).forEach(t => { if (t?.id) txnMap.set(t.id, t); });
+      (txnsByDateRes.data || []).forEach(t => { if (t?.id && !txnMap.has(t.id)) txnMap.set(t.id, t); });
+      const candidateTxns = Array.from(txnMap.values());
+
+      // Summary Breakdown strictly by ACTUAL PAYMENT TIME (Cash-Basis)
+      // 1) Today's Shift: paid on selectedDate (00:00 -> currentClosingCutoffMs)
+      // 2) Post-Closing Gap: paid after prevCutoffTime and before selectedDate 00:00
       let dailyStallIncome = 0;
       let monthlyIncome = 0;
       let klongthomIncome = 0;
@@ -427,7 +471,7 @@ export function FinanceProvider({ children }) {
       let cashOut = 0;
       let transferOut = 0;
 
-      // Detailed category breakdown (Cash vs Transfer)
+      // Detailed category breakdown (Cash vs Transfer) - includes Today + PostClosing (Modal toggles PostClosing via checkbox)
       const breakdown = {
         dailyStall: { cash: 0, transfer: 0, total: 0 },
         monthly: { cash: 0, transfer: 0, total: 0 },
@@ -436,6 +480,25 @@ export function FinanceProvider({ children }) {
         otherIncome: { cash: 0, transfer: 0, total: 0 },
         expenses: { cash: 0, transfer: 0, total: 0 },
         discounts: { total: 0, count: 0 }
+      };
+
+      const postClosingBreakdown = {
+        dailyStall: { cash: 0, transfer: 0, total: 0 },
+        monthly: { cash: 0, transfer: 0, total: 0 },
+        klongthom: { cash: 0, transfer: 0, total: 0 },
+        storage: { cash: 0, transfer: 0, total: 0 },
+        otherIncome: { cash: 0, transfer: 0, total: 0 }
+      };
+
+      const addToCategoryBreakdown = (catKey, payment, amt, isGap) => {
+        breakdown[catKey].cash += payment.cash;
+        breakdown[catKey].transfer += payment.transfer;
+        breakdown[catKey].total += amt;
+        if (isGap && postClosingBreakdown[catKey]) {
+          postClosingBreakdown[catKey].cash += payment.cash;
+          postClosingBreakdown[catKey].transfer += payment.transfer;
+          postClosingBreakdown[catKey].total += amt;
+        }
       };
 
       // 1. Transactions
@@ -451,12 +514,22 @@ export function FinanceProvider({ children }) {
       let postClosingTransfer = 0;
       let cashInAdvance = 0;
 
-      txns.forEach(t => {
+      candidateTxns.forEach(t => {
         const amt = parseFloat(t.total_amount || t.amount) || 0;
         const isExp = t.bill_type === 'รายจ่าย' || t.bill_type === 'expenses' || t.type === 'รายจ่าย' || t.category?.includes('จ่าย') || t.category?.includes('ค่าจ้าง') || t.category?.includes('ค่าซ่อม');
         const payment = parsePaymentBreakdown(t.payment_method || t.method, amt);
-        
+
+        const ts = t.timestamp || t.created_at;
+        const payDate = ts ? getPaymentDateStr(ts) : (t.date || '');
+        const payTime = ts ? new Date(ts).getTime() : null;
+
         if (isExp) {
+          // Expenses belong to the day they were paid/recorded
+          const expBelongsToday = ts
+            ? (payDate === selectedDate && (!payTime || payTime <= currentClosingCutoffMs))
+            : (t.date === selectedDate);
+          if (!expBelongsToday) return;
+
           totalExpenses += amt;
           expenseItems.push({
             id: t.id,
@@ -471,164 +544,198 @@ export function FinanceProvider({ children }) {
           breakdown.expenses.cash += payment.cash;
           breakdown.expenses.transfer += payment.transfer;
           breakdown.expenses.total += amt;
-        } else {
-          // Check for pure discounts
-          const isDiscountCategory = t.category?.includes('ส่วนลด') || payment.isDiscount;
-          if (isDiscountCategory) {
-            // Discounts are reductions, NOT income
-            breakdown.discounts.total += amt;
-            breakdown.discounts.count += 1;
-            return;
+          return;
+        }
+
+        // Determine whether this income transaction belongs to:
+        // A) Today's shift (paid on selectedDate up to currentClosingCutoffMs)
+        // B) Post-closing gap (paid after prevCutoffTime and before selectedDate 00:00, and not already stamped with previous closing_id)
+        const isAlreadyClosedPrev = Boolean(prevClosing?.id && t.closing_id && t.closing_id === prevClosing.id);
+        let isTodayShift = false;
+        let isPostClosingGap = false;
+
+        if (payTime) {
+          if (payDate === selectedDate && payTime <= currentClosingCutoffMs) {
+            isTodayShift = true;
+          } else if (prevCutoffTime && payTime > prevCutoffTime && payTime < dayStartMs && !isAlreadyClosedPrev) {
+            isPostClosingGap = true;
           }
+        } else if (payDate === selectedDate) {
+          isTodayShift = true;
+        }
 
-          // Detect manual ad-hoc income from Finance ledger module (only ad-hoc income, not general stall bookings)
-          const isAdHocIncome = Boolean(
-            t.id?.startsWith('INC-') ||
-            (t.bill_type === 'รายรับ' && !t.booking_ref) ||
-            (!t.booking_ref && (
-              t.category?.includes('ปรับ') ||
-              t.category?.includes('มัดจำ') ||
-              t.category?.includes('ประกัน') ||
-              t.category?.includes('เบ็ดเตล็ด') ||
-              t.category?.includes('บริการอื่นๆ') ||
-              t.category?.includes('ห้องเช่า') ||
-              t.category?.includes('อื่นๆ') ||
-              t.category?.includes('รายได้อื่นๆ') ||
-              t.category?.includes('รายรับอื่นๆ')
-            ))
-          );
+        // Strictly ignore transactions paid outside both windows (e.g. advance bookings paid days ago before prevCutoffTime, or paid after today's closing)
+        if (!isTodayShift && !isPostClosingGap) return;
 
-          if (isAdHocIncome) {
-            adHocIncomeItems.push({
-              id: t.id,
-              description: t.description || t.note || t.category || 'รายรับเฉพาะกิจ',
-              category: t.category || 'รายรับอื่นๆ',
-              amount: amt,
-              cash: payment.cash,
-              transfer: payment.transfer,
-              method: payment.cash > 0 ? (payment.transfer > 0 ? 'เงินสด+โอน' : 'เงินสด') : 'โอนเงิน',
-              officer: t.officer || 'Admin'
-            });
-          }
+        // Check for pure discounts
+        const isDiscountCategory = t.category?.includes('ส่วนลด') || payment.isDiscount;
+        if (isDiscountCategory) {
+          breakdown.discounts.total += amt;
+          breakdown.discounts.count += 1;
+          return;
+        }
 
-          cashIn += payment.cash;
-          transferIn += payment.transfer;
-          if (payment.transfer > 0) {
-            transferTxnCount++;
-          }
+        // Detect manual ad-hoc income from Finance ledger module
+        const isAdHocIncome = Boolean(
+          t.id?.startsWith('INC-') ||
+          (t.bill_type === 'รายรับ' && !t.booking_ref) ||
+          (!t.booking_ref && (
+            t.category?.includes('ปรับ') ||
+            t.category?.includes('มัดจำ') ||
+            t.category?.includes('ประกัน') ||
+            t.category?.includes('เบ็ดเตล็ด') ||
+            t.category?.includes('บริการอื่นๆ') ||
+            t.category?.includes('ห้องเช่า') ||
+            t.category?.includes('อื่นๆ') ||
+            t.category?.includes('รายได้อื่นๆ') ||
+            t.category?.includes('รายรับอื่นๆ')
+          ))
+        );
 
-          const ts = t.timestamp || t.created_at;
-          const payDate = getPaymentDateStr(ts);
-          const payTime = ts ? new Date(ts).getTime() : null;
-
-          const itemData = {
+        if (isAdHocIncome && isTodayShift) {
+          adHocIncomeItems.push({
             id: t.id,
-            stall: t.note || t.booking_ref || t.category || 'รายรับ',
-            booker: t.officer || 'Admin',
+            description: t.description || t.note || t.category || 'รายรับเฉพาะกิจ',
+            category: t.category || 'รายรับอื่นๆ',
             amount: amt,
             cash: payment.cash,
             transfer: payment.transfer,
             method: payment.cash > 0 ? (payment.transfer > 0 ? 'เงินสด+โอน' : 'เงินสด') : 'โอนเงิน',
-            payDate,
-            payTimestamp: ts
-          };
+            officer: t.officer || 'Admin'
+          });
+        }
 
-          if (payDate === selectedDate) {
-            if (payment.cash > 0) cashInToday += payment.cash;
-            if (payment.transfer > 0) transferInToday += payment.transfer;
-            todayPaymentItems.push(itemData);
-          } else if (payDate && payDate < selectedDate && !isAdHocIncome) {
-            const isAfterCutoff = prevCutoffTime ? (payTime && payTime > prevCutoffTime) : true;
-            if (isAfterCutoff) {
-              postClosingCash += payment.cash;
-              postClosingTransfer += payment.transfer;
-              postClosingItems.push(itemData);
-              if (payment.cash > 0) {
-                cashInAdvance += payment.cash;
-                advancePaymentItems.push(itemData);
-              }
-            }
-          }
+        cashIn += payment.cash;
+        transferIn += payment.transfer;
+        if (payment.transfer > 0) {
+          transferTxnCount++;
+        }
 
-          if (t.category?.includes('คลองถม') || t.bill_type === 'KlongThom') {
-            klongthomIncome += amt;
-            breakdown.klongthom.cash += payment.cash;
-            breakdown.klongthom.transfer += payment.transfer;
-            breakdown.klongthom.total += amt;
-          } else if (t.category?.includes('ฝากของ') || t.bill_type === 'Storage') {
-            storageIncome += amt;
-            breakdown.storage.cash += payment.cash;
-            breakdown.storage.transfer += payment.transfer;
-            breakdown.storage.total += amt;
-          } else if (t.booking_ref && (t.category?.includes('รายเดือน') || t.category?.includes('สัญญา') || t.category?.includes('ห้องเช่า') || t.category?.includes('ห้องพัก'))) {
-            monthlyIncome += amt;
-            breakdown.monthly.cash += payment.cash;
-            breakdown.monthly.transfer += payment.transfer;
-            breakdown.monthly.total += amt;
-          } else if (isAdHocIncome || t.category?.includes('รายได้อื่นๆ') || t.category?.includes('รายรับอื่นๆ')) {
-            otherIncTotal += amt;
-            breakdown.otherIncome.cash += payment.cash;
-            breakdown.otherIncome.transfer += payment.transfer;
-            breakdown.otherIncome.total += amt;
-          } else {
-            dailyStallIncome += amt;
-            breakdown.dailyStall.cash += payment.cash;
-            breakdown.dailyStall.transfer += payment.transfer;
-            breakdown.dailyStall.total += amt;
+        const marketDateNote = t.date && t.date !== payDate ? ` (ตลาด ${t.date})` : '';
+        const itemData = {
+          id: t.id,
+          stall: `${t.note || t.booking_ref || t.category || 'รายรับ'}${marketDateNote}`,
+          booker: t.officer || 'Admin',
+          amount: amt,
+          cash: payment.cash,
+          transfer: payment.transfer,
+          method: payment.cash > 0 ? (payment.transfer > 0 ? 'เงินสด+โอน' : 'เงินสด') : 'โอนเงิน',
+          payDate,
+          marketDate: t.date,
+          payTimestamp: ts
+        };
+
+        if (isTodayShift) {
+          if (payment.cash > 0) cashInToday += payment.cash;
+          if (payment.transfer > 0) transferInToday += payment.transfer;
+          todayPaymentItems.push(itemData);
+        } else if (isPostClosingGap) {
+          postClosingCash += payment.cash;
+          postClosingTransfer += payment.transfer;
+          postClosingItems.push(itemData);
+          if (payment.cash > 0) {
+            cashInAdvance += payment.cash;
+            advancePaymentItems.push(itemData);
           }
+        }
+
+        if (t.category?.includes('คลองถม') || t.bill_type === 'KlongThom') {
+          klongthomIncome += amt;
+          addToCategoryBreakdown('klongthom', payment, amt, isPostClosingGap);
+        } else if (t.category?.includes('ฝากของ') || t.bill_type === 'Storage') {
+          storageIncome += amt;
+          addToCategoryBreakdown('storage', payment, amt, isPostClosingGap);
+        } else if (t.booking_ref && (t.category?.includes('รายเดือน') || t.category?.includes('สัญญา') || t.category?.includes('ห้องเช่า') || t.category?.includes('ห้องพัก'))) {
+          monthlyIncome += amt;
+          addToCategoryBreakdown('monthly', payment, amt, isPostClosingGap);
+        } else if (isAdHocIncome || t.category?.includes('รายได้อื่นๆ') || t.category?.includes('รายรับอื่นๆ')) {
+          otherIncTotal += amt;
+          addToCategoryBreakdown('otherIncome', payment, amt, isPostClosingGap);
+        } else {
+          dailyStallIncome += amt;
+          addToCategoryBreakdown('dailyStall', payment, amt, isPostClosingGap);
         }
       });
 
-      // 2. Bookings (Direct daily payments if not recorded in transactions)
-      bookings.forEach(b => {
+      // 2. Direct Paid Bookings fallback (only for legacy/direct bookings that have NO row in transactions at all)
+      const candidateBookingsMap = new Map();
+      (paidBookingsByCreatedRes.data || []).forEach(b => { if (b?.id) candidateBookingsMap.set(b.id, b); });
+      bookings.forEach(b => { if (b?.id && !candidateBookingsMap.has(b.id)) candidateBookingsMap.set(b.id, b); });
+      const candidatePaidBookings = Array.from(candidateBookingsMap.values()).filter(b => {
         const isPaid = b.status === 'ชำระแล้ว' || b.status === 'จ่ายแล้ว';
         const amt = parseFloat(b.total_price || b.price || b.stall_price || 0);
-        if (isPaid && amt > 0 && b.type !== 'รายเดือน') {
-          // check if already counted in txns
-          const hasTxn = txns.some(t => t.booking_ref === b.id);
-          if (!hasTxn) {
-            const bPayment = parsePaymentBreakdown(b.payment_method, amt);
-            dailyStallIncome += amt;
-            cashIn += bPayment.cash;
-            transferIn += bPayment.transfer;
-            if (bPayment.transfer > 0) {
-              transferTxnCount++;
-            }
-            breakdown.dailyStall.cash += bPayment.cash;
-            breakdown.dailyStall.transfer += bPayment.transfer;
-            breakdown.dailyStall.total += amt;
+        return isPaid && amt > 0 && b.type !== 'รายเดือน';
+      });
 
-            const ts = b.updated_at || b.created_at;
-            const payDate = getPaymentDateStr(ts);
-            const payTime = ts ? new Date(ts).getTime() : null;
-            const itemData = {
-              id: b.id,
-              stall: b.stall_name,
-              booker: b.booker_name || b.customer_name || 'ลูกค้า',
-              amount: amt,
-              cash: bPayment.cash,
-              transfer: bPayment.transfer,
-              method: bPayment.cash > 0 ? (bPayment.transfer > 0 ? 'เงินสด+โอน' : 'เงินสด') : 'โอนเงิน',
-              payDate,
-              payTimestamp: ts
-            };
+      // Verify against transactions table by booking_ref so we never double-count bookings whose transaction had a different date
+      let existingTxnRefSet = new Set(candidateTxns.map(t => t.booking_ref).filter(Boolean));
+      const missingRefIds = candidatePaidBookings.map(b => b.id).filter(id => !existingTxnRefSet.has(id));
+      if (missingRefIds.length > 0) {
+        try {
+          const { data: refTxns } = await supabase
+            .from('transactions')
+            .select('booking_ref')
+            .in('booking_ref', missingRefIds);
+          (refTxns || []).forEach(rt => { if (rt.booking_ref) existingTxnRefSet.add(rt.booking_ref); });
+        } catch (e) {}
+      }
 
-            if (payDate === selectedDate) {
-              if (bPayment.cash > 0) cashInToday += bPayment.cash;
-              if (bPayment.transfer > 0) transferInToday += bPayment.transfer;
-              todayPaymentItems.push(itemData);
-            } else if (payDate && payDate < selectedDate) {
-              const isAfterCutoff = prevCutoffTime ? (payTime && payTime > prevCutoffTime) : true;
-              if (isAfterCutoff) {
-                postClosingCash += bPayment.cash;
-                postClosingTransfer += bPayment.transfer;
-                postClosingItems.push(itemData);
-                if (bPayment.cash > 0) {
-                  cashInAdvance += bPayment.cash;
-                  advancePaymentItems.push(itemData);
-                }
-              }
-            }
+      candidatePaidBookings.forEach(b => {
+        if (existingTxnRefSet.has(b.id)) return;
+
+        const amt = parseFloat(b.total_price || b.price || b.stall_price || 0);
+        const ts = b.created_at || b.updated_at;
+        const payDate = ts ? getPaymentDateStr(ts) : (b.date || '');
+        const payTime = ts ? new Date(ts).getTime() : null;
+
+        let isTodayShift = false;
+        let isPostClosingGap = false;
+        if (payTime) {
+          if (payDate === selectedDate && payTime <= currentClosingCutoffMs) {
+            isTodayShift = true;
+          } else if (prevCutoffTime && payTime > prevCutoffTime && payTime < dayStartMs) {
+            isPostClosingGap = true;
+          }
+        } else if (payDate === selectedDate) {
+          isTodayShift = true;
+        }
+
+        if (!isTodayShift && !isPostClosingGap) return;
+
+        const bPayment = parsePaymentBreakdown(b.payment_method, amt);
+        dailyStallIncome += amt;
+        cashIn += bPayment.cash;
+        transferIn += bPayment.transfer;
+        if (bPayment.transfer > 0) {
+          transferTxnCount++;
+        }
+        addToCategoryBreakdown('dailyStall', bPayment, amt, isPostClosingGap);
+
+        const marketDateNote = b.date && b.date !== payDate ? ` (ตลาด ${b.date})` : '';
+        const itemData = {
+          id: b.id,
+          stall: `${b.stall_name}${marketDateNote}`,
+          booker: b.booker_name || b.customer_name || 'ลูกค้า',
+          amount: amt,
+          cash: bPayment.cash,
+          transfer: bPayment.transfer,
+          method: bPayment.cash > 0 ? (bPayment.transfer > 0 ? 'เงินสด+โอน' : 'เงินสด') : 'โอนเงิน',
+          payDate,
+          marketDate: b.date,
+          payTimestamp: ts
+        };
+
+        if (isTodayShift) {
+          if (bPayment.cash > 0) cashInToday += bPayment.cash;
+          if (bPayment.transfer > 0) transferInToday += bPayment.transfer;
+          todayPaymentItems.push(itemData);
+        } else if (isPostClosingGap) {
+          postClosingCash += bPayment.cash;
+          postClosingTransfer += bPayment.transfer;
+          postClosingItems.push(itemData);
+          if (bPayment.cash > 0) {
+            cashInAdvance += bPayment.cash;
+            advancePaymentItems.push(itemData);
           }
         }
       });
@@ -661,6 +768,7 @@ export function FinanceProvider({ children }) {
           transfer: postClosingTransfer,
           total: postClosingTotal,
           items: postClosingItems,
+          breakdown: postClosingBreakdown,
           prevCutoff: prevCutoffTime ? new Date(prevCutoffTime).toISOString() : null
         },
         carryForward: {
@@ -768,28 +876,25 @@ export function FinanceProvider({ children }) {
       // 2. Stamp closing_id on closed transactions (gracefully attempts if column exists)
       try {
         const txnIdsToStamp = [];
+        if (payload.summary?.todayPaymentItems) {
+          payload.summary.todayPaymentItems.forEach(i => { if (i.id && String(i.id).startsWith('TXN')) txnIdsToStamp.push(i.id); });
+        }
+        if (payload.summary?.includePostClosing && payload.summary?.postClosing?.items) {
+          payload.summary.postClosing.items.forEach(i => { if (i.id && String(i.id).startsWith('TXN')) txnIdsToStamp.push(i.id); });
+        }
         if (payload.summary?.expenseItems) {
           payload.summary.expenseItems.forEach(i => { if (i.id) txnIdsToStamp.push(i.id); });
         }
         if (payload.summary?.adHocIncomeItems) {
           payload.summary.adHocIncomeItems.forEach(i => { if (i.id) txnIdsToStamp.push(i.id); });
         }
-        if (payload.summary?.carryForward?.items) {
-          payload.summary.carryForward.items.forEach(i => { if (i.id) txnIdsToStamp.push(i.id); });
-        }
 
         if (txnIdsToStamp.length > 0) {
           await supabase
             .from('transactions')
             .update({ closing_id: closingObj.id })
-            .in('id', txnIdsToStamp);
+            .in('id', Array.from(new Set(txnIdsToStamp)));
         }
-
-        // Also stamp transactions on this date
-        await supabase
-          .from('transactions')
-          .update({ closing_id: closingObj.id })
-          .eq('date', payload.date);
       } catch (stampErr) {
         // Safe ignore if closing_id column does not exist yet
       }

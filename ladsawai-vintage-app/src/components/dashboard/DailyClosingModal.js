@@ -162,15 +162,21 @@ export default function DailyClosingModal({ isOpen, onClose, defaultDate }) {
   // Shortage / Surplus = Counted Cash - Expected Cash
   const shortageSurplus = countedCashVal !== null ? countedCashVal - expectedCashInDrawer : 0;
 
-  // Effective summary for reports & saving (excluding post-closing if not checked)
-  const baseDailyCash = summary?.breakdown?.dailyStall?.cash || 0;
-  const baseDailyTransfer = summary?.breakdown?.dailyStall?.transfer || 0;
-  const adjustedDailyCash = (isAdmin && includePostClosing)
-    ? baseDailyCash
-    : Math.max(0, baseDailyCash - postClosing.cash);
-  const adjustedDailyTransfer = (isAdmin && includePostClosing)
-    ? baseDailyTransfer
-    : Math.max(0, baseDailyTransfer - postClosing.transfer);
+  // Effective summary for reports & saving (excluding post-closing across all categories if not checked)
+  const adjustCat = (catKey, fallbackPostCash = 0, fallbackPostTransfer = 0) => {
+    const base = summary?.breakdown?.[catKey] || { cash: 0, transfer: 0, total: 0 };
+    if (isAdmin && includePostClosing) return base;
+    const gap = postClosing.breakdown?.[catKey] || { cash: fallbackPostCash, transfer: fallbackPostTransfer };
+    const c = Math.max(0, (base.cash || 0) - (gap.cash || 0));
+    const t = Math.max(0, (base.transfer || 0) - (gap.transfer || 0));
+    return { ...base, cash: c, transfer: t, total: c + t };
+  };
+
+  const adjDaily = adjustCat('dailyStall', postClosing.cash, postClosing.transfer);
+  const adjMonthly = adjustCat('monthly');
+  const adjKlongthom = adjustCat('klongthom');
+  const adjStorage = adjustCat('storage');
+  const adjOther = adjustCat('otherIncome');
 
   const effectiveSummary = (!summary || (isAdmin && includePostClosing) || !hasPostClosing)
     ? {
@@ -182,18 +188,23 @@ export default function DailyClosingModal({ isOpen, onClose, defaultDate }) {
       }
     : {
         ...summary,
+        dailyStallIncome: adjDaily.total,
+        monthlyIncome: adjMonthly.total,
+        klongthomIncome: adjKlongthom.total,
+        storageIncome: adjStorage.total,
+        otherIncome: adjOther.total,
+        totalIncome: effectiveCashIn + effectiveTransferIn,
         cashIn: effectiveCashIn,
         transferIn: effectiveTransferIn,
         includePostClosing: false,
         includeAdvanceCash: false,
         breakdown: {
           ...summary.breakdown,
-          dailyStall: {
-            ...summary.breakdown?.dailyStall,
-            cash: adjustedDailyCash,
-            transfer: adjustedDailyTransfer,
-            total: adjustedDailyCash + adjustedDailyTransfer
-          },
+          dailyStall: adjDaily,
+          monthly: adjMonthly,
+          klongthom: adjKlongthom,
+          storage: adjStorage,
+          otherIncome: adjOther,
           totalIncome: {
             ...summary.breakdown?.totalIncome,
             cash: effectiveCashIn,
