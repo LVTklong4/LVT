@@ -385,27 +385,17 @@ export default function RoomGrid() {
                 <div className="p-3 bg-gray-50 border-t border-gray-100 flex items-center gap-2">
                   {isOccupied ? (
                     <>
-                      {/* View/Print Contract */}
+                      {/* View Contract */}
                       <button
                         type="button"
                         onClick={() => setContractModal({ isOpen: true, room, contract })}
                         className="flex-1 py-1.5 px-2 bg-white hover:bg-purple-50 text-purple-900 border border-purple-200 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1 shadow-2xs cursor-pointer active:scale-95"
                       >
                         <FileText className="w-3.5 h-3.5 text-purple-600" />
-                        <span>สัญญา</span>
+                        <span>ดูสัญญา</span>
                       </button>
 
-                      {/* Record Meter */}
-                      <button
-                        type="button"
-                        onClick={() => setMeterModal({ isOpen: true, room, contract })}
-                        className="flex-1 py-1.5 px-2 bg-white hover:bg-blue-50 text-blue-900 border border-blue-200 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1 shadow-2xs cursor-pointer active:scale-95"
-                      >
-                        <Zap className="w-3.5 h-3.5 text-blue-600" />
-                        <span>จดมิเตอร์</span>
-                      </button>
-
-                      {/* View/Create Invoice */}
+                      {/* Invoice (Meter + 80mm Invoice) */}
                       <button
                         type="button"
                         onClick={() => {
@@ -431,12 +421,17 @@ export default function RoomGrid() {
                         <span>ใบแจ้งหนี้</span>
                       </button>
 
-                      {/* Payment / History */}
+                      {/* Payment / History (Requires invoice first) */}
                       <button
                         type="button"
+                        disabled={!invoice}
                         onClick={() => setHistoryModal({ isOpen: true, room, contract })}
-                        className="py-1.5 px-2 bg-white hover:bg-emerald-50 text-emerald-900 border border-emerald-200 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1 shadow-2xs cursor-pointer active:scale-95"
-                        title="ชำระเงิน / ประวัติการชำระเงิน"
+                        className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1 shadow-2xs ${
+                          invoice
+                            ? 'bg-white hover:bg-emerald-50 text-emerald-900 border border-emerald-200 cursor-pointer active:scale-95'
+                            : 'bg-gray-100 text-gray-400 border border-gray-200 cursor-not-allowed opacity-60'
+                        }`}
+                        title={invoice ? 'รับชำระเงิน / ประวัติการชำระเงิน' : 'กรุณาออกใบแจ้งหนี้ก่อน'}
                       >
                         <History className="w-3.5 h-3.5 text-emerald-600" />
                         <span>ชำระเงิน</span>

@@ -116,7 +116,7 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
     }
     setError('');
     setSmartCardStatus('');
-    setActiveTab('form');
+    setActiveTab(existingContract ? 'contract' : 'form');
     setSignLinks(null);
   }, [room, existingContract, isOpen]);
 
@@ -235,6 +235,29 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
       ...(existingContract || {}),
       ...formData
     });
+  };
+
+  const canRenew = (() => {
+    if (!existingContract?.end_date) return false;
+    const endDt = new Date(`${String(existingContract.end_date).split('T')[0]}T00:00:00`);
+    if (isNaN(endDt.getTime())) return false;
+    const diffDays = Math.ceil((endDt.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+    return diffDays <= 90;
+  })();
+
+  const handleRenewContract = () => {
+    const baseEnd = existingContract?.end_date ? new Date(`${String(existingContract.end_date).split('T')[0]}T00:00:00`) : new Date();
+    const nextStart = new Date(baseEnd);
+    nextStart.setDate(nextStart.getDate() + 1);
+    const nextEnd = new Date(nextStart);
+    nextEnd.setFullYear(nextEnd.getFullYear() + 1);
+    nextEnd.setDate(nextEnd.getDate() - 1);
+    setFormData(prev => ({
+      ...prev,
+      start_date: nextStart.toISOString().split('T')[0],
+      end_date: nextEnd.toISOString().split('T')[0]
+    }));
+    setActiveTab('form');
   };
 
   return (
@@ -625,6 +648,15 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
                   <span>สัญญาเช่าห้องตลาดนัดลาดสวายวินเทจ (3 หน้า A4 · ข้อ 1–12)</span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                  {canRenew && (
+                    <button
+                      type="button"
+                      onClick={handleRenewContract}
+                      className="px-3 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-lg shadow-md flex items-center gap-1.5 cursor-pointer active:scale-95"
+                    >
+                      <span>🔄 ต่อสัญญา</span>
+                    </button>
+                  )}
                   {existingContract?.id && (
                     <button
                       type="button"
