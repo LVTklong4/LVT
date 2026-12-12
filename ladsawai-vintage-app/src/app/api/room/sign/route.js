@@ -19,18 +19,24 @@ export async function POST(req) {
     }
 
     const client = getClient();
-    let { data: contract, error: fetchErr } = await client
-      .from('room_contracts')
-      .select('*')
-      .eq('id', contractId)
-      .single();
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(contractId));
+
+    let contract = null;
+    if (isUuid) {
+      const { data } = await client.from('room_contracts').select('*').eq('id', contractId).maybeSingle();
+      contract = data;
+    } else {
+      const lookupNumber = contractSnapshot?.contract_number || contractId;
+      const { data } = await client.from('room_contracts').select('*').eq('contract_number', lookupNumber).maybeSingle();
+      contract = data;
+    }
 
     let lessorToken = contract?.sign_token_lessor;
     let tenantToken = contract?.sign_token_tenant;
     let witness1Token = contract?.sign_token_witness1;
     let witness2Token = contract?.sign_token_witness2;
 
-    if (fetchErr || !contract) {
+    if (!contract) {
       if (!contractSnapshot) {
         return NextResponse.json({ success: false, error: 'Contract not found' }, { status: 404 });
       }
@@ -39,19 +45,33 @@ export async function POST(req) {
       witness1Token = contractSnapshot.sign_token_witness1 || generateToken('W1');
       witness2Token = contractSnapshot.sign_token_witness2 || generateToken('W2');
 
-      const { error: upsertErr } = await client
-        .from('room_contracts')
-        .upsert({
-          ...contractSnapshot,
-          id: contractId,
-          sign_token_lessor: lessorToken,
-          sign_token_tenant: tenantToken,
-          sign_token_witness1: witness1Token,
-          sign_token_witness2: witness2Token
-        }, { onConflict: 'id' });
+      const insertPayload = {
+        ...(isUuid ? { id: contractId } : {}),
+        room_id: contractSnapshot.room_id || null,
+        contract_number: contractSnapshot.contract_number || String(contractId),
+        tenant_name: contractSnapshot.tenant_name || '',
+        tenant_phone: contractSnapshot.tenant_phone || '',
+        tenant_id_card: contractSnapshot.tenant_id_card || '',
+        tenant_address: contractSnapshot.tenant_address || '',
+        tenant_email: contractSnapshot.tenant_email || '',
+        product_type: contractSnapshot.product_type || '',
+        monthly_rent: Number(contractSnapshot.monthly_rent) || 0,
+        deposit_amount: Number(contractSnapshot.deposit_amount) || 0,
+        start_date: contractSnapshot.start_date || null,
+        end_date: contractSnapshot.end_date || null,
+        status: contractSnapshot.status || 'active',
+        sign_token_lessor: lessorToken,
+        sign_token_tenant: tenantToken,
+        sign_token_witness1: witness1Token,
+        sign_token_witness2: witness2Token
+      };
 
-      if (upsertErr) {
-        console.warn('[room/sign POST] upsert fallback:', upsertErr.message);
+      const { error: insertErr } = await client
+        .from('room_contracts')
+        .insert(insertPayload);
+
+      if (insertErr) {
+        return NextResponse.json({ success: false, error: `บันทึกสัญญาไม่สำเร็จ: ${insertErr.message}` }, { status: 500 });
       }
 
       return NextResponse.json({
@@ -77,7 +97,7 @@ export async function POST(req) {
           sign_token_witness1: witness1Token,
           sign_token_witness2: witness2Token
         })
-        .eq('id', contractId);
+        .eq('id', contract.id);
 
       if (updErr) throw updErr;
     }
