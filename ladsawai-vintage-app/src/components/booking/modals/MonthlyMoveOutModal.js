@@ -12,6 +12,7 @@ export default function MonthlyMoveOutModal() {
     moveOutTargetItem,
     handleConfirmMoveOut,
     handleToggleNonRenewal,
+    handleOpenNewMonthlyFromExisting,
     stalls,
     cleanStallName,
     loadingMonthly
@@ -383,17 +384,39 @@ export default function MonthlyMoveOutModal() {
           </div>
 
           {isMovedOut && (
-            <button
-              type="button"
-              onClick={async () => {
-                setShowMoveOutModal(false);
-                await handleToggleNonRenewal(moveOutTargetItem);
-              }}
-              className="w-full py-2 bg-white border border-red-300 hover:bg-red-50 text-red-700 rounded-lg font-bold flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>ยกเลิกสถานะย้ายออก (กลับมาขายปกติ)</span>
-            </button>
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const baseDateStr = moveOutDate || String(moveOutTargetItem.move_out_date || '').split('T')[0];
+                  let nextDayStr = baseDateStr;
+                  if (baseDateStr) {
+                    const d = new Date(`${baseDateStr}T00:00:00`);
+                    d.setDate(d.getDate() + 1);
+                    const y = d.getFullYear();
+                    const m = String(d.getMonth() + 1).padStart(2, '0');
+                    const day = String(d.getDate()).padStart(2, '0');
+                    nextDayStr = `${y}-${m}-${day}`;
+                  }
+                  setShowMoveOutModal(false);
+                  handleOpenNewMonthlyFromExisting(moveOutTargetItem, nextDayStr);
+                }}
+                className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-extrabold flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
+              >
+                <span>➕ จองล็อคใหม่ให้ลูกค้ารายนี้ต่อ (Auto-fill ข้อมูลเดิม)</span>
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  setShowMoveOutModal(false);
+                  await handleToggleNonRenewal(moveOutTargetItem);
+                }}
+                className="w-full py-2 bg-white border border-red-300 hover:bg-red-50 text-red-700 rounded-lg font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>ยกเลิกสถานะย้ายออก (กลับมาขายปกติ)</span>
+              </button>
+            </div>
           )}
           </>
           )}
