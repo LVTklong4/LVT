@@ -37,6 +37,7 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
   const [smartCardStatus, setSmartCardStatus] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [saveSuccess, setSaveSuccess] = useState(false);
   const [noWitnessConfirmed, setNoWitnessConfirmed] = useState(false);
 
   const [formData, setFormData] = useState({
@@ -173,12 +174,14 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
 
     setSaving(true);
     setError('');
+    setSaveSuccess(false);
 
     try {
       await createContract({
         ...formData,
         created_by: adminUser?.name || 'Admin'
       });
+      setSaveSuccess(true);
     } catch (err) {
       setError(err.message || 'เกิดข้อผิดพลาดในการบันทึกสัญญา');
     } finally {
@@ -327,6 +330,12 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
             <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 flex items-center gap-2 font-medium">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
+            </div>
+          )}
+          {saveSuccess && (
+            <div className="mb-4 p-3 bg-emerald-50 border border-emerald-300 rounded-xl text-emerald-800 flex items-center gap-2 font-bold">
+              <CheckCircle className="w-4 h-4 shrink-0 text-emerald-600" />
+              <span>บันทึกข้อมูลเรียบร้อยแล้ว! กดปุ่ม &quot;✍️ ทำสัญญา&quot; ด้านล่างเพื่อไปหน้าสร้างลิงก์ลงนาม</span>
             </div>
           )}
 
@@ -493,6 +502,17 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
                       <p className="text-[11px] text-red-600 font-bold mt-1">กรอกเบอร์มือถือ 10 หลัก ขึ้นต้นด้วย 0</p>
                     )}
                   </div>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-gray-700 mb-1">อีเมล (กรณีมี)</label>
+                  <input
+                    type="email"
+                    value={formData.email || ''}
+                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                    placeholder="example@email.com (ไม่บังคับ)"
+                    className="w-full px-3 py-2 text-base sm:text-xs border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:outline-none text-gray-900"
+                  />
                 </div>
 
                 <div>
@@ -691,7 +711,7 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
                   >
                     ปิด
                   </button>
-                  {existingContract?.id && (
+                  {(existingContract?.id || saveSuccess) && (
                     <button
                       type="button"
                       onClick={() => setActiveTab('print')}
