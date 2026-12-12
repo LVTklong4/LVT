@@ -440,9 +440,12 @@ export default function RoomGrid() {
                   ) : (
                     <button
                       type="button"
-                      onClick={() => setContractModal({ isOpen: true, room, contract: null })}
+                      onClick={() => setContractModal({ isOpen: true, room, contract: contract || null })}
                       className="w-full py-2 px-3 bg-purple-700 hover:bg-purple-800 active:scale-95 text-white rounded-xl text-xs font-black shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
                     >
+                      <FileText className="w-4 h-4" />
+                      <span>{contract ? 'ดำเนินการทำสัญญา (รอลงนาม)' : 'ทำสัญญาเช่า (เสียบบัตรประชาชน)'}</span>
+                    </button>
                       <CreditCard className="w-4 h-4 text-amber-300" />
                       <span>ทำสัญญาเช่า (เสียบบัตรประชาชน)</span>
                     </button>
