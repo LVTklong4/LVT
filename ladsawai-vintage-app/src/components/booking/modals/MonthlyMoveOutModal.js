@@ -403,9 +403,11 @@ export default function MonthlyMoveOutModal() {
                     const day = String(d.getDate()).padStart(2, '0');
                     nextDayStr = `${y}-${m}-${day}`;
                   }
-                  const carryStorage = !checkedItems.storage
-                    ? (prorata?.storageFee || parseFloat(moveOutTargetItem.storage_fee) || 0)
-                    : 0;
+                  const origStorageMatch = String(moveOutTargetItem.note || '').match(/\[ORIG_STORAGE:(\d+(?:\.\d+)?)\]/);
+                  const origStorageFromNote = origStorageMatch ? (parseFloat(origStorageMatch[1]) || 0) : 0;
+                  const carryStorage = origStorageFromNote > 0
+                    ? origStorageFromNote
+                    : (!checkedItems.storage ? (prorata?.storageFee || parseFloat(moveOutTargetItem.storage_fee) || 0) : 0);
                   setShowMoveOutModal(false);
                   handleOpenNewMonthlyFromExisting(moveOutTargetItem, nextDayStr, carryStorage);
                 }}
