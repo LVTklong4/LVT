@@ -844,11 +844,17 @@ export function MonthlyBookingProvider({ children }) {
 
       let restoredTotalPrice = item.total_price;
       let restoredStatus = item.status;
+      let restoredStorageFee = item.storage_fee;
       const hadMoveOut = Boolean(item.move_out_date || String(item.note || '').includes('[MOVE_OUT:'));
       if (newStatus === '' && hadMoveOut) {
-        const range = getMonthRangeForMonthlyItem(item);
+        const origStorageMatch = String(item.note || '').match(/\[ORIG_STORAGE:(\d+(?:\.\d+)?)\]/);
+        if (origStorageMatch) {
+          restoredStorageFee = parseFloat(origStorageMatch[1]) || 0;
+        }
+        const itemWithRestoredStorage = { ...item, storage_fee: restoredStorageFee };
+        const range = getMonthRangeForMonthlyItem(itemWithRestoredStorage);
         if (range?.lastDayStr) {
-          const fullMonthCalc = calculateMoveOutProrata(item, stalls, range.lastDayStr);
+          const fullMonthCalc = calculateMoveOutProrata(itemWithRestoredStorage, stalls, range.lastDayStr);
           if (fullMonthCalc && fullMonthCalc.netShouldPay > 0) {
             restoredTotalPrice = fullMonthCalc.netShouldPay;
             const paidAmt = parseFloat(item.paid_amount) || 0;
@@ -857,7 +863,12 @@ export function MonthlyBookingProvider({ children }) {
               await fetch('/api/monthly/status', {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ id: item.id, total_price: restoredTotalPrice, status: restoredStatus })
+                body: JSON.stringify({
+                  id: item.id,
+                  total_price: restoredTotalPrice,
+                  storage_fee: restoredStorageFee,
+                  status: restoredStatus
+                })
               });
             } catch (e) {}
           }
@@ -870,8 +881,9 @@ export function MonthlyBookingProvider({ children }) {
             move_out_date: null,
             move_out_note: null,
             total_price: restoredTotalPrice,
+            storage_fee: restoredStorageFee,
             status: restoredStatus,
-            note: String(item.note || '').replace(/\[ย้ายออก:.*?\]/g, '').replace(/\[MOVE_OUT:.*?\]/g, '').replace(/\s*\|\s*$/, '').trim()
+            note: String(item.note || '').replace(/\[ย้ายออก:.*?\]/g, '').replace(/\[MOVE_OUT:.*?\]/g, '').replace(/\[ORIG_STORAGE:.*?\]/g, '').replace(/\s*\|\s*$/, '').trim()
           }
         : { renewal_status: newStatus };
       setMonthlyList(prev => prev.map(m => m.id === item.id ? { ...m, ...clearedPatch } : m));

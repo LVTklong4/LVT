@@ -542,7 +542,7 @@ export async function toggleMonthlyNonRenewal(item, adminUser) {
 
   const newStatus = item.renewal_status === 'ไม่ต่อสัญญา' ? '' : 'ไม่ต่อสัญญา';
   const cleanNote = newStatus === ''
-    ? String(item.note || '').replace(/\[ย้ายออก:.*?\]/g, '').replace(/\[MOVE_OUT:.*?\]/g, '').replace(/\s*\|\s*$/, '').trim()
+    ? String(item.note || '').replace(/\[ย้ายออก:.*?\]/g, '').replace(/\[MOVE_OUT:.*?\]/g, '').replace(/\[ORIG_STORAGE:.*?\]/g, '').replace(/\s*\|\s*$/, '').trim()
     : item.note;
 
   const updateData = { renewal_status: newStatus };
@@ -604,10 +604,18 @@ export async function processMonthlyMoveOut({ item, moveOutDate, moveOutNote = '
   });
 
   const detailText = `ขายวันสุดท้าย ${thaiExitDate}${moveOutNote ? ` (${moveOutNote.trim()})` : ''}`;
-  const existingNote = (item.note || '').replace(/\[ย้ายออก:.*?\]/g, '').replace(/\[MOVE_OUT:.*?\]/g, '').trim();
+  const existingNote = (item.note || '')
+    .replace(/\[ย้ายออก:.*?\]/g, '')
+    .replace(/\[MOVE_OUT:.*?\]/g, '')
+    .replace(/\[ORIG_STORAGE:.*?\]/g, '')
+    .trim();
+  const origStorageVal = parseFloat(item.storage_fee) || 0;
+  const origStorageTag = (typeof newStorageFee === 'number' && origStorageVal > 0 && newStorageFee !== origStorageVal)
+    ? ` [ORIG_STORAGE:${origStorageVal}]`
+    : '';
   const updatedNote = existingNote
-    ? `${existingNote} | [ย้ายออก: ${detailText}] [MOVE_OUT:${cleanDate}]`
-    : `[ย้ายออก: ${detailText}] [MOVE_OUT:${cleanDate}]`;
+    ? `${existingNote} | [ย้ายออก: ${detailText}] [MOVE_OUT:${cleanDate}]${origStorageTag}`
+    : `[ย้ายออก: ${detailText}] [MOVE_OUT:${cleanDate}]${origStorageTag}`;
 
   const updatePayload = {
     move_out_date: cleanDate,
