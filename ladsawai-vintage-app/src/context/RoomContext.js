@@ -289,6 +289,8 @@ export function RoomProvider({ children }) {
       end_date: contractData.end_date || null,
       rent_amount: parseFloat(contractData.rent_amount) || 0,
       deposit_amount: parseFloat(contractData.deposit_amount) || 0,
+      witness1_name: contractData.witness1_name || null,
+      witness2_name: contractData.witness2_name || null,
       status: 'active'
     };
 
