@@ -33,6 +33,27 @@ export default function InvoicePreviewModal() {
     return m ? m[1] : '';
   };
 
+  const formatInvoicePeriodRange = (item) => {
+    if (!item?.start_date) return formatBookingMonth(item?.booking_month);
+    const parts = String(item.start_date).split('T')[0].split('-');
+    if (parts.length !== 3) return formatBookingMonth(item?.booking_month);
+    const y = parseInt(parts[0], 10);
+    const m = parseInt(parts[1], 10) - 1;
+    const sd = parseInt(parts[2], 10);
+    if (isNaN(y) || isNaN(m) || isNaN(sd)) return formatBookingMonth(item?.booking_month);
+    let ld = new Date(y, m + 1, 0).getDate();
+    const moveOutStr = getMoveOutDateStr(item);
+    if (moveOutStr) {
+      const mp = moveOutStr.split('-');
+      if (mp.length === 3 && parseInt(mp[0], 10) === y && parseInt(mp[1], 10) - 1 === m) {
+        ld = Math.min(ld, parseInt(mp[2], 10));
+      }
+    }
+    const thaiMonths = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
+    const shortYear = String((y + 543) % 100).padStart(2, '0');
+    return `${sd} - ${ld} ${thaiMonths[m]} ${shortYear}`;
+  };
+
   const countDayOccurrencesWithMoveOut = (startDateStr, dNum, item) => {
     const moveOutStr = getMoveOutDateStr(item);
     if (!moveOutStr || !startDateStr) {
@@ -286,8 +307,8 @@ export default function InvoicePreviewModal() {
           
           <table class="info-table">
             <tr>
-              <td class="label">ประจำเดือน:</td>
-              <td class="val">${invoiceMonth}</td>
+              <td class="label">ระหว่างวันที่:</td>
+              <td class="val">${formatInvoicePeriodRange(invoicePreviewItem)}</td>
             </tr>
             <tr>
               <td class="label">ผู้เช่า/สินค้า:</td>
@@ -477,8 +498,8 @@ export default function InvoicePreviewModal() {
                 {/* Customer Box */}
                 <div className="bg-purple-50/40 border border-purple-100 rounded-lg p-3 text-xs flex flex-col gap-1.5 font-bold">
                   <div className="flex justify-between">
-                    <span className="text-gray-500">ประจำเดือน</span>
-                    <span className="text-purple-700">{formatBookingMonth(invoicePreviewItem.booking_month)}</span>
+                    <span className="text-gray-500">ระหว่างวันที่</span>
+                    <span className="text-purple-700">{formatInvoicePeriodRange(invoicePreviewItem)}</span>
                   </div>
                   <div className="flex flex-col border-t border-purple-100/50 pt-1.5 mt-0.5">
                     <span className="text-gray-500 mb-0.5">ผู้จอง/สินค้า</span>

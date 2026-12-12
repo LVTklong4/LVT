@@ -139,7 +139,14 @@ export default function NewMonthlyModal() {
                           m = d.getMonth();
                           sd = d.getDate();
                         }
-                        const ld = new Date(y, m + 1, 0).getDate();
+                        let ld = new Date(y, m + 1, 0).getDate();
+                        const moveOutMatch = String(newMonthlyNote || '').match(/\[MOVE_OUT:(\d{4}-\d{2}-\d{2})\]/);
+                        if (moveOutMatch) {
+                          const mp = moveOutMatch[1].split('-');
+                          if (parseInt(mp[0], 10) === y && parseInt(mp[1], 10) - 1 === m) {
+                            ld = Math.min(ld, parseInt(mp[2], 10));
+                          }
+                        }
                         return `${sd} ${monthNamesFull[m]} ${y + 543} ถึง ${ld} ${monthNamesFull[m]} ${y + 543}`;
                       })()}
                     </span>
