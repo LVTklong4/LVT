@@ -32,16 +32,16 @@ export default function ThaiAddressPicker({ value = '', onChange, disabled = fal
     if (value === currentFormatted) return;
 
     const cleanVal = String(value).trim();
-    const matchedProv = provinces.find(p => cleanVal.includes(p.name_th))
-      || (cleanVal.includes('กรุงเทพ') ? provinces.find(p => p.name_th === 'กรุงเทพมหานคร') : null);
+    const matchedProv = provinces.find(p => cleanVal.includes(p.name?.th))
+      || (cleanVal.includes('กรุงเทพ') ? provinces.find(p => p.name?.th === 'กรุงเทพมหานคร') : null);
     if (!matchedProv) {
       setAddressDetail(cleanVal);
       return;
     }
 
-    const matchedDist = (matchedProv.districts || []).find(d => cleanVal.includes(d.name_th));
+    const matchedDist = (matchedProv.districts || []).find(d => cleanVal.includes(d.name?.th));
     const matchedSub = matchedDist
-      ? (matchedDist.sub_districts || []).find(s => cleanVal.includes(s.name_th))
+      ? (matchedDist.sub_districts || []).find(s => cleanVal.includes(s.name?.th))
       : null;
 
     const zipMatch = cleanVal.match(/\b(\d{5})\b/);
@@ -52,14 +52,14 @@ export default function ThaiAddressPicker({ value = '', onChange, disabled = fal
       .trim();
 
     setAddressDetail(detailPart);
-    setProvince(matchedProv.name_th);
-    setDistrict(matchedDist?.name_th || '');
-    setSubdistrict(matchedSub?.name_th || '');
+    setProvince(matchedProv.name?.th || '');
+    setDistrict(matchedDist?.name?.th || '');
+    setSubdistrict(matchedSub?.name?.th || '');
     setZipCode(matchedZip);
   }, [value, provinces]);
 
   const selectedProvinceObj = useMemo(
-    () => provinces.find(p => p.name_th === province) || null,
+    () => provinces.find(p => p.name?.th === province) || null,
     [provinces, province]
   );
 
@@ -69,7 +69,7 @@ export default function ThaiAddressPicker({ value = '', onChange, disabled = fal
   );
 
   const selectedDistrictObj = useMemo(
-    () => districts.find(d => d.name_th === district) || null,
+    () => districts.find(d => d.name?.th === district) || null,
     [districts, district]
   );
 
@@ -105,7 +105,7 @@ export default function ThaiAddressPicker({ value = '', onChange, disabled = fal
 
   const handleSubdistrictChange = (val) => {
     setSubdistrict(val);
-    const found = subdistricts.find(s => s.name_th === val);
+    const found = subdistricts.find(s => s.name?.th === val);
     const zip = found?.zip_code ? String(found.zip_code) : '';
     setZipCode(zip);
     emitChange({ addressDetail, province, district, subdistrict: val, zipCode: zip });
@@ -136,7 +136,7 @@ export default function ThaiAddressPicker({ value = '', onChange, disabled = fal
           >
             <option value="">-- เลือกจังหวัด --</option>
             {provinces.map(p => (
-              <option key={p.id} value={p.name_th}>{p.name_th}</option>
+              <option key={p.id} value={p.name?.th}>{p.name?.th}</option>
             ))}
           </select>
         </div>
@@ -150,7 +150,7 @@ export default function ThaiAddressPicker({ value = '', onChange, disabled = fal
           >
             <option value="">-- เลือก{isBkk ? 'เขต' : 'อำเภอ'} --</option>
             {districts.map(d => (
-              <option key={d.id} value={d.name_th}>{d.name_th}</option>
+              <option key={d.id} value={d.name?.th}>{d.name?.th}</option>
             ))}
           </select>
         </div>
@@ -164,7 +164,7 @@ export default function ThaiAddressPicker({ value = '', onChange, disabled = fal
           >
             <option value="">-- เลือก{isBkk ? 'แขวง' : 'ตำบล'} --</option>
             {subdistricts.map(s => (
-              <option key={s.id} value={s.name_th}>{s.name_th}</option>
+              <option key={s.id} value={s.name?.th}>{s.name?.th}</option>
             ))}
           </select>
         </div>
