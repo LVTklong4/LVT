@@ -292,10 +292,10 @@ export function RoomProvider({ children }) {
       status: 'active'
     };
 
-    // Save contract to Supabase
+    // Save or update contract in Supabase
     const { data: insertedRow, error } = await supabase
       .from('room_contracts')
-      .insert([dbContractPayload])
+      .upsert([dbContractPayload], { onConflict: 'contract_no' })
       .select()
       .single();
     if (error) {
