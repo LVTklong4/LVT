@@ -446,9 +446,6 @@ export default function RoomGrid() {
                       <FileText className="w-4 h-4" />
                       <span>{contract ? 'ดำเนินการทำสัญญา (รอลงนาม)' : 'ทำสัญญาเช่า (เสียบบัตรประชาชน)'}</span>
                     </button>
-                      <CreditCard className="w-4 h-4 text-amber-300" />
-                      <span>ทำสัญญาเช่า (เสียบบัตรประชาชน)</span>
-                    </button>
                   )}
                 </div>
               </div>
