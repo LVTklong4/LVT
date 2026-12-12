@@ -38,6 +38,8 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [isEditing, setIsEditing] = useState(!existingContract);
+  const [showSignLinksModal, setShowSignLinksModal] = useState(false);
   const [noWitnessConfirmed, setNoWitnessConfirmed] = useState(false);
 
   const [formData, setFormData] = useState({
@@ -182,6 +184,7 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
         created_by: adminUser?.name || 'Admin'
       });
       setSaveSuccess(true);
+      setIsEditing(false);
     } catch (err) {
       setError(err.message || 'เกิดข้อผิดพลาดในการบันทึกสัญญา');
     } finally {
@@ -242,7 +245,9 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
     });
   };
 
+  const hasAnySignature = Boolean(existingContract?.lessor_signature || existingContract?.tenant_signature);
   const isFullySigned = Boolean(existingContract?.lessor_signature && existingContract?.tenant_signature);
+  const isFormLocked = Boolean((existingContract?.id || saveSuccess) && !isEditing) || hasAnySignature;
 
   const canRenew = (() => {
     if (!existingContract?.end_date) return false;
@@ -310,7 +315,7 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
                 }`}
               >
                 <Printer className="w-3.5 h-3.5" />
-                สัญญา
+                {hasAnySignature ? 'พิมพ์สัญญา' : 'ดูสัญญา'}
               </button>
             </div>
 
@@ -341,6 +346,7 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
 
           {activeTab === 'form' ? (
             <form onSubmit={handleSubmit} className="space-y-5">
+              <fieldset disabled={isFormLocked} className="space-y-5">
               {/* Smart Card Reader Trigger Box */}
               <div className="p-4 rounded-xl bg-gradient-to-r from-purple-50 via-indigo-50 to-blue-50 border-2 border-dashed border-purple-300 flex flex-col sm:flex-row items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
@@ -386,7 +392,7 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
                   </span>
                 </h4>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                   <div>
                     <label className="block font-bold text-gray-700 mb-1">หมายเลขห้องเช่า</label>
                     <input
@@ -409,6 +415,7 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
                           container_size: sz,
                           rent_amount: defPrice,
                           deposit_amount: defPrice,
+                          damage_deposit: defPrice,
                           advance_rent: defPrice
                         });
                       }}
@@ -420,13 +427,37 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
                   </div>
 
                   <div>
-                    <label className="block font-bold text-gray-700 mb-1">ประเภทสินค้า / ธุรกิจที่จำหน่าย</label>
+                    <label className="block font-bold text-gray-700 mb-1">ประเภทสินค้า</label>
                     <input
                       type="text"
                       value={formData.business_type}
                       onChange={(e) => setFormData({ ...formData, business_type: e.target.value })}
-                      placeholder="เช่น ของชำ, เสื้อผ้า, คลังสินค้า"
+                      placeholder="เช่น ของชำ, เสื้อผ้า"
                       className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:outline-none text-gray-900 font-semibold"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-gray-700 mb-1">ค่าน้ำ : หน่วย</label>
+                    <input
+                      type="number"
+                      min="0"
+                      onFocus={(e) => e.target.select()}
+                      value={formData.water_rate}
+                      onChange={(e) => setFormData({ ...formData, water_rate: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg text-gray-900 font-semibold bg-white"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-gray-700 mb-1">ค่าไฟ : หน่วย</label>
+                    <input
+                      type="number"
+                      min="0"
+                      onFocus={(e) => e.target.select()}
+                      value={formData.elec_rate}
+                      onChange={(e) => setFormData({ ...formData, elec_rate: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg text-gray-900 font-semibold bg-white"
                     />
                   </div>
                 </div>
@@ -536,7 +567,7 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
                   </span>
                 </h4>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                   <div>
                     <label className="block font-bold text-gray-700 mb-1">วันเริ่มสัญญา</label>
                     <input
@@ -544,7 +575,7 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
                       required
                       value={formData.start_date}
                       onChange={(e) => setFormData({ ...formData, start_date: e.target.value })}
-                      className="w-full px-3 py-1.5 border border-gray-300 rounded-lg text-gray-900 font-semibold"
+                      className="w-full px-2.5 py-1.5 border border-gray-300 rounded-lg text-gray-900 font-semibold"
                     />
                   </div>
 
@@ -554,96 +585,55 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
                       type="date"
                       value={formData.end_date}
                       onChange={(e) => setFormData({ ...formData, end_date: e.target.value })}
-                      className="w-full px-3 py-1.5 border border-gray-300 rounded-lg text-gray-900 font-semibold"
+                      className="w-full px-2.5 py-1.5 border border-gray-300 rounded-lg text-gray-900 font-semibold"
                     />
                   </div>
 
                   <div>
-                    <label className="block font-bold text-purple-950 mb-1">ค่าเช่ารายเดือน (บาท)</label>
+                    <label className="block font-bold text-purple-950 mb-1">ค่าเช่า : เดือน</label>
                     <input
                       type="number"
                       min="0"
+                      onFocus={(e) => e.target.select()}
                       required
                       value={formData.rent_amount}
                       onChange={(e) => setFormData({ ...formData, rent_amount: e.target.value })}
-                      className="w-full px-3 py-1.5 border border-purple-300 rounded-lg text-purple-950 font-black bg-purple-50/50"
+                      className="w-full px-2.5 py-1.5 border border-purple-300 rounded-lg text-purple-950 font-black bg-purple-50/50"
                     />
                   </div>
 
                   <div>
-                    <label className="block font-bold text-indigo-950 mb-1">เงินประกันสัญญา (บาท)</label>
+                    <label className="block font-bold text-indigo-950 mb-1">ประกันสัญญา</label>
                     <input
                       type="number"
                       min="0"
                       onFocus={(e) => e.target.select()}
                       value={formData.deposit_amount}
                       onChange={(e) => setFormData({ ...formData, deposit_amount: e.target.value })}
-                      className="w-full px-3 py-1.5 border border-indigo-200 rounded-lg text-indigo-950 font-bold bg-indigo-50/30"
+                      className="w-full px-2.5 py-1.5 border border-indigo-200 rounded-lg text-indigo-950 font-bold bg-indigo-50/30"
                     />
                   </div>
 
                   <div>
-                    <label className="block font-bold text-indigo-950 mb-1">เงินประกันความเสียหาย (บาท)</label>
+                    <label className="block font-bold text-indigo-950 mb-1">ประกันความเสียหาย</label>
                     <input
                       type="number"
                       min="0"
                       onFocus={(e) => e.target.select()}
                       value={formData.damage_deposit ?? formData.deposit_amount}
                       onChange={(e) => setFormData({ ...formData, damage_deposit: e.target.value })}
-                      className="w-full px-3 py-1.5 border border-indigo-200 rounded-lg text-indigo-950 font-bold bg-indigo-50/30"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block font-bold text-gray-700 mb-1">ชื่อ-สกุล พยาน 1 (กรณีมี)</label>
-                    <input
-                      type="text"
-                      value={formData.witness1_name || ''}
-                      onChange={(e) => setFormData({ ...formData, witness1_name: e.target.value })}
-                      placeholder="ระบุชื่อ-นามสกุล พยาน 1 (ไม่บังคับ)"
-                      className="w-full px-3 py-1.5 border border-gray-300 rounded-lg text-gray-900"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-bold text-gray-700 mb-1">ชื่อ-สกุล พยาน 2 (กรณีมี)</label>
-                    <input
-                      type="text"
-                      value={formData.witness2_name || ''}
-                      onChange={(e) => setFormData({ ...formData, witness2_name: e.target.value })}
-                      placeholder="ระบุชื่อ-นามสกุล พยาน 2 (ไม่บังคับ)"
-                      className="w-full px-3 py-1.5 border border-gray-300 rounded-lg text-gray-900"
+                      className="w-full px-2.5 py-1.5 border border-indigo-200 rounded-lg text-indigo-950 font-bold bg-indigo-50/30"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-gray-50 p-3 rounded-xl border border-gray-200">
                   <div>
-                    <label className="block font-bold text-gray-700 mb-1">ค่าน้ำ (บาท/หน่วย)</label>
-                    <input
-                      type="number"
-                      value={formData.water_rate}
-                      onChange={(e) => setFormData({ ...formData, water_rate: e.target.value })}
-                      className="w-full px-3 py-1.5 border border-gray-300 rounded-lg text-gray-900 font-semibold bg-white"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-bold text-gray-700 mb-1">ค่าไฟ (บาท/หน่วย)</label>
-                    <input
-                      type="number"
-                      value={formData.elec_rate}
-                      onChange={(e) => setFormData({ ...formData, elec_rate: e.target.value })}
-                      className="w-full px-3 py-1.5 border border-gray-300 rounded-lg text-gray-900 font-semibold bg-white"
-                    />
-                  </div>
-
-                  <div>
                     <label className="block font-bold text-blue-900 mb-1">เลขมิเตอร์น้ำตั้งต้น</label>
                     <input
                       type="number"
                       step="0.1"
+                      onFocus={(e) => e.target.select()}
                       value={formData.init_water_meter}
                       onChange={(e) => setFormData({ ...formData, init_water_meter: e.target.value })}
                       className="w-full px-3 py-1.5 border border-blue-200 rounded-lg text-blue-900 font-bold bg-white"
@@ -655,27 +645,34 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
                     <input
                       type="number"
                       step="0.1"
+                      onFocus={(e) => e.target.select()}
                       value={formData.init_elec_meter}
                       onChange={(e) => setFormData({ ...formData, init_elec_meter: e.target.value })}
                       className="w-full px-3 py-1.5 border border-amber-200 rounded-lg text-amber-900 font-bold bg-white"
                     />
                   </div>
-                </div>
 
-                {/* Bank Account for Payment Notice (SCB) */}
-                <div className="p-3 bg-purple-50 rounded-xl border border-purple-200 flex items-center justify-between text-purple-900">
-                  <div className="flex items-center gap-2">
-                    <CreditCard className="w-4 h-4 text-purple-700 shrink-0" />
-                    <div>
-                      <span className="font-bold">บัญชีรับชำระค่าห้องเช่าตามสัญญา:</span>
-                      <span className="ml-2 font-mono font-bold text-purple-950">
-                        {BANK_ACCOUNTS.ROOM.bankName} {BANK_ACCOUNTS.ROOM.accountNo} ({BANK_ACCOUNTS.ROOM.accountName})
-                      </span>
-                    </div>
+                  <div>
+                    <label className="block font-bold text-gray-700 mb-1">ชื่อ-สกุล พยาน 1 (กรณีมี)</label>
+                    <input
+                      type="text"
+                      value={formData.witness1_name || ''}
+                      onChange={(e) => setFormData({ ...formData, witness1_name: e.target.value })}
+                      placeholder="ระบุชื่อ-สกุล พยาน 1"
+                      className="w-full px-3 py-1.5 border border-gray-300 rounded-lg text-gray-900 bg-white"
+                    />
                   </div>
-                  <span className="text-[10px] bg-purple-200 text-purple-900 px-2 py-0.5 rounded-full font-bold shrink-0">
-                    เฉพาะห้องเช่า
-                  </span>
+
+                  <div>
+                    <label className="block font-bold text-gray-700 mb-1">ชื่อ-สกุล พยาน 2 (กรณีมี)</label>
+                    <input
+                      type="text"
+                      value={formData.witness2_name || ''}
+                      onChange={(e) => setFormData({ ...formData, witness2_name: e.target.value })}
+                      placeholder="ระบุชื่อ-สกุล พยาน 2"
+                      className="w-full px-3 py-1.5 border border-gray-300 rounded-lg text-gray-900 bg-white"
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -689,6 +686,7 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:outline-none text-gray-900"
                 />
               </div>
+              </fieldset>
 
               {/* Actions */}
               <div className="flex items-center justify-between pt-3 border-t border-gray-200">
@@ -714,20 +712,35 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
                   {(existingContract?.id || saveSuccess) && (
                     <button
                       type="button"
-                      onClick={() => setActiveTab('print')}
+                      onClick={() => {
+                        setShowSignLinksModal(true);
+                        handleGenerateSignLinks();
+                      }}
                       className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg transition-all flex items-center gap-1.5 shadow-md cursor-pointer"
                     >
                       <span>✍️ ทำสัญญา</span>
                     </button>
                   )}
-                  <button
-                    type="submit"
-                    disabled={saving}
-                    className="px-5 py-2 bg-purple-700 hover:bg-purple-800 text-white font-bold rounded-lg transition-all flex items-center gap-1.5 shadow-md cursor-pointer disabled:opacity-50"
-                  >
-                    <CheckCircle className="w-4 h-4" />
-                    {saving ? 'กำลังบันทึก...' : 'บันทึกข้อมูล'}
-                  </button>
+                  {!hasAnySignature && (
+                    (existingContract?.id || saveSuccess) && !isEditing ? (
+                      <button
+                        type="button"
+                        onClick={() => setIsEditing(true)}
+                        className="px-5 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-lg transition-all flex items-center gap-1.5 shadow-md cursor-pointer"
+                      >
+                        <span>แก้ไข</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="submit"
+                        disabled={saving}
+                        className="px-5 py-2 bg-purple-700 hover:bg-purple-800 text-white font-bold rounded-lg transition-all flex items-center gap-1.5 shadow-md cursor-pointer disabled:opacity-50"
+                      >
+                        <CheckCircle className="w-4 h-4" />
+                        {saving ? 'กำลังบันทึก...' : (existingContract?.id || saveSuccess ? 'บันทึกการแก้ไข' : 'บันทึกข้อมูล')}
+                      </button>
+                    )
+                  )}
                 </div>
               </div>
             </form>
@@ -862,6 +875,73 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
           )}
         </div>
       </div>
+
+      {/* Dedicated Sign Links Modal */}
+      {showSignLinksModal && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white w-full max-w-xl rounded-2xl shadow-2xl border border-emerald-200 overflow-hidden">
+            <div className="bg-emerald-700 px-5 py-3.5 text-white flex items-center justify-between">
+              <div>
+                <h4 className="font-black text-base">✍️ ลิงก์ส่งลงนามสัญญาเช่า</h4>
+                <p className="text-xs text-emerald-100">ห้อง {formData.room_no} · {formData.tenant_name}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSignLinksModal(false)}
+                className="p-1 rounded-lg hover:bg-emerald-600 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-5 space-y-3 text-xs">
+              {generatingLinks ? (
+                <div className="py-8 text-center font-bold text-emerald-700">กำลังสร้างลิงก์ลงนาม...</div>
+              ) : signLinks ? (
+                <>
+                  <div className="flex items-center justify-between gap-2 bg-emerald-50 p-2.5 rounded-lg border border-emerald-200">
+                    <div className="truncate"><span className="font-bold text-purple-800">ผู้ให้เช่า:</span> <span className="text-gray-600">{signLinks.lessorUrl}</span></div>
+                    <button type="button" onClick={() => handleCopyLink(signLinks.lessorUrl, 'ผู้ให้เช่า')} className="px-3 py-1 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-md shrink-0 cursor-pointer">คัดลอก</button>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 bg-emerald-50 p-2.5 rounded-lg border border-emerald-200">
+                    <div className="truncate"><span className="font-bold text-emerald-800">ผู้เช่า:</span> <span className="text-gray-600">{signLinks.tenantUrl}</span></div>
+                    <button type="button" onClick={() => handleCopyLink(signLinks.tenantUrl, 'ผู้เช่า')} className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-md shrink-0 cursor-pointer">คัดลอก</button>
+                  </div>
+                  {!noWitnessConfirmed && formData.witness1_name?.trim() && (
+                    <div className="flex items-center justify-between gap-2 bg-amber-50 p-2.5 rounded-lg border border-amber-200">
+                      <div className="truncate"><span className="font-bold text-amber-800">พยาน 1 ({formData.witness1_name}):</span> <span className="text-gray-600">{signLinks.witness1Url}</span></div>
+                      <button type="button" onClick={() => handleCopyLink(signLinks.witness1Url, 'พยาน 1')} className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-md shrink-0 cursor-pointer">คัดลอก</button>
+                    </div>
+                  )}
+                  {!noWitnessConfirmed && formData.witness2_name?.trim() && (
+                    <div className="flex items-center justify-between gap-2 bg-amber-50 p-2.5 rounded-lg border border-amber-200">
+                      <div className="truncate"><span className="font-bold text-amber-800">พยาน 2 ({formData.witness2_name}):</span> <span className="text-gray-600">{signLinks.witness2Url}</span></div>
+                      <button type="button" onClick={() => handleCopyLink(signLinks.witness2Url, 'พยาน 2')} className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-md shrink-0 cursor-pointer">คัดลอก</button>
+                    </div>
+                  )}
+                  <div className="pt-2 flex items-center justify-between">
+                    <button
+                      type="button"
+                      onClick={() => setNoWitnessConfirmed(prev => !prev)}
+                      className={`px-3 py-1.5 rounded-lg font-bold border cursor-pointer ${noWitnessConfirmed ? 'bg-slate-700 text-white border-slate-700' : 'bg-white text-slate-700 border-slate-300'}`}
+                    >
+                      {noWitnessConfirmed ? '✓ ยืนยันไม่มีพยานลงนามแล้ว' : 'ยืนยันไม่มีพยานลงนาม'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowSignLinksModal(false)}
+                      className="px-4 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold rounded-lg cursor-pointer"
+                    >
+                      ปิด
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <div className="py-6 text-center text-gray-500">ไม่พบลิงก์ กรุณากดปิดแล้วลองใหม่</div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
