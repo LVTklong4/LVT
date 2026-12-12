@@ -123,55 +123,7 @@ export function RoomProvider({ children }) {
         contractsData = dbContracts || [];
       }
 
-      // Check if we have existing room booking in monthly_bookings (ป้าวาสนา 5,000)
-      if (contractsData.length === 0) {
-        // Look up monthly_bookings in Supabase for Customer Type 'Room'
-        try {
-          const { data: mbRooms } = await supabase
-            .from('monthly_bookings')
-            .select('*')
-            .eq('customer_type', 'Room');
-
-          if (mbRooms && mbRooms.length > 0) {
-            const mappedContracts = mbRooms.map(r => ({
-              id: r.id || generateSafeId(),
-              contract_no: `RC-202611-001`,
-              room_id: `room-container-52-34-09`, // Default to 6m container (5,000 THB)
-              room_no: '52/34-09',
-              citizen_id: '1100500123456',
-              tenant_name: r.booker_name || 'ป้าวาสนา',
-              business_type: r.product || 'ของชำ',
-              phone: r.phone || '0111111111',
-              address: '52/34 หมู่ 5 ต.ลาดสวาย อ.ลำลูกกา จ.ปทุมธานี 12150',
-              container_size: '6 เมตร',
-              start_date: r.start_date || '2026-11-01',
-              end_date: '2027-10-31',
-              rent_amount: r.total_price || 5000,
-              deposit_amount: r.total_price || 5000,
-              advance_rent: r.total_price || 5000,
-              water_rate: 18,
-              elec_rate: 8,
-              init_water_meter: 0,
-              init_elec_meter: 0,
-              status: 'active',
-              special_terms: 'สัญญาเช่าห้องเช่าเพื่อทำการค้าและจำหน่ายของชำ ตลาดนัดลาดสวายวินเทจ',
-              created_by: 'ระบบอัตโนมัติ',
-              created_at: r.created_at || new Date().toISOString(),
-              updated_at: new Date().toISOString()
-            }));
-
-            contractsData = mappedContracts;
-            setLocal(STORAGE_KEYS.CONTRACTS, contractsData);
-
-            // Mark 52/34-09 as occupied
-            setRooms(prev => prev.map(rm => rm.room_no === '52/34-09' ? { ...rm, status: 'occupied' } : rm));
-          }
-        } catch (e) {
-          console.warn('Could not auto-import existing room from monthly_bookings:', e);
-        }
-      } else {
-        setLocal(STORAGE_KEYS.CONTRACTS, contractsData);
-      }
+      setLocal(STORAGE_KEYS.CONTRACTS, contractsData);
       setContracts(contractsData);
 
       // 3. Fetch Meter Readings
