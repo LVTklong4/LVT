@@ -26,6 +26,38 @@ export default function ThaiAddressPicker({ value = '', onChange, disabled = fal
       .catch(err => console.warn('Failed to load thai_addresses.json:', err));
   }, []);
 
+  useEffect(() => {
+    if (!provinces.length || !value) return;
+    const currentFormatted = formatThaiAddress({ addressDetail, province, district, subdistrict, zipCode });
+    if (value === currentFormatted) return;
+
+    const cleanVal = String(value).trim();
+    const matchedProv = provinces.find(p => cleanVal.includes(p.name_th))
+      || (cleanVal.includes('กรุงเทพ') ? provinces.find(p => p.name_th === 'กรุงเทพมหานคร') : null);
+    if (!matchedProv) {
+      setAddressDetail(cleanVal);
+      return;
+    }
+
+    const matchedDist = (matchedProv.districts || []).find(d => cleanVal.includes(d.name_th));
+    const matchedSub = matchedDist
+      ? (matchedDist.sub_districts || []).find(s => cleanVal.includes(s.name_th))
+      : null;
+
+    const zipMatch = cleanVal.match(/\b(\d{5})\b/);
+    const matchedZip = zipMatch ? zipMatch[1] : (matchedSub?.zip_code ? String(matchedSub.zip_code) : '');
+
+    const detailPart = cleanVal
+      .split(/\s*(?:แขวง|ตำบล|ต\.|เขต|อำเภอ|อ\.|จังหวัด|จ\.|กรุงเทพมหานคร)/)[0]
+      .trim();
+
+    setAddressDetail(detailPart);
+    setProvince(matchedProv.name_th);
+    setDistrict(matchedDist?.name_th || '');
+    setSubdistrict(matchedSub?.name_th || '');
+    setZipCode(matchedZip);
+  }, [value, provinces]);
+
   const selectedProvinceObj = useMemo(
     () => provinces.find(p => p.name_th === province) || null,
     [provinces, province]
