@@ -25,9 +25,13 @@ export async function POST(req) {
     if (isUuid) {
       const { data } = await client.from('room_contracts').select('*').eq('id', contractId).maybeSingle();
       contract = data;
-    } else {
-      const lookupNumber = contractSnapshot?.contract_number || contractId;
-      const { data } = await client.from('room_contracts').select('*').eq('contract_number', lookupNumber).maybeSingle();
+    } else if (contractSnapshot?.room_id) {
+      const { data } = await client
+        .from('room_contracts')
+        .select('*')
+        .eq('room_id', contractSnapshot.room_id)
+        .eq('status', 'active')
+        .maybeSingle();
       contract = data;
     }
 
@@ -48,18 +52,22 @@ export async function POST(req) {
       const insertPayload = {
         ...(isUuid ? { id: contractId } : {}),
         room_id: contractSnapshot.room_id || null,
-        contract_number: contractSnapshot.contract_number || String(contractId),
         tenant_name: contractSnapshot.tenant_name || '',
-        tenant_phone: contractSnapshot.tenant_phone || '',
-        tenant_id_card: contractSnapshot.tenant_id_card || '',
-        tenant_address: contractSnapshot.tenant_address || '',
-        tenant_email: contractSnapshot.tenant_email || '',
-        product_type: contractSnapshot.product_type || '',
-        monthly_rent: Number(contractSnapshot.monthly_rent) || 0,
-        deposit_amount: Number(contractSnapshot.deposit_amount) || 0,
+        business_type: contractSnapshot.business_type || contractSnapshot.product_type || 'ค้าขายทั่วไป',
+        phone: contractSnapshot.phone || contractSnapshot.tenant_phone || '',
+        address: contractSnapshot.address || contractSnapshot.tenant_address || '',
         start_date: contractSnapshot.start_date || null,
         end_date: contractSnapshot.end_date || null,
+        rent_amount: Number(contractSnapshot.rent_amount ?? contractSnapshot.monthly_rent) || 0,
+        deposit_amount: Number(contractSnapshot.deposit_amount) || 0,
+        advance_rent: Number(contractSnapshot.advance_rent) || 0,
+        water_rate: Number(contractSnapshot.water_rate) || 18,
+        elec_rate: Number(contractSnapshot.elec_rate) || 8,
+        init_water_meter: Number(contractSnapshot.init_water_meter) || 0,
+        init_elec_meter: Number(contractSnapshot.init_elec_meter) || 0,
         status: contractSnapshot.status || 'active',
+        special_terms: contractSnapshot.special_terms || '',
+        created_by: contractSnapshot.created_by || 'Admin',
         sign_token_lessor: lessorToken,
         sign_token_tenant: tenantToken,
         sign_token_witness1: witness1Token,
