@@ -74,6 +74,7 @@ export function calculateStallDayPrice(stall, dayOfWeek, customerType = 'Standar
  */
 export function calculateMonthlySummary({
   startDate,
+  endDate = '',
   selectedDays = { wed: true, fri: false, sat: true, sun: true },
   stallsWed = [],
   stallsFri = [],
@@ -126,7 +127,18 @@ export function calculateMonthlySummary({
     month = start.getMonth();
     startDay = start.getDate();
   }
-  const lastDay = new Date(year, month + 1, 0).getDate();
+  let lastDay = new Date(year, month + 1, 0).getDate();
+  if (endDate && typeof endDate === 'string' && endDate.includes('-')) {
+    const eParts = endDate.split('T')[0].split('-');
+    if (eParts.length === 3) {
+      const ey = parseInt(eParts[0], 10);
+      const em = parseInt(eParts[1], 10) - 1;
+      const ed = parseInt(eParts[2], 10);
+      if (ey === year && em === month && !isNaN(ed)) {
+        lastDay = Math.min(lastDay, ed);
+      }
+    }
+  }
 
   let wedCount = 0;
   let friCount = 0;

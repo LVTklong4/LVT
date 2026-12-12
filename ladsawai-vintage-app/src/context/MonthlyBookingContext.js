@@ -403,8 +403,21 @@ export function MonthlyBookingProvider({ children }) {
 
   // Pricing calculator helper
   const getNewMonthlyPricing = useCallback(() => {
+    let moveOutEndDate = '';
+    if (isEditingMonthlyMode && editingMonthlyId) {
+      const editingItem = monthlyList.find(m => m.id === editingMonthlyId);
+      if (editingItem) {
+        if (editingItem.move_out_date) {
+          moveOutEndDate = String(editingItem.move_out_date).split('T')[0];
+        } else {
+          const m = String(editingItem.note || '').match(/\[MOVE_OUT:(\d{4}-\d{2}-\d{2})\]/);
+          if (m) moveOutEndDate = m[1];
+        }
+      }
+    }
     return calculateMonthlySummary({
       startDate: newMonthlyStartDate,
+      endDate: moveOutEndDate,
       selectedDays: newMonthlyDays,
       stallsWed: newMonthlyStallsWed,
       stallsFri: newMonthlyStallsFri,
