@@ -20,7 +20,7 @@ import {
   toggleMonthlyNonRenewal,
   processMonthlyMoveOut
 } from '@/services/monthly/monthlyOperationsService';
-import { getMonthRangeForMonthlyItem } from '@/services/monthly/monthlyMoveOutHelper';
+import { getMonthRangeForMonthlyItem, calculateMoveOutProrata } from '@/services/monthly/monthlyMoveOutHelper';
 import {
   renewSingleMonthlyBooking,
   renewBulkMonthlyBookings,
@@ -841,8 +841,38 @@ export function MonthlyBookingProvider({ children }) {
     try {
       const newStatus = await toggleMonthlyNonRenewal(item, adminUser);
       showAlert(newStatus === 'ไม่ต่อสัญญา' ? "บันทึกแจ้งไม่ต่อสัญญาแล้ว" : "ยกเลิกการแจ้งไม่ต่อสัญญาแล้ว", "สำเร็จ");
+
+      let restoredTotalPrice = item.total_price;
+      let restoredStatus = item.status;
+      const hadMoveOut = Boolean(item.move_out_date || String(item.note || '').includes('[MOVE_OUT:'));
+      if (newStatus === '' && hadMoveOut) {
+        const range = getMonthRangeForMonthlyItem(item);
+        if (range?.lastDayStr) {
+          const fullMonthCalc = calculateMoveOutProrata(item, stalls, range.lastDayStr);
+          if (fullMonthCalc && fullMonthCalc.netShouldPay > 0) {
+            restoredTotalPrice = fullMonthCalc.netShouldPay;
+            const paidAmt = parseFloat(item.paid_amount) || 0;
+            restoredStatus = paidAmt >= restoredTotalPrice ? 'ชำระแล้ว' : (paidAmt > 0 ? 'ชำระบางส่วน' : 'ค้างชำระ');
+            try {
+              await fetch('/api/monthly/status', {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id: item.id, total_price: restoredTotalPrice, status: restoredStatus })
+              });
+            } catch (e) {}
+          }
+        }
+      }
+
       const clearedPatch = newStatus === ''
-        ? { renewal_status: '', move_out_date: null, move_out_note: null, note: String(item.note || '').replace(/\[ย้ายออก:.*?\]/g, '').replace(/\[MOVE_OUT:.*?\]/g, '').trim() }
+        ? {
+            renewal_status: '',
+            move_out_date: null,
+            move_out_note: null,
+            total_price: restoredTotalPrice,
+            status: restoredStatus,
+            note: String(item.note || '').replace(/\[ย้ายออก:.*?\]/g, '').replace(/\[MOVE_OUT:.*?\]/g, '').replace(/\s*\|\s*$/, '').trim()
+          }
         : { renewal_status: newStatus };
       setMonthlyList(prev => prev.map(m => m.id === item.id ? { ...m, ...clearedPatch } : m));
       if (activeMonthlyBooking && activeMonthlyBooking.id === item.id) {
