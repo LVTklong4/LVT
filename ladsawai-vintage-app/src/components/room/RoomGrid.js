@@ -383,7 +383,7 @@ export default function RoomGrid() {
 
                 {/* Room Card Action Toolbar */}
                 <div className="p-3 bg-gray-50 border-t border-gray-100 flex items-center gap-2">
-                  {isOccupied ? (
+                  {isOccupied && contract?.lessor_signature && contract?.tenant_signature ? (
                     <>
                       {/* View / Edit Contract */}
                       <button

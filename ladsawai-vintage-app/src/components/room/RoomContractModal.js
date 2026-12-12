@@ -6,6 +6,8 @@ import { useAuthAdmin } from '@/context/AuthAdminContext';
 import { readThaiIdCard } from '@/services/smartcard/thaiIdCardService';
 import { BANK_ACCOUNTS } from '@/config/bankConfig';
 import { printRoomContractA4, generateRoomContractHTML } from '@/services/room/roomContractPrintService';
+import { validateThaiId, validateThaiMobile } from '@/utils/thaiValidation';
+import ThaiAddressPicker from './ThaiAddressPicker';
 import {
   X,
   FileText,
@@ -156,16 +158,16 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!formData.citizen_id.trim() || formData.citizen_id.length !== 13) {
-      setError('กรุณากรอกเลขบัตรประชาชนให้ครบ 13 หลัก');
+    if (!validateThaiId(formData.citizen_id)) {
+      setError('เลขบัตรประชาชนไม่ถูกต้อง (กรุณาตรวจสอบเลข 13 หลักตามสูตรกรมการปกครอง)');
       return;
     }
     if (!formData.tenant_name.trim()) {
       setError('กรุณากรอกชื่อ-นามสกุล ผู้เช่า');
       return;
     }
-    if (!formData.phone.trim()) {
-      setError('กรุณากรอกเบอร์โทรศัพท์ติดต่อ');
+    if (!validateThaiMobile(formData.phone)) {
+      setError('กรุณากรอกเบอร์โทรศัพท์มือถือ 10 หลัก ขึ้นต้นด้วย 0 (เช่น 0812345678)');
       return;
     }
 
@@ -177,7 +179,6 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
         ...formData,
         created_by: adminUser?.name || 'Admin'
       });
-      setActiveTab('print');
     } catch (err) {
       setError(err.message || 'เกิดข้อผิดพลาดในการบันทึกสัญญา');
     } finally {
@@ -436,13 +437,23 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
                     </label>
                     <input
                       type="text"
-                      maxLength="13"
+                      inputMode="numeric"
+                      maxLength={13}
                       required
                       value={formData.citizen_id}
-                      onChange={(e) => setFormData({ ...formData, citizen_id: e.target.value.replace(/\D/g, '') })}
+                      onChange={(e) => setFormData({ ...formData, citizen_id: e.target.value.replace(/\D/g, '').slice(0, 13) })}
                       placeholder="1234567890123"
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:outline-none font-mono text-gray-900 font-bold"
+                      className={`w-full px-3 py-2 text-base sm:text-xs border rounded-lg focus:ring-2 focus:ring-purple-500 focus:outline-none font-mono text-gray-900 font-bold ${
+                        formData.citizen_id.length === 13
+                          ? validateThaiId(formData.citizen_id)
+                            ? 'border-emerald-400 bg-emerald-50/40'
+                            : 'border-red-400 bg-red-50/40'
+                          : 'border-gray-300'
+                      }`}
                     />
+                    {formData.citizen_id.length === 13 && !validateThaiId(formData.citizen_id) && (
+                      <p className="text-[11px] text-red-600 font-bold mt-1">เลขบัตรประชาชนไม่ถูกต้อง</p>
+                    )}
                   </div>
 
                   <div>
@@ -455,7 +466,7 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
                       value={formData.tenant_name}
                       onChange={(e) => setFormData({ ...formData, tenant_name: e.target.value })}
                       placeholder="นาย/นาง/นางสาว สมชาย ใจดี"
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:outline-none font-bold text-gray-900"
+                      className="w-full px-3 py-2 text-base sm:text-xs border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:outline-none font-bold text-gray-900"
                     />
                   </div>
 
@@ -465,23 +476,30 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
                     </label>
                     <input
                       type="tel"
+                      inputMode="tel"
+                      maxLength={10}
+                      pattern="0[0-9]{9}"
                       required
                       value={formData.phone}
-                      onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                      placeholder="0812345678"
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:outline-none font-bold text-gray-900"
+                      onChange={(e) => setFormData({ ...formData, phone: e.target.value.replace(/\D/g, '').slice(0, 10) })}
+                      placeholder="เช่น 0812345678"
+                      className={`w-full px-3 py-2 text-base sm:text-xs border rounded-lg focus:ring-2 focus:ring-purple-500 focus:outline-none font-bold text-gray-900 ${
+                        formData.phone.length > 0 && !validateThaiMobile(formData.phone)
+                          ? 'border-red-400 bg-red-50/40'
+                          : 'border-gray-300'
+                      }`}
                     />
+                    {formData.phone.length > 0 && !validateThaiMobile(formData.phone) && (
+                      <p className="text-[11px] text-red-600 font-bold mt-1">กรอกเบอร์มือถือ 10 หลัก ขึ้นต้นด้วย 0</p>
+                    )}
                   </div>
                 </div>
 
                 <div>
                   <label className="block font-bold text-gray-700 mb-1">ที่อยู่ตามบัตรประชาชน</label>
-                  <textarea
-                    rows="2"
+                  <ThaiAddressPicker
                     value={formData.address}
-                    onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                    placeholder="บ้านเลขที่, หมู่, ตำบล, อำเภอ, จังหวัด, รหัสไปรษณีย์"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:outline-none text-gray-900"
+                    onChange={(val) => setFormData({ ...formData, address: val })}
                   />
                 </div>
               </div>
@@ -533,13 +551,49 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
                   </div>
 
                   <div>
-                    <label className="block font-bold text-indigo-950 mb-1">เงินประกันความเสียหาย</label>
+                    <label className="block font-bold text-indigo-950 mb-1">เงินประกันสัญญา (บาท)</label>
                     <input
                       type="number"
                       min="0"
+                      onFocus={(e) => e.target.select()}
                       value={formData.deposit_amount}
                       onChange={(e) => setFormData({ ...formData, deposit_amount: e.target.value })}
                       className="w-full px-3 py-1.5 border border-indigo-200 rounded-lg text-indigo-950 font-bold bg-indigo-50/30"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-indigo-950 mb-1">เงินประกันความเสียหาย (บาท)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      onFocus={(e) => e.target.select()}
+                      value={formData.damage_deposit ?? formData.deposit_amount}
+                      onChange={(e) => setFormData({ ...formData, damage_deposit: e.target.value })}
+                      className="w-full px-3 py-1.5 border border-indigo-200 rounded-lg text-indigo-950 font-bold bg-indigo-50/30"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold text-gray-700 mb-1">ชื่อ-สกุล พยาน 1 (กรณีมี)</label>
+                    <input
+                      type="text"
+                      value={formData.witness1_name || ''}
+                      onChange={(e) => setFormData({ ...formData, witness1_name: e.target.value })}
+                      placeholder="ระบุชื่อ-นามสกุล พยาน 1 (ไม่บังคับ)"
+                      className="w-full px-3 py-1.5 border border-gray-300 rounded-lg text-gray-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-gray-700 mb-1">ชื่อ-สกุล พยาน 2 (กรณีมี)</label>
+                    <input
+                      type="text"
+                      value={formData.witness2_name || ''}
+                      onChange={(e) => setFormData({ ...formData, witness2_name: e.target.value })}
+                      placeholder="ระบุชื่อ-นามสกุล พยาน 2 (ไม่บังคับ)"
+                      className="w-full px-3 py-1.5 border border-gray-300 rounded-lg text-gray-900"
                     />
                   </div>
                 </div>
@@ -637,13 +691,22 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
                   >
                     ปิด
                   </button>
+                  {existingContract?.id && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('print')}
+                      className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg transition-all flex items-center gap-1.5 shadow-md cursor-pointer"
+                    >
+                      <span>✍️ ทำสัญญา</span>
+                    </button>
+                  )}
                   <button
                     type="submit"
                     disabled={saving}
                     className="px-5 py-2 bg-purple-700 hover:bg-purple-800 text-white font-bold rounded-lg transition-all flex items-center gap-1.5 shadow-md cursor-pointer disabled:opacity-50"
                   >
                     <CheckCircle className="w-4 h-4" />
-                    {saving ? 'กำลังบันทึก...' : 'บันทึกสัญญาเช่า'}
+                    {saving ? 'กำลังบันทึก...' : 'บันทึกข้อมูล'}
                   </button>
                 </div>
               </div>
