@@ -323,12 +323,33 @@ export function RoomProvider({ children }) {
       updated_at: new Date().toISOString()
     };
 
-    // Save contract
-    try {
-      const { error } = await supabase.from('room_contracts').insert([newContract]);
-      if (error) throw error;
-    } catch (e) {
-      console.warn('Falling back to local storage for contract:', e.message);
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const dbContractPayload = {
+      contract_no: contractNo,
+      room_id: uuidRegex.test(String(contractData.room_id || '')) ? contractData.room_id : null,
+      citizen_id: contractData.citizen_id.replace(/\D/g, ''),
+      tenant_name: contractData.tenant_name.trim(),
+      phone: contractData.phone.trim(),
+      address: contractData.address || '',
+      id_card_photo_url: contractData.id_card_photo_url || null,
+      start_date: contractData.start_date,
+      end_date: contractData.end_date || null,
+      rent_amount: parseFloat(contractData.rent_amount) || 0,
+      deposit_amount: parseFloat(contractData.deposit_amount) || 0,
+      status: 'active'
+    };
+
+    // Save contract to Supabase
+    const { data: insertedRow, error } = await supabase
+      .from('room_contracts')
+      .insert([dbContractPayload])
+      .select()
+      .single();
+    if (error) {
+      throw new Error(`บันทึกสัญญาลงฐานข้อมูลไม่สำเร็จ: ${error.message}`);
+    }
+    if (insertedRow?.id) {
+      newContract.id = insertedRow.id;
     }
 
     // Update room status to occupied

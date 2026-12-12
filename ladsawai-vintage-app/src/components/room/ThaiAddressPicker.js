@@ -19,8 +19,9 @@ export default function ThaiAddressPicker({ value = '', onChange, disabled = fal
       .then(res => res.json())
       .then(data => {
         if (Array.isArray(data)) {
-          cachedProvinces = data;
-          setProvinces(data);
+          const sorted = [...data].sort((a, b) => (a.name?.th || '').localeCompare(b.name?.th || '', 'th'));
+          cachedProvinces = sorted;
+          setProvinces(sorted);
         }
       })
       .catch(err => console.warn('Failed to load thai_addresses.json:', err));
@@ -64,7 +65,7 @@ export default function ThaiAddressPicker({ value = '', onChange, disabled = fal
   );
 
   const districts = useMemo(
-    () => selectedProvinceObj?.districts || [],
+    () => [...(selectedProvinceObj?.districts || [])].sort((a, b) => (a.name?.th || '').localeCompare(b.name?.th || '', 'th')),
     [selectedProvinceObj]
   );
 
@@ -74,7 +75,7 @@ export default function ThaiAddressPicker({ value = '', onChange, disabled = fal
   );
 
   const subdistricts = useMemo(
-    () => selectedDistrictObj?.sub_districts || [],
+    () => [...(selectedDistrictObj?.sub_districts || [])].sort((a, b) => (a.name?.th || '').localeCompare(b.name?.th || '', 'th')),
     [selectedDistrictObj]
   );
 

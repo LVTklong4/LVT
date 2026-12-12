@@ -307,7 +307,7 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
                 }`}
               >
                 <Printer className="w-3.5 h-3.5" />
-                พิมพ์สัญญา A4
+                สัญญา
               </button>
             </div>
 
@@ -794,32 +794,36 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
                   </div>
                   {!noWitnessConfirmed && (
                     <>
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white p-2 rounded-lg border border-emerald-200">
-                        <div className="truncate">
-                          <span className="font-bold text-amber-800">พยาน 1 (ไม่บังคับ):</span>{' '}
-                          <span className="text-gray-600">{signLinks.witness1Url}</span>
+                      {formData.witness1_name?.trim() && (
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white p-2 rounded-lg border border-emerald-200">
+                          <div className="truncate">
+                            <span className="font-bold text-amber-800">พยาน 1 ({formData.witness1_name}):</span>{' '}
+                            <span className="text-gray-600">{signLinks.witness1Url}</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleCopyLink(signLinks.witness1Url, 'พยาน 1')}
+                            className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-md shrink-0 cursor-pointer"
+                          >
+                            คัดลอกลิงก์พยาน 1
+                          </button>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => handleCopyLink(signLinks.witness1Url, 'พยาน 1')}
-                          className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-md shrink-0 cursor-pointer"
-                        >
-                          คัดลอกลิงก์พยาน 1
-                        </button>
-                      </div>
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white p-2 rounded-lg border border-emerald-200">
-                        <div className="truncate">
-                          <span className="font-bold text-amber-800">พยาน 2 (ไม่บังคับ):</span>{' '}
-                          <span className="text-gray-600">{signLinks.witness2Url}</span>
+                      )}
+                      {formData.witness2_name?.trim() && (
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white p-2 rounded-lg border border-emerald-200">
+                          <div className="truncate">
+                            <span className="font-bold text-amber-800">พยาน 2 ({formData.witness2_name}):</span>{' '}
+                            <span className="text-gray-600">{signLinks.witness2Url}</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleCopyLink(signLinks.witness2Url, 'พยาน 2')}
+                            className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-md shrink-0 cursor-pointer"
+                          >
+                            คัดลอกลิงก์พยาน 2
+                          </button>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => handleCopyLink(signLinks.witness2Url, 'พยาน 2')}
-                          className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-md shrink-0 cursor-pointer"
-                        >
-                          คัดลอกลิงก์พยาน 2
-                        </button>
-                      </div>
+                      )}
                     </>
                   )}
                 </div>
