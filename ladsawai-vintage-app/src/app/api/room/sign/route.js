@@ -19,17 +19,27 @@ export async function POST(req) {
     }
 
     const client = getClient();
-    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(contractId));
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const isUuid = uuidRegex.test(String(contractId));
+    const isRoomUuid = Boolean(contractSnapshot?.room_id && uuidRegex.test(String(contractSnapshot.room_id)));
 
     let contract = null;
     if (isUuid) {
       const { data } = await client.from('room_contracts').select('*').eq('id', contractId).maybeSingle();
       contract = data;
-    } else if (contractSnapshot?.room_id) {
+    } else if (isRoomUuid) {
       const { data } = await client
         .from('room_contracts')
         .select('*')
         .eq('room_id', contractSnapshot.room_id)
+        .eq('status', 'active')
+        .maybeSingle();
+      contract = data;
+    } else if (contractSnapshot?.tenant_name) {
+      const { data } = await client
+        .from('room_contracts')
+        .select('*')
+        .eq('tenant_name', contractSnapshot.tenant_name)
         .eq('status', 'active')
         .maybeSingle();
       contract = data;
@@ -51,7 +61,7 @@ export async function POST(req) {
 
       const insertPayload = {
         ...(isUuid ? { id: contractId } : {}),
-        room_id: contractSnapshot.room_id || null,
+        room_id: isRoomUuid ? contractSnapshot.room_id : null,
         tenant_name: contractSnapshot.tenant_name || '',
         status: contractSnapshot.status || 'active',
         sign_token_lessor: lessorToken,
