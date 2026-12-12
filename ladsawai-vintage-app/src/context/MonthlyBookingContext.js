@@ -930,6 +930,7 @@ export function MonthlyBookingProvider({ children }) {
       });
 
       showAlert(`บันทึกแจ้งย้ายออกเรียบร้อยแล้ว (${result.move_out_note}) และเคลียร์ผังหลังวันย้ายออกแล้ว`, "สำเร็จ");
+      setMonthlyList(prev => prev.map(m => m.id === item.id ? { ...m, ...result } : m));
       if (activeMonthlyBooking && activeMonthlyBooking.id === item.id) {
         setActiveMonthlyBooking({
           ...activeMonthlyBooking,
@@ -938,7 +939,7 @@ export function MonthlyBookingProvider({ children }) {
       }
       setShowMoveOutModal(false);
       setMoveOutTargetItem(null);
-      fetchMonthlyBookings();
+      await fetchMonthlyBookings();
       broadcastBookingSync({ type: SYNC_EVENT_TYPES.MONTHLY_MUTATION });
     } catch (err) {
       console.error(err);

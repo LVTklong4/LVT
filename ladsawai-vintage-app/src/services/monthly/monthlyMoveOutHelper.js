@@ -64,12 +64,18 @@ export function formatThaiDateShort(dateStr) {
   });
 }
 
-function getStallPriceForDay(stallObj, dow) {
+function getStallPriceForDay(stallObj, dow, isThreeDayBundle = false) {
   if (!stallObj) return 0;
   if (dow === 3) return parseNumber(stallObj.price_wed ?? stallObj.price_sat ?? 300);
   if (dow === 5) return parseNumber(stallObj.price_fri ?? 0);
-  if (dow === 6) return parseNumber(stallObj.price_sat ?? 300);
-  if (dow === 0) return parseNumber(stallObj.price_sun ?? 300);
+  if (dow === 6) {
+    const p = parseNumber(stallObj.price_sat ?? 300);
+    return (isThreeDayBundle && p === 300) ? 250 : p;
+  }
+  if (dow === 0) {
+    const p = parseNumber(stallObj.price_sun ?? 300);
+    return (isThreeDayBundle && p === 300) ? 250 : p;
+  }
   return 0;
 }
 
@@ -110,6 +116,10 @@ export function calculateMoveOutProrata(item, stalls = [], moveOutDateStr) {
         days: defaultDays
       }));
 
+  const allDaysSet = new Set(defaultDays);
+  stallEntries.forEach(e => (e.days || []).forEach(d => allDaysSet.add(d)));
+  const isThreeDayBundle = allDaysSet.has(3) && allDaysSet.has(6) && allDaysSet.has(0);
+
   let activeDaysCount = 0;
   let totalMonthDaysCount = 0;
   let proRataRent = 0;
@@ -135,7 +145,7 @@ export function calculateMoveOutProrata(item, stalls = [], moveOutDateStr) {
       if (entry.days.includes(dow)) {
         hasStallOnDay = true;
         const stallObj = stalls.find(s => cleanStallName(s.name) === entry.name);
-        dayRent += getStallPriceForDay(stallObj, dow);
+        dayRent += getStallPriceForDay(stallObj, dow, isThreeDayBundle);
         if (cur <= exitDt && dayMeta[dow]) {
           dayMeta[dow].stalls.add(entry.name);
         }
