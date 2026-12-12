@@ -9,7 +9,7 @@ function getClient() {
 export async function PATCH(req) {
   try {
     const body = await req.json();
-    const { id, renewal_status, move_out_date, move_out_note, note } = body;
+    const { id, renewal_status, move_out_date, move_out_note, note, total_price, elec_price, storage_fee, status } = body;
     if (!id) {
       return NextResponse.json({ success: false, error: 'Missing monthly booking id' }, { status: 400 });
     }
@@ -20,6 +20,10 @@ export async function PATCH(req) {
     if (move_out_date !== undefined) updatePayload.move_out_date = move_out_date;
     if (move_out_note !== undefined) updatePayload.move_out_note = move_out_note;
     if (note !== undefined) updatePayload.note = note;
+    if (total_price !== undefined) updatePayload.total_price = total_price;
+    if (elec_price !== undefined) updatePayload.elec_price = elec_price;
+    if (storage_fee !== undefined) updatePayload.storage_fee = storage_fee;
+    if (status !== undefined) updatePayload.status = status;
 
     let { data, error } = await client
       .from('monthly_bookings')
@@ -32,6 +36,10 @@ export async function PATCH(req) {
       const fallbackPayload = {};
       if (renewal_status !== undefined) fallbackPayload.renewal_status = renewal_status;
       if (note !== undefined) fallbackPayload.note = note;
+      if (total_price !== undefined) fallbackPayload.total_price = total_price;
+      if (elec_price !== undefined) fallbackPayload.elec_price = elec_price;
+      if (storage_fee !== undefined) fallbackPayload.storage_fee = storage_fee;
+      if (status !== undefined) fallbackPayload.status = status;
 
       const fallbackRes = await client
         .from('monthly_bookings')

@@ -828,7 +828,7 @@ export function MonthlyBookingProvider({ children }) {
     setShowMoveOutModal(true);
   }, [adminUser, showAlert]);
 
-  const handleConfirmMoveOut = useCallback(async ({ item, moveOutDate, moveOutNote }) => {
+  const handleConfirmMoveOut = useCallback(async ({ item, moveOutDate, moveOutNote, newTotalPrice, newElecPrice, newStorageFee }) => {
     if (!adminUser) {
       showAlert("กรุณาเข้าสู่ระบบก่อนทำรายการ", "แจ้งเตือน", true);
       return;
@@ -842,6 +842,9 @@ export function MonthlyBookingProvider({ children }) {
         item,
         moveOutDate,
         moveOutNote,
+        newTotalPrice,
+        newElecPrice,
+        newStorageFee,
         adminUser,
         monthRange
       });

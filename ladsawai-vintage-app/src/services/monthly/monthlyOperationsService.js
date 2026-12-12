@@ -590,7 +590,7 @@ export async function toggleMonthlyNonRenewal(item, adminUser) {
  * 2. Marks renewal_status = 'ไม่ต่อสัญญา'
  * 3. Clears future daily purple stalls (date > moveOutDate) in `bookings`
  */
-export async function processMonthlyMoveOut({ item, moveOutDate, moveOutNote = '', adminUser, monthRange }) {
+export async function processMonthlyMoveOut({ item, moveOutDate, moveOutNote = '', newTotalPrice, newElecPrice, newStorageFee, adminUser, monthRange }) {
   if (!adminUser) throw new Error("กรุณาเข้าสู่ระบบก่อนทำรายการ");
   if (!item?.id) throw new Error("ไม่พบข้อมูลสัญญา");
   if (!moveOutDate) throw new Error("กรุณาระบุวันสุดท้ายที่ลงขาย");
@@ -615,6 +615,18 @@ export async function processMonthlyMoveOut({ item, moveOutDate, moveOutNote = '
     renewal_status: 'ไม่ต่อสัญญา',
     note: updatedNote
   };
+
+  if (typeof newTotalPrice === 'number' && !isNaN(newTotalPrice)) {
+    updatePayload.total_price = newTotalPrice;
+    const paidAmt = parseFloat(item.paid_amount) || 0;
+    updatePayload.status = paidAmt >= newTotalPrice ? 'ชำระแล้ว' : (paidAmt > 0 ? 'ชำระบางส่วน' : 'ค้างชำระ');
+  }
+  if (typeof newElecPrice === 'number' && !isNaN(newElecPrice)) {
+    updatePayload.elec_price = newElecPrice;
+  }
+  if (typeof newStorageFee === 'number' && !isNaN(newStorageFee)) {
+    updatePayload.storage_fee = newStorageFee;
+  }
 
   let savedViaApi = false;
   try {
@@ -693,6 +705,9 @@ export async function processMonthlyMoveOut({ item, moveOutDate, moveOutNote = '
     move_out_date: cleanDate,
     move_out_note: detailText,
     renewal_status: 'ไม่ต่อสัญญา',
-    note: updatedNote
+    note: updatedNote,
+    ...(updatePayload.total_price !== undefined ? { total_price: updatePayload.total_price, status: updatePayload.status } : {}),
+    ...(updatePayload.elec_price !== undefined ? { elec_price: updatePayload.elec_price } : {}),
+    ...(updatePayload.storage_fee !== undefined ? { storage_fee: updatePayload.storage_fee } : {})
   };
 }

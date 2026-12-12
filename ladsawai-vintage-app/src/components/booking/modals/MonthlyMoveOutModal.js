@@ -22,6 +22,14 @@ export default function MonthlyMoveOutModal() {
   const [mode, setMode] = useState('mid_month'); // 'end_of_month' | 'mid_month'
   const [moveOutDate, setMoveOutDate] = useState('');
   const [moveOutNote, setMoveOutNote] = useState('');
+  const [checkedItems, setCheckedItems] = useState({
+    wed: true,
+    fri: true,
+    sat: true,
+    sun: true,
+    elec: true,
+    storage: true
+  });
 
   const isMovedOut = Boolean(
     moveOutTargetItem?.move_out_date ||
@@ -56,6 +64,37 @@ export default function MonthlyMoveOutModal() {
     if (!moveOutTargetItem || !moveOutDate) return null;
     return calculateMoveOutProrata(moveOutTargetItem, stalls, moveOutDate);
   }, [moveOutTargetItem, stalls, moveOutDate]);
+
+  const settledSummary = useMemo(() => {
+    if (!prorata) return null;
+    let rentSum = 0;
+    let selectedDaysCount = 0;
+    if (prorata.dayCards && prorata.dayCards.length > 0) {
+      prorata.dayCards.forEach(c => {
+        if (checkedItems[c.key]) {
+          rentSum += c.amount;
+          selectedDaysCount += c.count;
+        }
+      });
+    } else {
+      rentSum = prorata.proRataRent;
+      selectedDaysCount = prorata.activeDaysCount;
+    }
+
+    const elecSum = checkedItems.elec ? prorata.elecPrice : 0;
+    const storageSum = checkedItems.storage ? prorata.storageFee : 0;
+    const newTotal = Math.max(0, rentSum + elecSum + storageSum - prorata.discount);
+    const balanceDiff = newTotal - prorata.paidAmount;
+
+    return {
+      rentSum,
+      selectedDaysCount,
+      elecSum,
+      storageSum,
+      newTotal,
+      balanceDiff
+    };
+  }, [prorata, checkedItems]);
 
   if (!showMoveOutModal || !moveOutTargetItem) return null;
 
@@ -96,7 +135,14 @@ export default function MonthlyMoveOutModal() {
               return;
             }
             if (!moveOutDate) return;
-            handleConfirmMoveOut({ item: moveOutTargetItem, moveOutDate, moveOutNote });
+            handleConfirmMoveOut({
+              item: moveOutTargetItem,
+              moveOutDate,
+              moveOutNote,
+              newTotalPrice: settledSummary?.newTotal,
+              newElecPrice: settledSummary?.elecSum,
+              newStorageFee: settledSummary?.storageSum
+            });
           }}
           className="p-4 overflow-y-auto space-y-3.5 text-xs text-gray-800"
         >
@@ -188,65 +234,138 @@ export default function MonthlyMoveOutModal() {
             </p>
           </div>
 
-          {/* Pro-rata Settlement Summary */}
-          {prorata && (
-            <div className="bg-white border border-gray-200 rounded-xl p-3 space-y-2 shadow-2xs">
-              <div className="font-extrabold text-[#5D4037] border-b pb-1.5 flex justify-between items-center">
-                <span>สรุปยอดค่าเช่าตั้งแต่ต้นเดือนถึงวันย้ายออก</span>
-                <span className="text-[11px] bg-amber-100 text-amber-900 px-2 py-0.5 rounded-full">
-                  ขายจริง {prorata.activeDaysCount} / {prorata.totalMonthDaysCount} วันตลาด
-                </span>
+          {/* Pro-rata Settlement Summary (Card Style with Checkboxes) */}
+          {prorata && settledSummary && (
+            <div className="bg-[#FFFDF9] border border-[#D7CCC8] rounded-xl p-3.5 space-y-2.5 shadow-2xs">
+              <div className="font-extrabold text-[#4A3B32] border-b border-dashed border-[#8B4513]/40 pb-1.5 flex justify-between items-center">
+                <span>สรุปรายละเอียดราคา (ถึง {formatThaiDateShort(moveOutDate)})</span>
+                <span className="text-[10px] text-gray-500 font-semibold">ติ๊กเลือกยอดที่คิดเงิน</span>
               </div>
 
-              <div className="space-y-1">
-                <div className="flex justify-between">
-                  <span className="text-gray-600">ค่าเช่าล็อคตามวันที่ลงขายจริง:</span>
-                  <span className="font-bold">{prorata.proRataRent.toLocaleString()} บาท</span>
-                </div>
+              {/* Day Cards */}
+              <div className="space-y-2">
+                {prorata.dayCards && prorata.dayCards.map(card => (
+                  <label
+                    key={card.key}
+                    className={`flex items-center justify-between p-2.5 rounded-xl border transition-all cursor-pointer select-none ${
+                      checkedItems[card.key]
+                        ? 'bg-purple-50/60 border-purple-200 text-purple-950'
+                        : 'bg-gray-50 border-gray-200 text-gray-400 opacity-70'
+                    }`}
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(checkedItems[card.key])}
+                        onChange={(e) => setCheckedItems(prev => ({ ...prev, [card.key]: e.target.checked }))}
+                        className="w-4 h-4 mt-0.5 accent-purple-700 rounded cursor-pointer shrink-0"
+                      />
+                      <div>
+                        <div className="font-extrabold text-xs flex items-center gap-1.5">
+                          <span>{card.label}:</span>
+                          <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-800 text-[10px] font-bold">
+                            ล็อค {card.stallsText}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-gray-600 mt-0.5">
+                          {card.count} วัน x {card.pricePerDay.toLocaleString()}.-
+                        </div>
+                      </div>
+                    </div>
+                    <span className="font-black text-sm text-purple-950">
+                      {card.amount.toLocaleString()}.-
+                    </span>
+                  </label>
+                ))}
+
+                {/* Electricity Card */}
                 {prorata.elecPrice > 0 && (
-                  <div className="flex justify-between">
-                    <span className="text-gray-600">ค่าไฟฟ้าประจำเดือน:</span>
-                    <span className="font-bold">+{prorata.elecPrice.toLocaleString()} บาท</span>
-                  </div>
+                  <label
+                    className={`flex items-center justify-between p-2.5 rounded-xl border transition-all cursor-pointer select-none ${
+                      checkedItems.elec
+                        ? 'bg-amber-50/80 border-amber-300 text-amber-950'
+                        : 'bg-gray-50 border-gray-200 text-gray-400 opacity-70'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(checkedItems.elec)}
+                        onChange={(e) => setCheckedItems(prev => ({ ...prev, elec: e.target.checked }))}
+                        className="w-4 h-4 accent-amber-700 rounded cursor-pointer shrink-0"
+                      />
+                      <span className="font-bold text-xs">
+                        ⚡ ค่าไฟ: {prorata.activeDaysCount} วัน {prorata.elecUnit > 0 ? `x (${prorata.elecUnit} หน่วย x 10บ.)` : '(เฉลี่ยตามวันขาย)'}
+                      </span>
+                    </div>
+                    <span className="font-black text-sm text-amber-900">
+                      {prorata.elecPrice.toLocaleString()}.-
+                    </span>
+                  </label>
                 )}
+
+                {/* Storage Card */}
                 {prorata.storageFee > 0 && (
-                  <div className="flex justify-between">
-                    <span className="text-gray-600">ค่าบริการฝากของ:</span>
-                    <span className="font-bold">+{prorata.storageFee.toLocaleString()} บาท</span>
-                  </div>
+                  <label
+                    className={`flex items-center justify-between p-2.5 rounded-xl border transition-all cursor-pointer select-none ${
+                      checkedItems.storage
+                        ? 'bg-blue-50/70 border-blue-200 text-blue-950'
+                        : 'bg-gray-50 border-gray-200 text-gray-400 opacity-70'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(checkedItems.storage)}
+                        onChange={(e) => setCheckedItems(prev => ({ ...prev, storage: e.target.checked }))}
+                        className="w-4 h-4 accent-blue-700 rounded cursor-pointer shrink-0"
+                      />
+                      <span className="font-bold text-xs">📦 ค่าบริการฝากของประจำเดือน</span>
+                    </div>
+                    <span className="font-black text-sm text-blue-900">
+                      {prorata.storageFee.toLocaleString()}.-
+                    </span>
+                  </label>
                 )}
-                {prorata.discount > 0 && (
-                  <div className="flex justify-between text-emerald-700">
-                    <span>ส่วนลด:</span>
-                    <span className="font-bold">-{prorata.discount.toLocaleString()} บาท</span>
-                  </div>
-                )}
-                <div className="flex justify-between border-t pt-1.5 font-extrabold text-gray-900">
-                  <span>ยอดที่ควรชำระรวม (ถึง {formatThaiDateShort(moveOutDate)}):</span>
-                  <span>{prorata.netShouldPay.toLocaleString()} บาท</span>
+              </div>
+
+              <div className="border-t border-dashed border-[#8B4513]/30 pt-2 space-y-1">
+                <div className="flex justify-between text-xs font-bold text-gray-700">
+                  <span>จำนวนวันลงขายรวม:</span>
+                  <span>{settledSummary.selectedDaysCount} นัด (ครั้ง)</span>
                 </div>
-                <div className="flex justify-between font-bold text-emerald-700">
-                  <span>ยอดที่ชำระเข้ามาแล้วในระบบ:</span>
+                {prorata.discount > 0 && (
+                  <div className="flex justify-between text-xs font-bold text-emerald-700">
+                    <span>หักส่วนลดเดิม:</span>
+                    <span>-{prorata.discount.toLocaleString()} บาท</span>
+                  </div>
+                )}
+                <div className="flex justify-between items-center border-t border-dashed border-[#8B4513]/30 pt-1.5">
+                  <span className="font-extrabold text-sm text-[#4A3B32]">ยอดรวมที่ต้องชำระใหม่</span>
+                  <span className="font-black text-lg text-[#8B4513]">{settledSummary.newTotal.toLocaleString()} บาท</span>
+                </div>
+                <div className="flex justify-between text-xs font-bold text-emerald-700">
+                  <span>ชำระแล้วในระบบ:</span>
                   <span>{prorata.paidAmount.toLocaleString()} บาท</span>
                 </div>
               </div>
 
               <div className={`p-2.5 rounded-lg border font-extrabold flex justify-between items-center ${
-                prorata.balanceDiff > 0
+                settledSummary.balanceDiff > 0
                   ? 'bg-red-50 border-red-200 text-red-800'
-                  : prorata.balanceDiff < 0
+                  : settledSummary.balanceDiff < 0
                     ? 'bg-blue-50 border-blue-200 text-blue-800'
                     : 'bg-emerald-50 border-emerald-200 text-emerald-800'
               }`}>
                 <span className="flex items-center gap-1.5">
-                  {prorata.balanceDiff === 0 ? <CheckCircle2 className="w-4 h-4" /> : <AlertTriangle className="w-4 h-4" />}
-                  {prorata.balanceDiff > 0
+                  {settledSummary.balanceDiff === 0 ? <CheckCircle2 className="w-4 h-4" /> : <AlertTriangle className="w-4 h-4" />}
+                  {settledSummary.balanceDiff > 0
                     ? 'ยอดค้างชำระคงเหลือ:'
-                    : prorata.balanceDiff < 0
+                    : settledSummary.balanceDiff < 0
                       ? 'ชำระเกินไว้ (กรณีคืน/ปรับยอด):'
                       : 'ชำระครบพอดี:'}
                 </span>
-                <span className="text-sm">{Math.abs(prorata.balanceDiff).toLocaleString()} บาท</span>
+                <span className="text-sm">{Math.abs(settledSummary.balanceDiff).toLocaleString()} บาท</span>
               </div>
             </div>
           )}

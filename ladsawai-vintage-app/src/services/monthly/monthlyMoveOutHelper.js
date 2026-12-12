@@ -113,7 +113,13 @@ export function calculateMoveOutProrata(item, stalls = [], moveOutDateStr) {
   let activeDaysCount = 0;
   let totalMonthDaysCount = 0;
   let proRataRent = 0;
-  let fullMonthMarketRent = 0;
+
+  const dayMeta = {
+    3: { key: 'wed', label: 'พุธ', count: 0, amount: 0, stalls: new Set() },
+    5: { key: 'fri', label: 'ศุกร์', count: 0, amount: 0, stalls: new Set() },
+    6: { key: 'sat', label: 'เสาร์', count: 0, amount: 0, stalls: new Set() },
+    0: { key: 'sun', label: 'อาทิตย์', count: 0, amount: 0, stalls: new Set() }
+  };
 
   const startDt = new Date(`${contractStartStr}T00:00:00`);
   const endMonthDt = new Date(`${range.lastDayStr}T00:00:00`);
@@ -130,39 +136,73 @@ export function calculateMoveOutProrata(item, stalls = [], moveOutDateStr) {
         hasStallOnDay = true;
         const stallObj = stalls.find(s => cleanStallName(s.name) === entry.name);
         dayRent += getStallPriceForDay(stallObj, dow);
+        if (cur <= exitDt && dayMeta[dow]) {
+          dayMeta[dow].stalls.add(entry.name);
+        }
       }
     });
 
     if (hasStallOnDay) {
       totalMonthDaysCount++;
-      fullMonthMarketRent += dayRent;
       if (cur <= exitDt) {
         activeDaysCount++;
         proRataRent += dayRent;
+        if (dayMeta[dow]) {
+          dayMeta[dow].count += 1;
+          dayMeta[dow].amount += dayRent;
+        }
       }
     }
   }
 
+  const dayCards = [3, 5, 6, 0]
+    .map(dow => {
+      const m = dayMeta[dow];
+      if (!m || m.count === 0) return null;
+      return {
+        key: m.key,
+        dow,
+        label: m.label,
+        stallsText: Array.from(m.stalls).join(', '),
+        count: m.count,
+        pricePerDay: m.count > 0 ? Math.round(m.amount / m.count) : 0,
+        amount: m.amount
+      };
+    })
+    .filter(Boolean);
+
   // Fallback for VIP/Room or custom-priced contracts where stall catalog prices don't match total_price
   const origTotal = parseNumber(item.total_price || 0);
-  const elecPrice = parseNumber(item.elec_price || 0);
+  const origElecPrice = parseNumber(item.elec_price || 0);
+  const elecUnit = parseNumber(item.elec_unit || 0);
   const storageFee = parseNumber(item.storage_fee || 0);
   const discount = parseNumber(item.discount || 0);
   const paidAmount = parseNumber(item.paid_amount || 0);
 
   if (proRataRent === 0 && totalMonthDaysCount > 0 && origTotal > 0) {
-    const baseRent = Math.max(0, origTotal - elecPrice - storageFee + discount);
+    const baseRent = Math.max(0, origTotal - origElecPrice - storageFee + discount);
     proRataRent = Math.round((baseRent * activeDaysCount) / totalMonthDaysCount);
   }
 
-  const netShouldPay = Math.max(0, proRataRent + elecPrice + storageFee - discount);
-  const balanceDiff = netShouldPay - paidAmount; // > 0 = ยังค้าง, < 0 = จ่ายเกิน
+  // Pro-rata electricity: activeDaysCount * elecUnit * 10 (or proportional if elecUnit missing)
+  let proRataElec = 0;
+  if (elecUnit > 0) {
+    proRataElec = activeDaysCount * elecUnit * 10;
+  } else if (origElecPrice > 0 && totalMonthDaysCount > 0) {
+    proRataElec = Math.round((origElecPrice * activeDaysCount) / totalMonthDaysCount);
+  }
+
+  const netShouldPay = Math.max(0, proRataRent + proRataElec + storageFee - discount);
+  const balanceDiff = netShouldPay - paidAmount;
 
   return {
     activeDaysCount,
     totalMonthDaysCount,
+    dayCards,
     proRataRent,
-    elecPrice,
+    elecUnit,
+    elecPrice: proRataElec,
+    origElecPrice,
     storageFee,
     discount,
     paidAmount,
