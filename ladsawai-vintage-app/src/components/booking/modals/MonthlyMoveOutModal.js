@@ -223,11 +223,12 @@ export default function MonthlyMoveOutModal() {
             <input
               type="date"
               required
+              disabled={isMovedOut}
               min={monthRange?.firstDayStr}
               max={monthRange?.lastDayStr}
               value={moveOutDate}
               onChange={(e) => setMoveOutDate(e.target.value)}
-              className="w-full p-2.5 border border-[#8B4513]/40 rounded-lg bg-white font-bold text-sm text-[#4A3B32] focus:outline-none focus:ring-2 focus:ring-amber-500"
+              className="w-full p-2.5 border border-[#8B4513]/40 rounded-lg bg-white font-bold text-sm text-[#4A3B32] focus:outline-none focus:ring-2 focus:ring-amber-500 disabled:bg-gray-100 disabled:text-gray-500 disabled:cursor-not-allowed"
             />
             <p className="text-[11px] text-amber-900/90 leading-relaxed">
               • ระบบจะลบผังรายวัน (สีม่วง) ตั้งแต่วันถัดจาก <strong>{formatThaiDateShort(moveOutDate)}</strong> จนถึงสิ้นเดือน<br />
@@ -257,9 +258,10 @@ export default function MonthlyMoveOutModal() {
                     <div className="flex items-start gap-2.5">
                       <input
                         type="checkbox"
+                        disabled={isMovedOut}
                         checked={Boolean(checkedItems[card.key])}
                         onChange={(e) => setCheckedItems(prev => ({ ...prev, [card.key]: e.target.checked }))}
-                        className="w-4 h-4 mt-0.5 accent-purple-700 rounded cursor-pointer shrink-0"
+                        className="w-4 h-4 mt-0.5 accent-purple-700 rounded cursor-pointer shrink-0 disabled:cursor-not-allowed"
                       />
                       <div>
                         <div className="font-extrabold text-xs flex items-center gap-1.5">
@@ -291,9 +293,10 @@ export default function MonthlyMoveOutModal() {
                     <div className="flex items-center gap-2.5">
                       <input
                         type="checkbox"
+                        disabled={isMovedOut}
                         checked={Boolean(checkedItems.elec)}
                         onChange={(e) => setCheckedItems(prev => ({ ...prev, elec: e.target.checked }))}
-                        className="w-4 h-4 accent-amber-700 rounded cursor-pointer shrink-0"
+                        className="w-4 h-4 accent-amber-700 rounded cursor-pointer shrink-0 disabled:cursor-not-allowed"
                       />
                       <span className="font-bold text-xs">
                         ⚡ ค่าไฟ: {prorata.activeDaysCount} วัน {prorata.elecUnit > 0 ? `x (${prorata.elecUnit} หน่วย x 10บ.)` : '(เฉลี่ยตามวันขาย)'}
@@ -317,9 +320,10 @@ export default function MonthlyMoveOutModal() {
                     <div className="flex items-center gap-2.5">
                       <input
                         type="checkbox"
+                        disabled={isMovedOut}
                         checked={Boolean(checkedItems.storage)}
                         onChange={(e) => setCheckedItems(prev => ({ ...prev, storage: e.target.checked }))}
-                        className="w-4 h-4 accent-blue-700 rounded cursor-pointer shrink-0"
+                        className="w-4 h-4 accent-blue-700 rounded cursor-pointer shrink-0 disabled:cursor-not-allowed"
                       />
                       <span className="font-bold text-xs">📦 ค่าบริการฝากของประจำเดือน</span>
                     </div>
@@ -376,10 +380,11 @@ export default function MonthlyMoveOutModal() {
             <label className="font-bold text-gray-700">หมายเหตุเพิ่มเติม (แสดงใต้ประวัติการชำระและในบิล)</label>
             <input
               type="text"
+              disabled={isMovedOut}
               value={moveOutNote}
               onChange={(e) => setMoveOutNote(e.target.value)}
               placeholder="เช่น ย้ายออกกลางเดือน ปิดจบยอดเรียบร้อย"
-              className="w-full p-2.5 border border-gray-300 rounded-lg bg-white text-sm font-medium focus:outline-none focus:ring-2 focus:ring-amber-500"
+              className="w-full p-2.5 border border-gray-300 rounded-lg bg-white text-sm font-medium focus:outline-none focus:ring-2 focus:ring-amber-500 disabled:bg-gray-100 disabled:text-gray-500 disabled:cursor-not-allowed"
             />
           </div>
 
@@ -428,18 +433,20 @@ export default function MonthlyMoveOutModal() {
               onClick={() => setShowMoveOutModal(false)}
               className="flex-1 py-2.5 bg-gray-200 hover:bg-gray-300 text-gray-800 rounded-xl font-bold cursor-pointer"
             >
-              ยกเลิก
+              {isMovedOut ? 'ปิดหน้าต่าง' : 'ยกเลิก'}
             </button>
-            <button
-              type="submit"
-              disabled={loadingMonthly || (mode === 'mid_month' && !moveOutDate)}
-              className={`flex-1 py-2.5 text-white rounded-xl font-black shadow-md flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 ${
-                mode === 'end_of_month' ? 'bg-red-600 hover:bg-red-700' : 'bg-[#8B4513] hover:bg-[#5D4037]'
-              }`}
-            >
-              {loadingMonthly ? <Loader2 className="w-4 h-4 animate-spin" /> : mode === 'end_of_month' ? <CalendarX className="w-4 h-4" /> : <DoorOpen className="w-4 h-4" />}
-              <span>{mode === 'end_of_month' ? 'ยืนยันไม่ต่อสัญญา' : 'ยืนยันแจ้งย้ายออก'}</span>
-            </button>
+            {!(mode === 'mid_month' && isMovedOut) && (
+              <button
+                type="submit"
+                disabled={loadingMonthly || (mode === 'mid_month' && !moveOutDate)}
+                className={`flex-1 py-2.5 text-white rounded-xl font-black shadow-md flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 ${
+                  mode === 'end_of_month' ? 'bg-red-600 hover:bg-red-700' : 'bg-[#8B4513] hover:bg-[#5D4037]'
+                }`}
+              >
+                {loadingMonthly ? <Loader2 className="w-4 h-4 animate-spin" /> : mode === 'end_of_month' ? <CalendarX className="w-4 h-4" /> : <DoorOpen className="w-4 h-4" />}
+                <span>{mode === 'end_of_month' ? 'ยืนยันไม่ต่อสัญญา' : 'ยืนยันแจ้งย้ายออก'}</span>
+              </button>
+            )}
           </div>
         </form>
       </div>
