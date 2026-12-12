@@ -38,7 +38,121 @@ export default function RoomInvoiceModal({ isOpen, onClose, invoice, room, contr
   };
 
   const handlePrint = () => {
-    window.print();
+    const paidFlag = invoice.payment_status === 'paid' || invoice.status === 'paid' || paymentSuccess;
+    const fmt = (n) => Number(n || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const html = `<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <title>${paidFlag ? 'ใบเสร็จรับเงิน' : 'ใบแจ้งหนี้'} - ห้อง ${room.room_no}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    @page { size: 80mm auto; margin: 3mm; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Sarabun', sans-serif;
+      width: 74mm;
+      margin: 0 auto;
+      padding: 2mm 0;
+      font-size: 12px;
+      line-height: 1.4;
+      color: #111;
+    }
+    .center { text-align: center; }
+    .bold { font-weight: 800; }
+    .divider { border-top: 1px dashed #333; margin: 6px 0; }
+    table { width: 100%; border-collapse: collapse; }
+    td { padding: 2px 0; vertical-align: top; }
+    .right { text-align: right; }
+    .total-row { font-size: 15px; font-weight: 800; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border: 1px solid #111;
+      border-radius: 4px;
+      font-weight: 800;
+      font-size: 12px;
+      margin: 4px 0;
+    }
+    @media print {
+      body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    }
+  </style>
+</head>
+<body>
+  <div class="center">
+    <div class="bold" style="font-size:15px;">ตลาดนัดลาดสวายวินเทจ</div>
+    <div style="font-size:10px;">52/34 หมู่ 5 ต.ลาดสวาย อ.ลำลูกกา จ.ปทุมธานี 12150</div>
+    <div style="font-size:10px;">โทร. 092-869-7774</div>
+    <div class="badge">${paidFlag ? 'ใบเสร็จรับเงิน (ชำระแล้ว)' : 'ใบแจ้งหนี้ค่าเช่าห้อง'}</div>
+  </div>
+  <div class="divider"></div>
+  <table style="font-size:11px;">
+    <tr><td>เลขที่:</td><td class="right bold">${invoice.invoice_no || '-'}</td></tr>
+    <tr><td>ประจำเดือน:</td><td class="right bold">${monthThaiDisplay}</td></tr>
+    <tr><td>ห้องเช่า:</td><td class="right bold">${room.room_no}</td></tr>
+    <tr><td>ผู้เช่า:</td><td class="right bold">${contract?.tenant_name || '-'}</td></tr>
+  </table>
+  <div class="divider"></div>
+  <table>
+    <tr>
+      <td>ค่าเช่าห้องรายเดือน</td>
+      <td class="right bold">${fmt(invoice.rent_amount)}</td>
+    </tr>
+    <tr>
+      <td>ค่าน้ำประปา ${reading ? `(${reading.used_water || 0} หน่วย)` : ''}</td>
+      <td class="right bold">${fmt(invoice.water_amount)}</td>
+    </tr>
+    <tr>
+      <td>ค่าไฟฟ้า ${reading ? `(${reading.used_elec || 0} หน่วย)` : ''}</td>
+      <td class="right bold">${fmt(invoice.elec_amount)}</td>
+    </tr>
+    ${Number(invoice.common_fee || 0) > 0 ? `<tr><td>ค่าส่วนกลาง</td><td class="right bold">${fmt(invoice.common_fee)}</td></tr>` : ''}
+    ${Number(invoice.other_fees || 0) > 0 ? `<tr><td>ค่าใช้จ่ายอื่นๆ</td><td class="right bold">${fmt(invoice.other_fees)}</td></tr>` : ''}
+    ${Number(invoice.discount || 0) > 0 ? `<tr><td>ส่วนลด</td><td class="right bold">-${fmt(invoice.discount)}</td></tr>` : ''}
+  </table>
+  <div class="divider"></div>
+  <table>
+    <tr class="total-row">
+      <td>ยอดรวมสุทธิ</td>
+      <td class="right">${fmt(invoice.total_amount)} บ.</td>
+    </tr>
+  </table>
+  <div class="divider"></div>
+  ${!paidFlag ? `
+    <div class="center" style="font-size:11px;">
+      <div class="bold">ชำระเงินผ่านบัญชี SCB (เฉพาะห้องเช่า)</div>
+      <div>${BANK_ACCOUNTS.ROOM.accountName}</div>
+      <div class="bold" style="font-size:13px;">${BANK_ACCOUNTS.ROOM.accountNumber || BANK_ACCOUNTS.ROOM.accountNo || '204-1-25235-1'}</div>
+      <img src="/scb-qr.jpg" alt="SCB QR" style="width:58mm; height:auto; margin:6px auto 4px; display:block;" />
+      <div style="display:inline-block; border:1px solid #003d6b; padding:1px 8px; border-radius:3px; font-weight:800; font-size:11px; color:#003d6b; margin-bottom:4px;">
+        PromptPay พร้อมเพย์
+      </div>
+      <div style="font-size:10px;">* กรุณาส่งสลิปหลังชำระเงินทุกครั้ง</div>
+    </div>
+  ` : `
+    <div class="center" style="font-size:11px;">
+      <div class="bold">ชำระเงินเรียบร้อยแล้ว</div>
+      <div style="font-size:10px;">ขอบคุณที่ใช้บริการ ตลาดนัดลาดสวายวินเทจ</div>
+    </div>
+  `}
+</body>
+</html>`;
+
+    const printWin = window.open('', '_blank', 'width=380,height=650');
+    if (!printWin) {
+      alert('กรุณาอนุญาต Pop-up เพื่อพิมพ์ใบเสร็จ 80mm ครับ');
+      return;
+    }
+    printWin.document.open();
+    printWin.document.write(html);
+    printWin.document.close();
+    printWin.onload = () => {
+      setTimeout(() => {
+        printWin.focus();
+        printWin.print();
+      }, 300);
+    };
   };
 
   const isPaid = invoice.payment_status === 'paid' || paymentSuccess;
@@ -92,26 +206,27 @@ export default function RoomInvoiceModal({ isOpen, onClose, invoice, room, contr
         <div className="flex-1 overflow-y-auto p-5 sm:p-6 text-xs text-gray-800 space-y-4">
           <div className="border border-gray-200 rounded-xl p-5 shadow-2xs space-y-4 bg-white print:border-none print:p-0">
             {/* Header / Logo */}
-            <div className="flex items-start justify-between border-b pb-3">
+            <div className="flex items-start justify-between gap-2 border-b pb-3">
               <div>
                 <h2 className="font-black text-base sm:text-lg text-purple-950">ตลาดนัดลาดสวายวินเทจ</h2>
-                <div className="text-[11px] text-gray-600 mt-0.5">
-                  เลขที่ 52/34 หมู่ 5 ต.ลาดสวาย อ.ลำลูกกา จ.ปทุมธานี 12150 • โทร. 092-869-7774
+                <div className="text-[11px] text-gray-600 mt-0.5 leading-snug">
+                  เลขที่ 52/34 หมู่ 5 ต.ลาดสวาย อ.ลำลูกกา จ.ปทุมธานี 12150<br />
+                  โทร. 092-869-7774
                 </div>
               </div>
-              <div className="text-right">
+              <div className="text-right shrink-0">
                 <div className="font-extrabold text-xs text-purple-900">ใบแจ้งหนี้ค่าห้องเช่า</div>
-                <div className="text-[10px] text-gray-500 font-mono mt-0.5">{invoice.invoice_no}</div>
-                <div className="text-[10px] text-gray-600">วันที่: {invoice.issue_date}</div>
+                <div className="text-[10px] text-gray-500 font-mono mt-0.5 whitespace-nowrap">{invoice.invoice_no}</div>
+                <div className="text-[10px] text-gray-600 whitespace-nowrap">วันที่: {invoice.issue_date}</div>
               </div>
             </div>
 
             {/* Room & Tenant Meta */}
             <div className="grid grid-cols-2 gap-3 bg-purple-50/50 p-3 rounded-lg border border-purple-100 text-xs">
               <div>
-                <span className="text-gray-500 text-[10px]">ห้องเช่าเพื่อการค้า:</span>
-                <div className="font-extrabold text-purple-950 text-sm">
-                  ห้อง {room.room_no} ({room.container_size || (room.room_no >= '52/34-09' ? 'ขนาด 6 เมตร' : 'ขนาด 3 เมตร')})
+                <div className="font-extrabold text-purple-950 text-xs sm:text-sm whitespace-nowrap">
+                  <span className="text-gray-500 font-bold text-[11px]">ห้องเช่าเพื่อการค้า: </span>
+                  ห้อง {room.room_no} ({room.container_size || (room.room_no >= '52/34-09' ? '6 เมตร' : '3 เมตร')})
                 </div>
                 <div className="text-[11px] text-gray-700 font-medium mt-0.5">
                   ผู้เช่า: <strong>{contract?.tenant_name || 'ผู้เช่าห้องเช่า'}</strong>
@@ -239,20 +354,23 @@ export default function RoomInvoiceModal({ isOpen, onClose, invoice, room, contr
                 </span>
               </div>
 
-              <div className="bg-white/10 p-3 rounded-lg backdrop-blur-xs flex items-center justify-between">
-                <div>
-                  <div className="text-[10px] text-purple-200">ธนาคาร:</div>
-                  <div className="font-black text-xs text-white">{BANK_ACCOUNTS.ROOM.bankName}</div>
-                  <div className="text-[10px] text-purple-200 mt-1">ชื่อบัญชี:</div>
-                  <div className="font-bold text-xs text-amber-200">{BANK_ACCOUNTS.ROOM.accountName}</div>
-                </div>
-                <div className="text-right">
-                  <div className="text-[10px] text-purple-200">เลขที่บัญชี:</div>
-                  <div className="font-mono font-black text-base tracking-wider text-amber-300">
-                    {BANK_ACCOUNTS.ROOM.accountNo}
-                  </div>
-                  <div className="text-[10px] text-purple-300 mt-0.5">{BANK_ACCOUNTS.ROOM.branch}</div>
-                </div>
+              <div className="bg-white/10 px-3 py-2.5 rounded-lg backdrop-blur-xs text-center text-[11px] font-bold text-white">
+                {BANK_ACCOUNTS.ROOM.bankName} เลขที่บัญชี{' '}
+                <span className="font-mono font-black text-amber-300">
+                  {BANK_ACCOUNTS.ROOM.accountNumber || BANK_ACCOUNTS.ROOM.accountNo || '204-1-25235-1'}
+                </span>{' '}
+                ชื่อบัญชี <span className="text-amber-200">{BANK_ACCOUNTS.ROOM.accountName}</span>
+              </div>
+
+              <div className="bg-white rounded-xl p-3 flex flex-col items-center justify-center shadow-sm gap-2">
+                <img
+                  src="/scb-qr.jpg"
+                  alt="SCB Thai QR Payment"
+                  className="w-56 sm:w-64 h-auto object-contain rounded-lg"
+                />
+                <span className="px-3 py-0.5 border border-[#003d6b] rounded text-[11px] font-black text-[#003d6b] tracking-wide">
+                  PromptPay พร้อมเพย์
+                </span>
               </div>
 
               <p className="text-[10px] text-purple-200 italic text-center">
@@ -275,23 +393,11 @@ export default function RoomInvoiceModal({ isOpen, onClose, invoice, room, contr
               <button
                 type="button"
                 onClick={handlePrint}
-                className="flex-1 sm:flex-none px-4 py-2 bg-gray-700 hover:bg-gray-800 text-white font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 shadow-xs"
+                className="flex-1 sm:flex-none px-5 py-2 bg-purple-700 hover:bg-purple-800 text-white font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 shadow-xs"
               >
                 <Printer className="w-4 h-4" />
-                พิมพ์บิล
+                พิมพ์
               </button>
-
-              {!isPaid && (
-                <button
-                  type="button"
-                  onClick={handleMarkAsPaid}
-                  disabled={markingPaid}
-                  className="flex-1 sm:flex-none px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 shadow-md cursor-pointer active:scale-95 disabled:opacity-50"
-                >
-                  <Check className="w-4 h-4" />
-                  {markingPaid ? 'กำลังบันทึก...' : 'บันทึกชำระเงิน'}
-                </button>
-              )}
             </div>
           </div>
         </div>

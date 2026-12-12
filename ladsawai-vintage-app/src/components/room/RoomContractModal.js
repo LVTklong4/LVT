@@ -5,6 +5,7 @@ import { useRoom } from '@/context/RoomContext';
 import { useAuthAdmin } from '@/context/AuthAdminContext';
 import { readThaiIdCard } from '@/services/smartcard/thaiIdCardService';
 import { BANK_ACCOUNTS } from '@/config/bankConfig';
+import { printRoomContractA4, generateRoomContractHTML } from '@/services/room/roomContractPrintService';
 import {
   X,
   FileText,
@@ -116,7 +117,11 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
     setError('');
     setSmartCardStatus('');
     setActiveTab('form');
+    setSignLinks(null);
   }, [room, existingContract, isOpen]);
+
+  const [signLinks, setSignLinks] = useState(null);
+  const [generatingLinks, setGeneratingLinks] = useState(false);
 
   if (!isOpen || !room) return null;
 
@@ -189,8 +194,47 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
     }
   };
 
+  const handleGenerateSignLinks = async () => {
+    if (!existingContract?.id) {
+      alert('กรุณาบันทึกสัญญาเช่าก่อนสร้างลิงก์เซ็นสัญญาครับ');
+      return;
+    }
+    setGeneratingLinks(true);
+    try {
+      const res = await fetch('/api/room/sign', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contractId: existingContract.id })
+      });
+      const data = await res.json();
+      if (!data.success) {
+        alert(data.error || 'สร้างลิงก์ไม่สำเร็จ');
+        return;
+      }
+      const origin = typeof window !== 'undefined' ? window.location.origin : '';
+      setSignLinks({
+        lessorUrl: `${origin}/room-sign/${data.lessorToken}`,
+        tenantUrl: `${origin}/room-sign/${data.tenantToken}`,
+        witness1Url: `${origin}/room-sign/${data.witness1Token}`,
+        witness2Url: `${origin}/room-sign/${data.witness2Token}`
+      });
+    } catch (e) {
+      alert('เกิดข้อผิดพลาดในการสร้างลิงก์');
+    } finally {
+      setGeneratingLinks(false);
+    }
+  };
+
+  const handleCopyLink = (url, label) => {
+    navigator.clipboard?.writeText(url);
+    alert(`คัดลอกลิงก์สำหรับ ${label} เรียบร้อยแล้ว`);
+  };
+
   const handlePrint = () => {
-    window.print();
+    printRoomContractA4({
+      ...(existingContract || {}),
+      ...formData
+    });
   };
 
   return (
@@ -575,109 +619,100 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
           ) : (
             /* Printable Standard Commercial Container Shop Rental Agreement (A4) */
             <div className="space-y-4">
-              <div className="flex items-center justify-between bg-amber-50 p-3 rounded-xl border border-amber-200">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-amber-50 p-3 rounded-xl border border-amber-200">
                 <div className="flex items-center gap-2 text-amber-900 font-bold">
-                  <Info className="w-4 h-4" />
-                  <span>ตัวอย่างหนังสือสัญญาเช่าห้องเช่าเพื่อการค้า สำหรับสั่งพิมพ์ A4</span>
+                  <Info className="w-4 h-4 shrink-0" />
+                  <span>สัญญาเช่าห้องตลาดนัดลาดสวายวินเทจ (3 หน้า A4 · ข้อ 1–12)</span>
                 </div>
-                <button
-                  type="button"
-                  onClick={handlePrint}
-                  className="px-4 py-2 bg-purple-700 hover:bg-purple-800 text-white font-bold rounded-lg shadow-md flex items-center gap-1.5 cursor-pointer active:scale-95"
-                >
-                  <Printer className="w-4 h-4" />
-                  สั่งพิมพ์สัญญา (Print A4)
-                </button>
-              </div>
-
-              {/* Standard Contract Paper Preview */}
-              <div className="bg-white p-8 sm:p-12 rounded-xl shadow-lg border border-gray-300 max-w-2xl mx-auto text-gray-900 font-serif leading-relaxed text-[12.5px] print:shadow-none print:border-none print:p-0">
-                <div className="text-center mb-6">
-                  <h2 className="text-xl font-bold font-sans tracking-wide">หนังสือสัญญาเช่าห้องเช่า</h2>
-                  <h3 className="text-sm font-bold font-sans text-purple-950 mt-0.5">
-                    (ห้องเช่าเพื่อทำการค้าและประกอบกิจการ)
-                  </h3>
-                  <p className="text-xs text-gray-600 font-sans mt-0.5">
-                    โครงการตลาดนัดลาดสวายวินเทจ เลขที่ 52/34 หมู่ 5 ต.ลาดสวาย อ.ลำลูกกา จ.ปทุมธานี 12150
-                  </p>
-                  <p className="text-xs font-sans mt-1 font-bold text-gray-700">
-                    เลขที่สัญญา: {existingContract?.contract_no || `RC-${formData.start_date.replace(/-/g, '').slice(0, 6)}-${formData.room_no.replace('/', '_')}`}
-                  </p>
-                </div>
-
-                <div className="text-right mb-4">
-                  ทำที่: <strong>ตลาดนัดลาดสวายวินเทจ</strong><br />
-                  วันที่ทำสัญญา: <strong>{formData.start_date}</strong>
-                </div>
-
-                <p className="indent-8 mb-3">
-                  สัญญาฉบับนี้ทำขึ้นระหว่าง <strong>ตลาดนัดลาดสวายวินเทจ (โดย นาย ทรงยศ ขอจุลช้วน)</strong> ตั้งอยู่เลขที่ 52/34 หมู่ 5 ต.ลาดสวาย อ.ลำลูกกา จ.ปทุมธานี 12150 โทร. 092-869-7774 ซึ่งต่อไปในสัญญานี้เรียกว่า <strong>"ผู้ให้เช่า"</strong> ฝ่ายหนึ่ง กับ
-                </p>
-                <p className="indent-8 mb-3">
-                  <strong>{formData.tenant_name || '....................................................................'}</strong> บัตรประจำตัวประชาชนเลขที่ <strong>{formData.citizen_id || '.............................................'}</strong> อยู่บ้านเลขที่ {formData.address || '................................................................................................................'} เบอร์โทรศัพท์ {formData.phone || '.........................'} ซึ่งต่อไปในสัญญานี้เรียกว่า <strong>"ผู้เช่า"</strong> อีกฝ่ายหนึ่ง
-                </p>
-
-                <p className="mb-2 font-bold font-sans text-sm text-gray-950">คู่สัญญาทั้งสองฝ่ายตกลงยินยอมทำสัญญามีข้อความดังต่อไปนี้:</p>
-
-                <ol className="list-decimal list-inside space-y-2.5 mb-4">
-                  <li>
-                    <strong>ทรัพย์สินที่เช่า:</strong> ผู้ให้เช่าตกลงให้เช่า และผู้เช่าตกลงเช่าห้องเช่าหมายเลข <strong>{formData.room_no}</strong> ขนาด <strong>{formData.container_size}</strong> ตั้งอยู่ภายในพื้นที่ตลาดนัดลาดสวายวินเทจ
-                  </li>
-                  <li>
-                    <strong>วัตถุประสงค์แห่งการเช่า:</strong> ผู้เช่าตกลงเช่าเพื่อใช้ในการ <strong>ประกอบกิจการ / ค้าขาย ({formData.business_type || 'สินค้าทั่วไป'}) / จัดเก็บสินค้าเพื่อการพาณิชย์เท่านั้น โดยห้ามมิให้ใช้เป็นที่พักอาศัยหลับนอนถาวรโดยเด็ดขาด</strong> และห้ามนำสิ่งของผิดกฎหมาย สารเสพติด วัตถุไวไฟ หรือของอันตรายเข้ามาในสถานที่เช่า
-                  </li>
-                  <li>
-                    <strong>ระยะเวลาการเช่า:</strong> มีกำหนดเวลาเริ่มต้นตั้งแต่วันที่ <strong>{formData.start_date}</strong> ถึงวันที่ <strong>{formData.end_date || '........................'}</strong>
-                  </li>
-                  <li>
-                    <strong>อัตราค่าเช่าและการชำระเงิน:</strong> ผู้เช่าตกลงชำระค่าเช่าในอัตราเดือนละ <strong>{parseFloat(formData.rent_amount || 0).toLocaleString()} บาท</strong> โดยกำหนดชำระล่วงหน้าภายในวันที่ 5 ของทุกเดือน โดยโอนเงินเข้าบัญชี <strong>{BANK_ACCOUNTS.ROOM.bankName} สาขาบิ๊กซี ลำลูกกา 2 เลขที่บัญชี {BANK_ACCOUNTS.ROOM.accountNo} ชื่อบัญชี {BANK_ACCOUNTS.ROOM.accountName}</strong>
-                  </li>
-                  <li>
-                    <strong>เงินประกันและค่าเช่าล่วงหน้า:</strong> ในวันทำสัญญานี้ ผู้เช่าได้วางเงินประกันความเสียหายจำนวน <strong>{parseFloat(formData.deposit_amount || 0).toLocaleString()} บาท</strong> และค่าเช่าล่วงหน้าจำนวน <strong>{parseFloat(formData.advance_rent || 0).toLocaleString()} บาท</strong> รวมเป็นเงินทั้งสิ้น {((parseFloat(formData.deposit_amount) || 0) + (parseFloat(formData.advance_rent) || 0)).toLocaleString()} บาท เงินประกันนี้จะได้รับคืนเมื่อสิ้นสุดสัญญาและส่งมอบห้องเช่าคืนในสภาพเรียบร้อยปราศจากหนี้สินค้างชำระ
-                  </li>
-                  <li>
-                    <strong>ค่าน้ำประปาและค่ากระแสไฟฟ้า:</strong> ผู้เช่าตกลงชำระค่าน้ำประปาในอัตราหน่วยละ <strong>{formData.water_rate} บาท</strong> (เลขมิเตอร์ตั้งต้น {formData.init_water_meter}) และค่ากระแสไฟฟ้าในอัตราหน่วยละ <strong>{formData.elec_rate} บาท</strong> (เลขมิเตอร์ตั้งต้น {formData.init_elec_meter}) ตามที่ใช้จริงในแต่ละเดือนตามมาตรวัด
-                  </li>
-                  <li>
-                    <strong>การดูแลรักษาและห้ามดัดแปลงโครงสร้าง:</strong> ผู้เช่ามีหน้าที่ดูแลรักษาห้องเช่าให้อยู่ในสภาพสะอาดและเรียบร้อย <strong>ห้ามเจาะ ตัด ต่อเติม หรือดัดแปลงโครงสร้างห้องเช่า</strong> โดยไม่ได้รับความยินยอมเป็นลายลักษณ์อักษรจากผู้ให้เช่า
-                  </li>
-                  <li>
-                    <strong>ความปลอดภัยและอัคคีภัย:</strong> ผู้เช่าต้องจัดให้มีถังดับเพลิงประจำห้องเช่า และดูแลความปลอดภัยของระบบไฟฟ้าภายในห้องเช่า ผู้ให้เช่าไม่ต้องรับผิดชอบในความสูญหายหรือเสียหายต่อสินค้าและทรัพย์สินของผู้เช่าไม่ว่าจากกรณีใดๆ
-                  </li>
-                  <li>
-                    <strong>การผิดนัดและการบอกเลิกสัญญา:</strong> หากผู้เช่าผิดนัดไม่ชำระค่าเช่าหรือค่าน้ำ-ค่าไฟเกินกำหนด หรือฝ่าฝืนระเบียบของตลาด ผู้ให้เช่ามีสิทธิ์บอกเลิกสัญญา ตัดระบบน้ำ-ไฟ และเข้าครอบครองพื้นที่เช่าได้ทันที
-                  </li>
-                  <li>
-                    <strong>การส่งมอบพื้นที่คืน:</strong> เมื่อสัญญาเช่าสิ้นสุดลง ผู้เช่าต้องขนย้ายทรัพย์สินและส่งมอบห้องเช่าคืนในสภาพเดิม หากละเลยเกินกว่า 7 วัน ผู้ให้เช่ามีสิทธิ์ขนย้ายทรัพย์สินออกโดยคิดค่าใช้จ่ายจากผู้เช่า
-                  </li>
-                </ol>
-
-                <p className="indent-8 mb-6">
-                  สัญญานี้ทำขึ้นเป็นสองฉบับมีข้อความถูกต้องตรงกัน ทั้งสองฝ่ายได้อ่านและเข้าใจข้อความโดยละเอียดแล้ว จึงได้ลงลายมือชื่อไว้เป็นสำคัญต่อหน้าพยาน
-                </p>
-
-                {/* Signature Block */}
-                <div className="grid grid-cols-2 gap-8 text-center pt-6 font-sans">
-                  <div className="space-y-1">
-                    <p className="mb-8">ลงชื่อ......................................................ผู้ให้เช่า</p>
-                    <p className="font-bold">( นาย ทรงยศ ขอจุลช้วน )</p>
-                    <p className="text-[11px] text-gray-500">ตลาดนัดลาดสวายวินเทจ</p>
-                  </div>
-                  <div className="space-y-1">
-                    <p className="mb-8">ลงชื่อ......................................................ผู้เช่า</p>
-                    <p className="font-bold">( {formData.tenant_name || '........................................'} )</p>
-                    <p className="text-[11px] text-gray-500">ผู้เช่าห้อง {formData.room_no}</p>
-                  </div>
-                  <div className="space-y-1 pt-4">
-                    <p className="mb-8">ลงชื่อ......................................................พยาน</p>
-                    <p>( ...................................................... )</p>
-                  </div>
-                  <div className="space-y-1 pt-4">
-                    <p className="mb-8">ลงชื่อ......................................................พยาน</p>
-                    <p>( ...................................................... )</p>
-                  </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {existingContract?.id && (
+                    <button
+                      type="button"
+                      disabled={generatingLinks}
+                      onClick={handleGenerateSignLinks}
+                      className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg shadow-md flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-50"
+                    >
+                      <span>{generatingLinks ? 'กำลังสร้าง...' : '✍️ สร้างลิงก์เซ็นสัญญา'}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handlePrint}
+                    className="px-4 py-2 bg-purple-700 hover:bg-purple-800 text-white font-bold rounded-lg shadow-md flex items-center gap-1.5 cursor-pointer active:scale-95"
+                  >
+                    <Printer className="w-4 h-4" />
+                    สั่งพิมพ์สัญญา (Print A4)
+                  </button>
                 </div>
               </div>
+
+              {signLinks && (
+                <div className="bg-emerald-50 border border-emerald-300 rounded-xl p-3.5 space-y-2 text-xs">
+                  <div className="font-extrabold text-emerald-950">ลิงก์สำหรับส่งให้แต่ละฝ่ายลงนามออนไลน์:</div>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white p-2 rounded-lg border border-emerald-200">
+                    <div className="truncate">
+                      <span className="font-bold text-purple-800">ผู้ให้เช่า:</span>{' '}
+                      <span className="text-gray-600">{signLinks.lessorUrl}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyLink(signLinks.lessorUrl, 'ผู้ให้เช่า')}
+                      className="px-3 py-1 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-md shrink-0 cursor-pointer"
+                    >
+                      คัดลอกลิงก์ผู้ให้เช่า
+                    </button>
+                  </div>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white p-2 rounded-lg border border-emerald-200">
+                    <div className="truncate">
+                      <span className="font-bold text-emerald-800">ผู้เช่า:</span>{' '}
+                      <span className="text-gray-600">{signLinks.tenantUrl}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyLink(signLinks.tenantUrl, 'ผู้เช่า')}
+                      className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-md shrink-0 cursor-pointer"
+                    >
+                      คัดลอกลิงก์ผู้เช่า
+                    </button>
+                  </div>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white p-2 rounded-lg border border-emerald-200">
+                    <div className="truncate">
+                      <span className="font-bold text-amber-800">พยาน 1:</span>{' '}
+                      <span className="text-gray-600">{signLinks.witness1Url}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyLink(signLinks.witness1Url, 'พยาน 1')}
+                      className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-md shrink-0 cursor-pointer"
+                    >
+                      คัดลอกลิงก์พยาน 1
+                    </button>
+                  </div>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white p-2 rounded-lg border border-emerald-200">
+                    <div className="truncate">
+                      <span className="font-bold text-amber-800">พยาน 2:</span>{' '}
+                      <span className="text-gray-600">{signLinks.witness2Url}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyLink(signLinks.witness2Url, 'พยาน 2')}
+                      className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-md shrink-0 cursor-pointer"
+                    >
+                      คัดลอกลิงก์พยาน 2
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Standard Contract Paper Preview (Exact A4 3-Page Match) */}
+              <iframe
+                srcDoc={generateRoomContractHTML({
+                  ...(existingContract || {}),
+                  ...formData
+                })}
+                title="พรีวิวสัญญาเช่าห้องตลาดนัดลาดสวายวินเทจ"
+                className="w-full h-[65vh] bg-white rounded-xl border border-gray-300 shadow-sm"
+              />
             </div>
           )}
         </div>

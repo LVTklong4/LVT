@@ -219,6 +219,15 @@ export default function StandardBookingTopBar({
                         >
                           <CalendarDays className="w-4 h-4 text-blue-700 shrink-0" /> จัดการรายเดือน
                         </button>
+                        <a 
+                          href="/room-management"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={() => setShowGearDropdown(false)}
+                          className="w-full text-left px-3.5 py-2.5 text-xs hover:bg-purple-50 text-purple-900 font-bold flex items-center gap-2 transition-colors cursor-pointer bg-purple-50/40"
+                        >
+                          <span>🏠 จัดการห้องเช่า</span>
+                        </a>
                         <button 
                           onClick={() => {
                             setShowGearDropdown(false);

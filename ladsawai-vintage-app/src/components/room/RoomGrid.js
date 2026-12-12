@@ -20,12 +20,14 @@ import {
   TrendingUp,
   ShieldCheck,
   Store,
-  Filter
+  Filter,
+  History
 } from 'lucide-react';
 import RoomContractModal from './RoomContractModal';
 import RoomMeterModal from './RoomMeterModal';
 import RoomInvoiceModal from './RoomInvoiceModal';
 import RoomAddEditModal from './RoomAddEditModal';
+import RoomPaymentHistoryModal from './RoomPaymentHistoryModal';
 
 export default function RoomGrid() {
   const { rooms, contracts, meterReadings, invoices, selectedMonth, generateInvoice } = useRoom();
@@ -33,6 +35,7 @@ export default function RoomGrid() {
   const [contractModal, setContractModal] = useState({ isOpen: false, room: null, contract: null });
   const [meterModal, setMeterModal] = useState({ isOpen: false, room: null, contract: null });
   const [invoiceModal, setInvoiceModal] = useState({ isOpen: false, invoice: null, room: null, contract: null, reading: null });
+  const [historyModal, setHistoryModal] = useState({ isOpen: false, room: null, contract: null });
   const [editRoomModal, setEditRoomModal] = useState({ isOpen: false, room: null });
   const [sizeFilter, setSizeFilter] = useState('all'); // 'all', '3m', '6m'
 
@@ -425,7 +428,18 @@ export default function RoomGrid() {
                         }`}
                       >
                         <CreditCard className="w-3.5 h-3.5" />
-                        <span>{invoice ? 'ดูบิล SCB' : 'ออกบิล'}</span>
+                        <span>ใบแจ้งหนี้</span>
+                      </button>
+
+                      {/* Payment / History */}
+                      <button
+                        type="button"
+                        onClick={() => setHistoryModal({ isOpen: true, room, contract })}
+                        className="py-1.5 px-2 bg-white hover:bg-emerald-50 text-emerald-900 border border-emerald-200 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1 shadow-2xs cursor-pointer active:scale-95"
+                        title="ชำระเงิน / ประวัติการชำระเงิน"
+                      >
+                        <History className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>ชำระเงิน</span>
                       </button>
                     </>
                   ) : (
@@ -474,6 +488,22 @@ export default function RoomGrid() {
         isOpen={editRoomModal.isOpen}
         onClose={() => setEditRoomModal({ isOpen: false, room: null })}
         editRoom={editRoomModal.room}
+      />
+
+      <RoomPaymentHistoryModal
+        isOpen={historyModal.isOpen}
+        onClose={() => setHistoryModal({ isOpen: false, room: null, contract: null })}
+        room={historyModal.room}
+        contract={historyModal.contract}
+        onSelectInvoice={(inv) => {
+          setInvoiceModal({
+            isOpen: true,
+            invoice: inv,
+            room: historyModal.room,
+            contract: historyModal.contract,
+            reading: null
+          });
+        }}
       />
     </div>
   );
