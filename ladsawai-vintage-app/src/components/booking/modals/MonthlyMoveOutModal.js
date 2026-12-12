@@ -403,8 +403,11 @@ export default function MonthlyMoveOutModal() {
                     const day = String(d.getDate()).padStart(2, '0');
                     nextDayStr = `${y}-${m}-${day}`;
                   }
+                  const carryStorage = !checkedItems.storage
+                    ? (prorata?.storageFee || parseFloat(moveOutTargetItem.storage_fee) || 0)
+                    : 0;
                   setShowMoveOutModal(false);
-                  handleOpenNewMonthlyFromExisting(moveOutTargetItem, nextDayStr);
+                  handleOpenNewMonthlyFromExisting(moveOutTargetItem, nextDayStr, carryStorage);
                 }}
                 className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-extrabold flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
               >

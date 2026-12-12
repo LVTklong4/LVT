@@ -525,7 +525,7 @@ export function MonthlyBookingProvider({ children }) {
     setShowNewMonthlyModal(true);
   }, [fetchMonthlyBookings]);
 
-  const handleOpenNewMonthlyFromExisting = useCallback((item, nextStartDate) => {
+  const handleOpenNewMonthlyFromExisting = useCallback((item, nextStartDate, carryStorageFee = 0) => {
     if (!item) return;
     fetchMonthlyBookings();
     setIsEditingMonthlyMode(false);
@@ -547,7 +547,7 @@ export function MonthlyBookingProvider({ children }) {
     setNewMonthlyStallsFri([]);
     setNewMonthlyStallsSat([]);
     setNewMonthlyStallsSun([]);
-    setNewMonthlyStorageFee('');
+    setNewMonthlyStorageFee(carryStorageFee > 0 ? String(carryStorageFee) : '');
     setNewMonthlyElecUnit(item.elec_unit ? String(item.elec_unit) : '');
     setNewMonthlyCustomPrice('');
     setNewMonthlyBookerName(item.booker_name || '');
