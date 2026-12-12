@@ -26,6 +26,30 @@ export default function InvoicePreviewModal() {
 
   if (!invoicePreviewItem) return null;
 
+  const getMoveOutDateStr = (item) => {
+    if (!item) return '';
+    if (item.move_out_date) return String(item.move_out_date).split('T')[0];
+    const m = String(item.note || '').match(/\[MOVE_OUT:(\d{4}-\d{2}-\d{2})\]/);
+    return m ? m[1] : '';
+  };
+
+  const countDayOccurrencesWithMoveOut = (startDateStr, dNum, item) => {
+    const moveOutStr = getMoveOutDateStr(item);
+    if (!moveOutStr || !startDateStr) {
+      return getDayOccurrences(startDateStr, dNum, [dNum]);
+    }
+    const startDt = new Date(`${String(startDateStr).split('T')[0]}T00:00:00`);
+    const endDt = new Date(`${moveOutStr}T00:00:00`);
+    if (isNaN(startDt.getTime()) || isNaN(endDt.getTime())) {
+      return getDayOccurrences(startDateStr, dNum, [dNum]);
+    }
+    let cnt = 0;
+    for (let cur = new Date(startDt); cur <= endDt; cur.setDate(cur.getDate() + 1)) {
+      if (cur.getDay() === dNum) cnt++;
+    }
+    return cnt;
+  };
+
   const handlePrintInvoice = () => {
     let details = [];
     try {
@@ -60,7 +84,7 @@ export default function InvoicePreviewModal() {
     [3, 5, 6, 0].forEach((dNum) => {
       const group = dayGroups[dNum];
       if (group.length > 0) {
-        const count = getDayOccurrences(invoicePreviewItem.start_date, dNum, [dNum]);
+        const count = countDayOccurrencesWithMoveOut(invoicePreviewItem.start_date, dNum, invoicePreviewItem);
         if (count > 0) {
           totalNadsCount += count;
           const totalStallPrice = group.reduce((sum, item) => sum + item.price, 0);
@@ -505,7 +529,7 @@ export default function InvoicePreviewModal() {
                       [3, 5, 6, 0].forEach((dNum) => {
                         const group = dayGroups[dNum];
                         if (group.length > 0) {
-                          const count = getDayOccurrences(invoicePreviewItem.start_date, dNum, [dNum]);
+                          const count = countDayOccurrencesWithMoveOut(invoicePreviewItem.start_date, dNum, invoicePreviewItem);
                           if (count > 0) {
                             totalNadsCount += count;
                             const totalStallPrice = group.reduce((sum, item) => sum + item.price, 0);

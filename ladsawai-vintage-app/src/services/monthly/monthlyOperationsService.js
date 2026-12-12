@@ -621,6 +621,9 @@ export async function processMonthlyMoveOut({ item, moveOutDate, moveOutNote = '
     const paidAmt = parseFloat(item.paid_amount) || 0;
     updatePayload.status = paidAmt >= newTotalPrice ? 'ชำระแล้ว' : (paidAmt > 0 ? 'ชำระบางส่วน' : 'ค้างชำระ');
   }
+  if (typeof newStorageFee === 'number' && !isNaN(newStorageFee)) {
+    updatePayload.storage_fee = newStorageFee;
+  }
 
   let savedViaApi = false;
   try {
