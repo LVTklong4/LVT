@@ -429,6 +429,11 @@ export function generateMonthlyReceiptHTML({
           </thead>
           <tbody>${paymentsHtml}</tbody>
         </table>
+        ${(item.move_out_note || item.move_out_date || (item.note || '').includes('[ย้ายออก:')) ? `
+        <div style="font-size: 8.5pt; border: 1px dashed #333; padding: 1.5mm 2mm; margin: 1.5mm 0; border-radius: 2px; background: #fffbeb;">
+          <span class="bold">แจ้งย้ายออก:</span> ${item.move_out_note || (item.note || '').match(/\[ย้ายออก:\s*(.*?)\]/)?.[1] || `ขายวันสุดท้าย ${item.move_out_date}`}
+        </div>
+        ` : ''}
         <div class="divider"></div>
         <table class="total-table">
           <tr class="grand-total-row"><td class="label">รวมเป็นเงินทั้งสิ้น :</td><td class="val">${formatPrice(grandTotal)}</td></tr>

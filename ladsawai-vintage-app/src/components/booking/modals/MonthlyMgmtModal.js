@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { useMonthlyBooking } from '@/context/MonthlyBookingContext';
-import { Search, CalendarDays, RotateCcw, Loader2, Plus, Trash2, X, FileText, Info, PlusCircle, Printer, Banknote, CalendarX, AlertCircle, CheckCircle, HelpCircle } from 'lucide-react';
+import { Search, CalendarDays, RotateCcw, Loader2, Plus, Trash2, X, FileText, Info, PlusCircle, Printer, Banknote, CalendarX, AlertCircle, CheckCircle, HelpCircle, DoorOpen } from 'lucide-react';
 import { monthNamesFull, getCustomerTypeConfig, getCurrentBookingMonthThai } from '@/utils/thaiDateHelper';
 import NewMonthlyModal from './NewMonthlyModal';
 import EditMonthlyModal from './EditMonthlyModal';
@@ -11,6 +11,7 @@ import BulkRenewModal from './BulkRenewModal';
 import PreRenewalEditSubModal from './PreRenewalEditSubModal';
 import InvoicePreviewModal from './InvoicePreviewModal';
 import MonthlyPrintModal from './MonthlyPrintModal';
+import MonthlyMoveOutModal from './MonthlyMoveOutModal';
 import SlipPreviewModal from './SlipPreviewModal';
 import MonthlyReceiptPreviewModal from './MonthlyReceiptPreviewModal';
 import MonthlyTableFooter from './MonthlyTableFooter';
@@ -19,7 +20,7 @@ import { calculateMonthlySummaryStats } from '@/services/monthly/monthlyStatsSer
 
 export default function MonthlyMgmtModal() {
   const {
-    activeMonthlyBooking,    activeMonthlyTransactions,    cleanStallName,    fetchMonthlyTransactions,    filteredMonthlyList,    formatBookingMonth,    handleDeleteMonthlyBooking,    handleOpenBulkRenewModal,    handleOpenEditMonthlyModal,    handleOpenNewMonthlyModal,    handlePrintMonthlyInvoice,    handlePrintMonthlyReceiptDirect,    handleShowMonthlyReceiptPreview,    handleOpenMonthlyPaymentModal,    handleDeleteMonthlyTransaction,    handleSortToggle,    handleToggleNonRenewal,    loadingMonthly,    loadingMonthlyTxns,    monthlyList,    monthlyMonthFilter,    monthlySearchQuery,    note,    parseNumber,    renderSortArrow,    setActiveMonthlyBooking,    setMonthlyMonthFilter,    setMonthlyPaymentForm,    setMonthlySearchQuery,    setShowMonthlyMgmtModal,    setShowMonthlyPaymentModal,    setSlipPreviewUrl,    setFullScreenSlipUrl,    showMonthlyMgmtModal,    sortThaiMonthsDescending,    stalls,
+    activeMonthlyBooking,    activeMonthlyTransactions,    cleanStallName,    fetchMonthlyTransactions,    filteredMonthlyList,    formatBookingMonth,    handleDeleteMonthlyBooking,    handleOpenBulkRenewModal,    handleOpenEditMonthlyModal,    handleOpenNewMonthlyModal,    handlePrintMonthlyInvoice,    handlePrintMonthlyReceiptDirect,    handleShowMonthlyReceiptPreview,    handleOpenMonthlyPaymentModal,    handleDeleteMonthlyTransaction,    handleSortToggle,    handleToggleNonRenewal,    handleOpenMoveOutModal,    loadingMonthly,    loadingMonthlyTxns,    monthlyList,    monthlyMonthFilter,    monthlySearchQuery,    note,    parseNumber,    renderSortArrow,    setActiveMonthlyBooking,    setMonthlyMonthFilter,    setMonthlyPaymentForm,    setMonthlySearchQuery,    setShowMonthlyMgmtModal,    setShowMonthlyPaymentModal,    setSlipPreviewUrl,    setFullScreenSlipUrl,    showMonthlyMgmtModal,    sortThaiMonthsDescending,    stalls,
     alertInfo,    setAlertInfo,    confirmInfo,
     orphanBookingsCount,    loadingCleanup,    handleCleanupOrphans
   } = useMonthlyBooking();
@@ -272,13 +273,13 @@ export default function MonthlyMgmtModal() {
                             <td className="p-2 text-left pl-3 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                               <div className="flex gap-1 justify-start">
                                 <button
-                                  onClick={() => handleToggleNonRenewal(item)}
+                                  onClick={() => handleOpenMoveOutModal(item)}
                                   className={`p-1.5 rounded border transition-all cursor-pointer ${
-                                    item.renewal_status === 'ไม่ต่อสัญญา'
+                                    item.renewal_status === 'ไม่ต่อสัญญา' || item.move_out_date
                                       ? 'bg-red-600 text-white border-red-700 hover:bg-red-700 shadow-sm'
                                       : 'bg-red-50/40 text-red-500 border-red-200 hover:bg-red-100/60'
                                   }`}
-                                  title={item.renewal_status === 'ไม่ต่อสัญญา' ? "คลิกเพื่อยกเลิกแจ้งไม่ต่อสัญญา" : "คลิกเพื่อแจ้งไม่ต่อสัญญา"}
+                                  title="แจ้งไม่ต่อสัญญา / ย้ายออก"
                                 >
                                   <CalendarX className="w-3.5 h-3.5" />
                                 </button>
@@ -489,6 +490,20 @@ export default function MonthlyMgmtModal() {
                           <span>ไม่มีประวัติธุรกรรมการชำระเงิน</span>
                         </div>
                       )}
+
+                      {(activeMonthlyBooking.move_out_date || activeMonthlyBooking.move_out_note || (activeMonthlyBooking.note || '').includes('[ย้ายออก:')) && (
+                        <div className="mt-3 bg-orange-50 border border-orange-300 rounded-lg p-2.5 text-[11px] text-orange-950 font-bold flex items-start gap-2 shadow-2xs">
+                          <DoorOpen className="w-4 h-4 text-orange-700 shrink-0 mt-0.5" />
+                          <div className="leading-relaxed">
+                            <div className="font-extrabold text-orange-900">สถานะการย้ายออก:</div>
+                            <div>
+                              {activeMonthlyBooking.move_out_note ||
+                                (activeMonthlyBooking.note || '').match(/\[ย้ายออก:\s*(.*?)\]/)?.[1] ||
+                                `ขายวันสุดท้าย ${activeMonthlyBooking.move_out_date}`}
+                            </div>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
                 ) : (
@@ -515,6 +530,7 @@ export default function MonthlyMgmtModal() {
           <PreRenewalEditSubModal />
           <InvoicePreviewModal />
           <MonthlyPrintModal />
+          <MonthlyMoveOutModal />
           <SlipPreviewModal />
           <MonthlyReceiptPreviewModal />
 

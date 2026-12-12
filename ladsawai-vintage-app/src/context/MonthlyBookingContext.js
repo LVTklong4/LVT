@@ -17,8 +17,10 @@ import {
   updateMonthlyBooking,
   updateMonthlyItemQuick,
   deleteMonthlyBooking,
-  toggleMonthlyNonRenewal
+  toggleMonthlyNonRenewal,
+  processMonthlyMoveOut
 } from '@/services/monthly/monthlyOperationsService';
+import { getMonthRangeForMonthlyItem } from '@/services/monthly/monthlyMoveOutHelper';
 import {
   renewSingleMonthlyBooking,
   renewBulkMonthlyBookings,
@@ -68,6 +70,8 @@ export function MonthlyBookingProvider({ children }) {
   const [showMonthlyPrintModal, setShowMonthlyPrintModal] = useState(false);
   const [showPreRenewalModal, setShowPreRenewalModal] = useState(false);
   const [showDebtFollowUpModal, setShowDebtFollowUpModal] = useState(false);
+  const [showMoveOutModal, setShowMoveOutModal] = useState(false);
+  const [moveOutTargetItem, setMoveOutTargetItem] = useState(null);
 
   // Active Selections
   const [selectedMonthlyItem, setSelectedMonthlyItem] = useState(null);
@@ -421,9 +425,18 @@ export function MonthlyBookingProvider({ children }) {
   const getOccupiedStallsInRound = useCallback((dayOfWeek) => {
     if (!newMonthlyStartDate) return [];
     const activeRoundMonthFormatted = formatBookingMonth(getBookingMonthStr(newMonthlyStartDate));
+    const newStartClean = String(newMonthlyStartDate).split('T')[0];
     const occupied = [];
     if (monthlyList && monthlyList.length > 0) {
       monthlyList.forEach(mb => {
+        if (mb.status === 'ยกเลิก') return;
+        // หากสัญญานี้แจ้งย้ายออกแล้ว และวันเริ่มสัญญาใหม่อยู่หลังวันขายวันสุดท้าย -> ถือว่าล็อคว่างแล้ว
+        let moveOutClean = mb.move_out_date ? String(mb.move_out_date).split('T')[0] : '';
+        if (!moveOutClean && mb.note) {
+          const m = String(mb.note).match(/\[MOVE_OUT:(\d{4}-\d{2}-\d{2})\]/);
+          if (m) moveOutClean = m[1];
+        }
+        if (moveOutClean && newStartClean > moveOutClean) return;
         const mbMonthFormatted = formatBookingMonth(mb.booking_month);
         if (mbMonthFormatted === activeRoundMonthFormatted) {
           let parsedDetails = null;
@@ -788,10 +801,14 @@ export function MonthlyBookingProvider({ children }) {
     try {
       const newStatus = await toggleMonthlyNonRenewal(item, adminUser);
       showAlert(newStatus === 'ไม่ต่อสัญญา' ? "บันทึกแจ้งไม่ต่อสัญญาแล้ว" : "ยกเลิกการแจ้งไม่ต่อสัญญาแล้ว", "สำเร็จ");
+      const clearedPatch = newStatus === ''
+        ? { renewal_status: '', move_out_date: null, move_out_note: null, note: String(item.note || '').replace(/\[ย้ายออก:.*?\]/g, '').replace(/\[MOVE_OUT:.*?\]/g, '').trim() }
+        : { renewal_status: newStatus };
+      setMonthlyList(prev => prev.map(m => m.id === item.id ? { ...m, ...clearedPatch } : m));
       if (activeMonthlyBooking && activeMonthlyBooking.id === item.id) {
-        setActiveMonthlyBooking({ ...activeMonthlyBooking, renewal_status: newStatus });
+        setActiveMonthlyBooking({ ...activeMonthlyBooking, ...clearedPatch });
       }
-      fetchMonthlyBookings();
+      await fetchMonthlyBookings();
       broadcastBookingSync({ type: SYNC_EVENT_TYPES.MONTHLY_MUTATION });
     } catch (err) {
       console.error(err);
@@ -800,6 +817,53 @@ export function MonthlyBookingProvider({ children }) {
       setLoadingMonthly(false);
     }
   }, [adminUser, showConfirm, activeMonthlyBooking, showAlert, fetchMonthlyBookings]);
+
+  const handleOpenMoveOutModal = useCallback((item) => {
+    if (!adminUser) {
+      showAlert("กรุณาเข้าสู่ระบบก่อนทำรายการ", "แจ้งเตือน", true);
+      return;
+    }
+    if (!item?.id) return;
+    setMoveOutTargetItem(item);
+    setShowMoveOutModal(true);
+  }, [adminUser, showAlert]);
+
+  const handleConfirmMoveOut = useCallback(async ({ item, moveOutDate, moveOutNote }) => {
+    if (!adminUser) {
+      showAlert("กรุณาเข้าสู่ระบบก่อนทำรายการ", "แจ้งเตือน", true);
+      return;
+    }
+    if (!item?.id || !moveOutDate) return;
+
+    setLoadingMonthly(true);
+    try {
+      const monthRange = getMonthRangeForMonthlyItem(item);
+      const result = await processMonthlyMoveOut({
+        item,
+        moveOutDate,
+        moveOutNote,
+        adminUser,
+        monthRange
+      });
+
+      showAlert(`บันทึกแจ้งย้ายออกเรียบร้อยแล้ว (${result.move_out_note}) และเคลียร์ผังหลังวันย้ายออกแล้ว`, "สำเร็จ");
+      if (activeMonthlyBooking && activeMonthlyBooking.id === item.id) {
+        setActiveMonthlyBooking({
+          ...activeMonthlyBooking,
+          ...result
+        });
+      }
+      setShowMoveOutModal(false);
+      setMoveOutTargetItem(null);
+      fetchMonthlyBookings();
+      broadcastBookingSync({ type: SYNC_EVENT_TYPES.MONTHLY_MUTATION });
+    } catch (err) {
+      console.error(err);
+      showAlert("เกิดข้อผิดพลาดในการแจ้งย้ายออก: " + err.message, "ข้อผิดพลาด", true);
+    } finally {
+      setLoadingMonthly(false);
+    }
+  }, [adminUser, activeMonthlyBooking, showAlert, fetchMonthlyBookings]);
 
   // Renewal Handlers
   const handleRenewMonthlyBooking = useCallback(async () => {
@@ -1237,6 +1301,11 @@ export function MonthlyBookingProvider({ children }) {
       handleUpdateMonthlyItem,
       handleDeleteMonthlyBooking,
       handleToggleNonRenewal,
+      showMoveOutModal,
+      setShowMoveOutModal,
+      moveOutTargetItem,
+      handleOpenMoveOutModal,
+      handleConfirmMoveOut,
       handleRenewMonthlyBooking,
       handleBulkRenewSubmit,
       handleMonthlyPaymentSubmit,

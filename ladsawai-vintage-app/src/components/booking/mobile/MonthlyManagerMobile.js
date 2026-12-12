@@ -10,7 +10,7 @@ import MonthlyTableFooter from '../modals/MonthlyTableFooter';
 import {
   Search, CalendarDays, PlusCircle, RotateCcw, Filter, User, Phone,
   Banknote, FileText, CheckCircle, AlertCircle, ChevronRight, X,
-  Trash2, Edit, CalendarX, Plus, Printer, Loader2, Store
+  Trash2, Edit, CalendarX, Plus, Printer, Loader2, Store, DoorOpen
 } from 'lucide-react';
 
 export default function MonthlyManagerMobile({ onClose }) {
@@ -31,6 +31,7 @@ export default function MonthlyManagerMobile({ onClose }) {
     handleOpenEditMonthlyModal,
     handleDeleteMonthlyBooking,
     handleToggleNonRenewal,
+    handleOpenMoveOutModal,
     handleOpenMonthlyPaymentModal,
     handleDeleteMonthlyTransaction,
     handleShowMonthlyReceiptPreview,
@@ -361,13 +362,13 @@ export default function MonthlyManagerMobile({ onClose }) {
                   <div className="flex gap-1">
                     <button
                       type="button"
-                      onClick={() => handleToggleNonRenewal(item)}
+                      onClick={() => handleOpenMoveOutModal(item)}
                       className={`p-1.5 rounded-lg border text-[10px] font-bold transition-all cursor-pointer ${
-                        isNonRenew
+                        isNonRenew || item.move_out_date
                           ? 'bg-red-600 text-white border-red-700'
                           : 'bg-white text-gray-400 border-gray-200 hover:text-red-600'
                       }`}
-                      title={isNonRenew ? "ยกเลิกไม่ต่อสัญญา" : "แจ้งไม่ต่อสัญญา"}
+                      title="แจ้งไม่ต่อสัญญา / ย้ายออก"
                     >
                       <CalendarX className="w-3.5 h-3.5" />
                     </button>

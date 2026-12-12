@@ -541,11 +541,158 @@ export async function toggleMonthlyNonRenewal(item, adminUser) {
   if (!item?.id) throw new Error("ไม่พบข้อมูลสัญญา");
 
   const newStatus = item.renewal_status === 'ไม่ต่อสัญญา' ? '' : 'ไม่ต่อสัญญา';
-  const { error } = await supabase
+  const cleanNote = newStatus === ''
+    ? String(item.note || '').replace(/\[ย้ายออก:.*?\]/g, '').replace(/\[MOVE_OUT:.*?\]/g, '').replace(/\s*\|\s*$/, '').trim()
+    : item.note;
+
+  const updateData = { renewal_status: newStatus };
+  if (newStatus === '') {
+    updateData.note = cleanNote;
+    updateData.move_out_date = null;
+    updateData.move_out_note = null;
+  }
+
+  try {
+    const res = await fetch('/api/monthly/status', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: item.id, ...updateData })
+    });
+    const json = await res.json();
+    if (res.ok && json.success) {
+      return newStatus;
+    }
+  } catch (apiErr) {
+    console.warn('API /api/monthly/status fallback to client supabase:', apiErr?.message);
+  }
+
+  let { error } = await supabase
     .from('monthly_bookings')
-    .update({ renewal_status: newStatus })
+    .update(updateData)
     .eq('id', item.id);
-  if (error) throw error;
+
+  if (error && (error.message?.includes('move_out_date') || error.code === 'PGRST204')) {
+    const fallback = await supabase
+      .from('monthly_bookings')
+      .update({ renewal_status: newStatus, ...(newStatus === '' ? { note: cleanNote } : {}) })
+      .eq('id', item.id);
+    if (fallback.error) throw fallback.error;
+  } else if (error) {
+    throw error;
+  }
 
   return newStatus;
+}
+
+/**
+ * Processes mid-month or scheduled move-out for a monthly booking:
+ * 1. Records move_out_date & move_out_note on monthly_bookings (preserving payment history)
+ * 2. Marks renewal_status = 'ไม่ต่อสัญญา'
+ * 3. Clears future daily purple stalls (date > moveOutDate) in `bookings`
+ */
+export async function processMonthlyMoveOut({ item, moveOutDate, moveOutNote = '', adminUser, monthRange }) {
+  if (!adminUser) throw new Error("กรุณาเข้าสู่ระบบก่อนทำรายการ");
+  if (!item?.id) throw new Error("ไม่พบข้อมูลสัญญา");
+  if (!moveOutDate) throw new Error("กรุณาระบุวันสุดท้ายที่ลงขาย");
+
+  const cleanDate = String(moveOutDate).split('T')[0];
+  const thaiExitDate = new Date(`${cleanDate}T00:00:00+07:00`).toLocaleDateString('th-TH', {
+    timeZone: 'Asia/Bangkok',
+    day: 'numeric',
+    month: 'short',
+    year: '2-digit'
+  });
+
+  const detailText = `ขายวันสุดท้าย ${thaiExitDate}${moveOutNote ? ` (${moveOutNote.trim()})` : ''}`;
+  const existingNote = (item.note || '').replace(/\[ย้ายออก:.*?\]/g, '').replace(/\[MOVE_OUT:.*?\]/g, '').trim();
+  const updatedNote = existingNote
+    ? `${existingNote} | [ย้ายออก: ${detailText}] [MOVE_OUT:${cleanDate}]`
+    : `[ย้ายออก: ${detailText}] [MOVE_OUT:${cleanDate}]`;
+
+  const updatePayload = {
+    move_out_date: cleanDate,
+    move_out_note: detailText,
+    renewal_status: 'ไม่ต่อสัญญา',
+    note: updatedNote
+  };
+
+  let savedViaApi = false;
+  try {
+    const res = await fetch('/api/monthly/status', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: item.id, ...updatePayload })
+    });
+    const json = await res.json();
+    if (res.ok && json.success) {
+      savedViaApi = true;
+    }
+  } catch (apiErr) {
+    console.warn('API /api/monthly/status fallback to client supabase:', apiErr?.message);
+  }
+
+  if (!savedViaApi) {
+    let { error: mbErr } = await supabase
+      .from('monthly_bookings')
+      .update(updatePayload)
+      .eq('id', item.id);
+
+    if (mbErr && (mbErr.message?.includes('move_out_date') || mbErr.code === 'PGRST204')) {
+      const fallbackRes = await supabase
+        .from('monthly_bookings')
+        .update({
+          renewal_status: 'ไม่ต่อสัญญา',
+          note: updatedNote
+        })
+        .eq('id', item.id);
+      if (fallbackRes.error) throw fallbackRes.error;
+    } else if (mbErr) {
+      throw mbErr;
+    }
+  }
+
+  // Clear future daily purple stalls strictly AFTER moveOutDate (date > cleanDate)
+  await supabase
+    .from('bookings')
+    .delete()
+    .eq('master_id', item.id)
+    .gt('date', cleanDate);
+
+  try {
+    await supabase
+      .from('bookings')
+      .delete()
+      .like('id', `${item.id}-%`)
+      .gt('date', cleanDate);
+  } catch (e) {}
+
+  // Fallback cleanup for legacy rows matching booker_name & stalls within the same month
+  if (item.stalls && item.booker_name && monthRange?.lastDayStr) {
+    const stallTokens = String(item.stalls)
+      .split(',')
+      .map(s => s.replace(/[\[\]]/g, '').trim())
+      .filter(Boolean);
+    const stallNamesToClean = Array.from(new Set([
+      ...stallTokens,
+      ...stallTokens.map(s => `[${s}]`)
+    ]));
+
+    if (stallNamesToClean.length > 0) {
+      await supabase
+        .from('bookings')
+        .delete()
+        .eq('booker_name', item.booker_name)
+        .eq('type', 'รายเดือน')
+        .gt('date', cleanDate)
+        .lte('date', monthRange.lastDayStr)
+        .in('stall_name', stallNamesToClean);
+    }
+  }
+
+  return {
+    move_out_date: cleanDate,
+    move_out_note: detailText,
+    renewal_status: 'ไม่ต่อสัญญา',
+    note: updatedNote
+  };
 }

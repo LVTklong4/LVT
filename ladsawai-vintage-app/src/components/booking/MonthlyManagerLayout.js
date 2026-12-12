@@ -3,7 +3,7 @@
 import React from 'react';
 import { useBooking } from '@/context/BookingContext';
 import { useMonthlyBooking } from '@/context/MonthlyBookingContext';
-import { Search, Settings, CalendarDays, RotateCcw, User, Loader2, Plus, Trash2, CheckCircle, AlertCircle, X, CreditCard, FileText, Phone, Info, Sun, PlusCircle, Printer, Banknote, Check, Tag, CalendarX, Edit, HelpCircle } from 'lucide-react';
+import { Search, Settings, CalendarDays, RotateCcw, User, Loader2, Plus, Trash2, CheckCircle, AlertCircle, X, CreditCard, FileText, Phone, Info, Sun, PlusCircle, Printer, Banknote, Check, Tag, CalendarX, Edit, HelpCircle, DoorOpen } from 'lucide-react';
 
 import NewMonthlyModal from './modals/NewMonthlyModal';
 import EditMonthlyModal from './modals/EditMonthlyModal';
@@ -13,6 +13,7 @@ import BulkRenewModal from './modals/BulkRenewModal';
 import PreRenewalEditSubModal from './modals/PreRenewalEditSubModal';
 import InvoicePreviewModal from './modals/InvoicePreviewModal';
 import MonthlyPrintModal from './modals/MonthlyPrintModal';
+import MonthlyMoveOutModal from './modals/MonthlyMoveOutModal';
 import MonthlyReceiptPreviewModal from './modals/MonthlyReceiptPreviewModal';
 import SettingsMgmtModal from './modals/SettingsMgmtModal';
 import MonthlyDebtFollowUpModal from './modals/MonthlyDebtFollowUpModal';
@@ -69,6 +70,7 @@ export default function MonthlyManagerLayout() {
     handleSlipChange,
     handleSortToggle,
     handleToggleNonRenewal,
+    handleOpenMoveOutModal,
     handleUpdateMonthlyItem,
     invoicePreviewItem,
     isEditingMonthlyMode,
@@ -399,13 +401,13 @@ export default function MonthlyManagerLayout() {
                         <td className="p-2 text-left pl-3 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                           <div className="flex gap-1 justify-start">
                             <button
-                              onClick={() => handleToggleNonRenewal(item)}
+                              onClick={() => handleOpenMoveOutModal(item)}
                               className={`p-1.5 rounded border transition-all cursor-pointer ${
-                                item.renewal_status === 'ไม่ต่อสัญญา'
+                                item.renewal_status === 'ไม่ต่อสัญญา' || item.move_out_date
                                   ? 'bg-red-600 text-white border-red-700 hover:bg-red-700 shadow-sm'
                                   : 'bg-gray-50 text-gray-400 border-gray-200 hover:bg-red-50 hover:text-red-500 hover:border-red-200 opacity-60 hover:opacity-100 shadow-xs'
                               }`}
-                              title={item.renewal_status === 'ไม่ต่อสัญญา' ? "คลิกเพื่อยกเลิกแจ้งไม่ต่อสัญญา" : "คลิกเพื่อแจ้งไม่ต่อสัญญา"}
+                              title="แจ้งไม่ต่อสัญญา / ย้ายออก"
                             >
                               <CalendarX className="w-3.5 h-3.5" />
                             </button>
@@ -635,6 +637,20 @@ export default function MonthlyManagerLayout() {
                       <span>ไม่มีประวัติธุรกรรมการชำระเงิน</span>
                     </div>
                   )}
+
+                  {(activeMonthlyBooking.move_out_date || activeMonthlyBooking.move_out_note || (activeMonthlyBooking.note || '').includes('[ย้ายออก:')) && (
+                    <div className="mt-3 bg-orange-50 border border-orange-300 rounded-lg p-2.5 text-[11px] text-orange-950 font-bold flex items-start gap-2 shadow-2xs">
+                      <DoorOpen className="w-4 h-4 text-orange-700 shrink-0 mt-0.5" />
+                      <div className="leading-relaxed">
+                        <div className="font-extrabold text-orange-900">สถานะการย้ายออก:</div>
+                        <div>
+                          {activeMonthlyBooking.move_out_note ||
+                            (activeMonthlyBooking.note || '').match(/\[ย้ายออก:\s*(.*?)\]/)?.[1] ||
+                            `ขายวันสุดท้าย ${activeMonthlyBooking.move_out_date}`}
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             ) : (
@@ -809,6 +825,7 @@ export default function MonthlyManagerLayout() {
       <PreRenewalEditSubModal />
       <InvoicePreviewModal />
       <MonthlyPrintModal />
+      <MonthlyMoveOutModal />
       <SlipPreviewModal />
       <MonthlyReceiptPreviewModal />
       <SettingsMgmtModal />
