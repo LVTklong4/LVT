@@ -279,6 +279,7 @@ export function RoomProvider({ children }) {
     const dbContractPayload = {
       contract_no: contractNo,
       room_id: uuidRegex.test(String(contractData.room_id || '')) ? contractData.room_id : null,
+      room_no: contractData.room_no || '',
       citizen_id: contractData.citizen_id.replace(/\D/g, ''),
       tenant_name: contractData.tenant_name.trim(),
       phone: contractData.phone.trim(),
