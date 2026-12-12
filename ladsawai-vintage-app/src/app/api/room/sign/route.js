@@ -61,6 +61,7 @@ export async function POST(req) {
 
       const insertPayload = {
         ...(isUuid ? { id: contractId } : {}),
+        contract_no: contractSnapshot.contract_no || contractSnapshot.contract_number || String(contractId),
         room_id: isRoomUuid ? contractSnapshot.room_id : null,
         tenant_name: contractSnapshot.tenant_name || '',
         status: contractSnapshot.status || 'active',
