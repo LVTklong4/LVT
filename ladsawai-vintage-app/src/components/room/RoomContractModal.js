@@ -35,6 +35,7 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
   const [smartCardStatus, setSmartCardStatus] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [noWitnessConfirmed, setNoWitnessConfirmed] = useState(false);
 
   const [formData, setFormData] = useState({
     room_id: '',
@@ -204,7 +205,7 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
       const res = await fetch('/api/room/sign', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contractId: existingContract.id })
+        body: JSON.stringify({ contractId: existingContract.id, contractSnapshot: existingContract })
       });
       const data = await res.json();
       if (!data.success) {
@@ -236,6 +237,8 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
       ...formData
     });
   };
+
+  const isFullySigned = Boolean(existingContract?.lessor_signature && existingContract?.tenant_signature);
 
   const canRenew = (() => {
     if (!existingContract?.end_date) return false;
@@ -282,12 +285,18 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
             <div className="bg-purple-950/80 p-0.5 rounded-lg border border-purple-700/60 flex items-center text-xs">
               <button
                 type="button"
-                onClick={() => setActiveTab('form')}
-                className={`px-3 py-1 rounded-md font-bold transition-all cursor-pointer ${
-                  activeTab === 'form' ? 'bg-purple-600 text-white shadow-xs' : 'text-purple-300 hover:text-white'
+                disabled={isFullySigned}
+                onClick={() => !isFullySigned && setActiveTab('form')}
+                className={`px-3 py-1 rounded-md font-bold transition-all ${
+                  isFullySigned
+                    ? 'text-purple-400/50 cursor-not-allowed'
+                    : activeTab === 'form'
+                      ? 'bg-purple-600 text-white shadow-xs cursor-pointer'
+                      : 'text-purple-300 hover:text-white cursor-pointer'
                 }`}
+                title={isFullySigned ? 'สัญญาลงนามครบทั้งผู้ให้เช่าและผู้เช่าแล้ว (ล็อคการแก้ไข)' : 'แก้ไขข้อมูลสัญญา'}
               >
-                กรอกข้อมูล
+                {isFullySigned ? '🔒 ข้อมูลสัญญา' : 'กรอกข้อมูล'}
               </button>
               <button
                 type="button"
@@ -680,7 +689,20 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
 
               {signLinks && (
                 <div className="bg-emerald-50 border border-emerald-300 rounded-xl p-3.5 space-y-2 text-xs">
-                  <div className="font-extrabold text-emerald-950">ลิงก์สำหรับส่งให้แต่ละฝ่ายลงนามออนไลน์:</div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="font-extrabold text-emerald-950">ลิงก์สำหรับส่งให้แต่ละฝ่ายลงนามออนไลน์:</div>
+                    <button
+                      type="button"
+                      onClick={() => setNoWitnessConfirmed(prev => !prev)}
+                      className={`px-2.5 py-1 rounded-md font-bold border transition-all cursor-pointer ${
+                        noWitnessConfirmed
+                          ? 'bg-slate-700 text-white border-slate-700'
+                          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                      }`}
+                    >
+                      {noWitnessConfirmed ? '✓ ยืนยันไม่มีพยานลงนามแล้ว' : 'ยืนยันไม่มีพยานลงนาม'}
+                    </button>
+                  </div>
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white p-2 rounded-lg border border-emerald-200">
                     <div className="truncate">
                       <span className="font-bold text-purple-800">ผู้ให้เช่า:</span>{' '}
@@ -707,32 +729,36 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
                       คัดลอกลิงก์ผู้เช่า
                     </button>
                   </div>
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white p-2 rounded-lg border border-emerald-200">
-                    <div className="truncate">
-                      <span className="font-bold text-amber-800">พยาน 1:</span>{' '}
-                      <span className="text-gray-600">{signLinks.witness1Url}</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleCopyLink(signLinks.witness1Url, 'พยาน 1')}
-                      className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-md shrink-0 cursor-pointer"
-                    >
-                      คัดลอกลิงก์พยาน 1
-                    </button>
-                  </div>
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white p-2 rounded-lg border border-emerald-200">
-                    <div className="truncate">
-                      <span className="font-bold text-amber-800">พยาน 2:</span>{' '}
-                      <span className="text-gray-600">{signLinks.witness2Url}</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleCopyLink(signLinks.witness2Url, 'พยาน 2')}
-                      className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-md shrink-0 cursor-pointer"
-                    >
-                      คัดลอกลิงก์พยาน 2
-                    </button>
-                  </div>
+                  {!noWitnessConfirmed && (
+                    <>
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white p-2 rounded-lg border border-emerald-200">
+                        <div className="truncate">
+                          <span className="font-bold text-amber-800">พยาน 1 (ไม่บังคับ):</span>{' '}
+                          <span className="text-gray-600">{signLinks.witness1Url}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyLink(signLinks.witness1Url, 'พยาน 1')}
+                          className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-md shrink-0 cursor-pointer"
+                        >
+                          คัดลอกลิงก์พยาน 1
+                        </button>
+                      </div>
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white p-2 rounded-lg border border-emerald-200">
+                        <div className="truncate">
+                          <span className="font-bold text-amber-800">พยาน 2 (ไม่บังคับ):</span>{' '}
+                          <span className="text-gray-600">{signLinks.witness2Url}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyLink(signLinks.witness2Url, 'พยาน 2')}
+                          className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-md shrink-0 cursor-pointer"
+                        >
+                          คัดลอกลิงก์พยาน 2
+                        </button>
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
 

@@ -385,14 +385,14 @@ export default function RoomGrid() {
                 <div className="p-3 bg-gray-50 border-t border-gray-100 flex items-center gap-2">
                   {isOccupied ? (
                     <>
-                      {/* View Contract */}
+                      {/* View / Edit Contract */}
                       <button
                         type="button"
                         onClick={() => setContractModal({ isOpen: true, room, contract })}
                         className="flex-1 py-1.5 px-2 bg-white hover:bg-purple-50 text-purple-900 border border-purple-200 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1 shadow-2xs cursor-pointer active:scale-95"
                       >
                         <FileText className="w-3.5 h-3.5 text-purple-600" />
-                        <span>ดูสัญญา</span>
+                        <span>{contract?.lessor_signature && contract?.tenant_signature ? 'ดูสัญญา' : 'สัญญา'}</span>
                       </button>
 
                       {/* Invoice (Meter + 80mm Invoice) */}

@@ -13,26 +13,55 @@ function generateToken(prefix) {
 
 export async function POST(req) {
   try {
-    const { contractId } = await req.json();
+    const { contractId, contractSnapshot } = await req.json();
     if (!contractId) {
       return NextResponse.json({ success: false, error: 'Missing contractId' }, { status: 400 });
     }
 
     const client = getClient();
-    const { data: contract, error: fetchErr } = await client
+    let { data: contract, error: fetchErr } = await client
       .from('room_contracts')
       .select('*')
       .eq('id', contractId)
       .single();
 
-    if (fetchErr || !contract) {
-      return NextResponse.json({ success: false, error: 'Contract not found' }, { status: 404 });
-    }
+    let lessorToken = contract?.sign_token_lessor;
+    let tenantToken = contract?.sign_token_tenant;
+    let witness1Token = contract?.sign_token_witness1;
+    let witness2Token = contract?.sign_token_witness2;
 
-    let lessorToken = contract.sign_token_lessor;
-    let tenantToken = contract.sign_token_tenant;
-    let witness1Token = contract.sign_token_witness1;
-    let witness2Token = contract.sign_token_witness2;
+    if (fetchErr || !contract) {
+      if (!contractSnapshot) {
+        return NextResponse.json({ success: false, error: 'Contract not found' }, { status: 404 });
+      }
+      lessorToken = contractSnapshot.sign_token_lessor || generateToken('L');
+      tenantToken = contractSnapshot.sign_token_tenant || generateToken('T');
+      witness1Token = contractSnapshot.sign_token_witness1 || generateToken('W1');
+      witness2Token = contractSnapshot.sign_token_witness2 || generateToken('W2');
+
+      const { error: upsertErr } = await client
+        .from('room_contracts')
+        .upsert({
+          ...contractSnapshot,
+          id: contractId,
+          sign_token_lessor: lessorToken,
+          sign_token_tenant: tenantToken,
+          sign_token_witness1: witness1Token,
+          sign_token_witness2: witness2Token
+        }, { onConflict: 'id' });
+
+      if (upsertErr) {
+        console.warn('[room/sign POST] upsert fallback:', upsertErr.message);
+      }
+
+      return NextResponse.json({
+        success: true,
+        lessorToken,
+        tenantToken,
+        witness1Token,
+        witness2Token
+      });
+    }
 
     if (!lessorToken || !tenantToken || !witness1Token || !witness2Token) {
       lessorToken = lessorToken || generateToken('L');
