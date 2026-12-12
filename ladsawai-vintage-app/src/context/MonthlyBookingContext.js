@@ -624,46 +624,6 @@ export function MonthlyBookingProvider({ children }) {
     setShowNewMonthlyModal(true);
   }, [fetchMonthlyBookings]);
 
-  const handleOpenNewMonthlyFromExisting = useCallback((item, nextStartDate) => {
-    if (!item) return;
-    fetchMonthlyBookings();
-    setIsEditingMonthlyMode(false);
-    setEditingMonthlyId(null);
-
-    const startStr = nextStartDate || new Date().toISOString().split('T')[0];
-    setNewMonthlyStartDate(startStr);
-
-    const selDaysStr = String(item.selected_days || '').toLowerCase();
-    setNewMonthlyDays({
-      wed: selDaysStr.includes('wed') || selDaysStr.includes('พุธ'),
-      fri: selDaysStr.includes('fri') || selDaysStr.includes('ศุกร์'),
-      sat: selDaysStr.includes('sat') || selDaysStr.includes('เสาร์'),
-      sun: selDaysStr.includes('sun') || selDaysStr.includes('อาทิตย์')
-    });
-
-    setNewMonthlyCustomerType(item.customer_type || 'Standard');
-    setNewMonthlyStallsWed([]);
-    setNewMonthlyStallsFri([]);
-    setNewMonthlyStallsSat([]);
-    setNewMonthlyStallsSun([]);
-    setNewMonthlyStorageFee('');
-    setNewMonthlyElecUnit(item.elec_unit ? String(item.elec_unit) : '');
-    setNewMonthlyCustomPrice('');
-    setNewMonthlyBookerName(item.booker_name || '');
-    setNewMonthlyProduct(item.product || '');
-    setNewMonthlyPhone(item.phone || '');
-    setNewMonthlyNote(`ย้ายมาจากล็อค ${cleanStallName(item.stalls || '')}`);
-    setShowAddStallSelectWed(false);
-    setShowAddStallSelectFri(false);
-    setShowAddStallSelectSat(false);
-    setShowAddStallSelectSun(false);
-    setStallFilterWed('');
-    setStallFilterFri('');
-    setStallFilterSat('');
-    setStallFilterSun('');
-    setShowNewMonthlyModal(true);
-  }, [fetchMonthlyBookings]);
-
   const handleOpenBulkRenewModal = useCallback(() => {
     setShowBulkRenewModal(true);
     const monthsAvailable = sortThaiMonthsDescending(
