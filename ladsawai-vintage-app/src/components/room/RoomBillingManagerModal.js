@@ -233,7 +233,7 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-2 sm:p-4 animate-fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-2 sm:p-4 animate-fade-in text-gray-900">
       <div className="bg-white rounded-2xl shadow-2xl border border-purple-200 max-w-6xl w-full overflow-hidden flex flex-col h-[90dvh]">
         {/* Header */}
         <div className="bg-gradient-to-r from-purple-950 via-purple-900 to-indigo-950 px-5 py-3.5 text-white flex justify-between items-center shrink-0">
