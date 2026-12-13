@@ -92,7 +92,8 @@ export default function RoomPaymentHistoryModal({ isOpen, onClose, room, contrac
     setElecCurr(String(currentReading?.elec_curr ?? prevElec));
     setError('');
     fetchRoomTxns();
-  }, [isOpen, room?.id, fetchRoomTxns]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, room?.id]);
 
   if (!isOpen || !room) return null;
 
