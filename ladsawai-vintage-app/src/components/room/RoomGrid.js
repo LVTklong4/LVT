@@ -385,55 +385,23 @@ export default function RoomGrid() {
                 <div className="p-3 bg-gray-50 border-t border-gray-100 flex items-center gap-2">
                   {isOccupied && contract?.lessor_signature && contract?.tenant_signature ? (
                     <>
-                      {/* View / Edit Contract */}
+                      {/* View Contract Info */}
                       <button
                         type="button"
                         onClick={() => setContractModal({ isOpen: true, room, contract })}
-                        className="flex-1 py-1.5 px-2 bg-white hover:bg-purple-50 text-purple-900 border border-purple-200 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1 shadow-2xs cursor-pointer active:scale-95"
+                        className="flex-1 py-2 px-3 bg-white hover:bg-purple-50 text-purple-900 border border-purple-200 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer active:scale-95"
                       >
                         <FileText className="w-3.5 h-3.5 text-purple-600" />
-                        <span>{contract?.lessor_signature && contract?.tenant_signature ? 'ดูข้อมูล' : 'สัญญา'}</span>
+                        <span>ดูข้อมูล</span>
                       </button>
 
-                      {/* Invoice (Meter + 80mm Invoice) */}
+                      {/* Unified Payment & Invoice Modal */}
                       <button
                         type="button"
-                        onClick={() => {
-                          if (invoice) {
-                            setInvoiceModal({
-                              isOpen: true,
-                              invoice,
-                              room,
-                              contract,
-                              reading
-                            });
-                          } else {
-                            setMeterModal({ isOpen: true, room, contract });
-                          }
-                        }}
-                        className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1 shadow-2xs cursor-pointer active:scale-95 ${
-                          invoice
-                            ? 'bg-purple-700 hover:bg-purple-800 text-white'
-                            : 'bg-white hover:bg-amber-50 text-amber-900 border border-amber-300'
-                        }`}
+                        onClick={() => setHistoryModal({ isOpen: true, room, contract })}
+                        className="flex-1 py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-sm cursor-pointer active:scale-95"
                       >
                         <CreditCard className="w-3.5 h-3.5" />
-                        <span>ใบแจ้งหนี้</span>
-                      </button>
-
-                      {/* Payment / History (Requires invoice first) */}
-                      <button
-                        type="button"
-                        disabled={!invoice}
-                        onClick={() => setHistoryModal({ isOpen: true, room, contract })}
-                        className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1 shadow-2xs ${
-                          invoice
-                            ? 'bg-white hover:bg-emerald-50 text-emerald-900 border border-emerald-200 cursor-pointer active:scale-95'
-                            : 'bg-gray-100 text-gray-400 border border-gray-200 cursor-not-allowed opacity-60'
-                        }`}
-                        title={invoice ? 'รับชำระเงิน / ประวัติการชำระเงิน' : 'กรุณาออกใบแจ้งหนี้ก่อน'}
-                      >
-                        <History className="w-3.5 h-3.5 text-emerald-600" />
                         <span>ชำระเงิน</span>
                       </button>
                     </>

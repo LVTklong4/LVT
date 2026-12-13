@@ -6,7 +6,7 @@ import { supabase } from '@/lib/supabase';
 import { scanSlipFile } from '@/services/monthly/monthlyPaymentService';
 import {
   X, History, Printer, CreditCard, Banknote, Check,
-  Loader2, Upload, Sparkles, AlertCircle
+  Loader2, Upload, Sparkles, AlertCircle, Droplet, Zap, FileText
 } from 'lucide-react';
 
 function formatShortThaiMonth(billingMonth) {
@@ -19,7 +19,7 @@ function formatShortThaiMonth(billingMonth) {
 }
 
 export default function RoomPaymentHistoryModal({ isOpen, onClose, room, contract, onSelectInvoice }) {
-  const { invoices, markInvoicePaid } = useRoom();
+  const { invoices, markInvoicePaid, selectedMonth, meterReadings, saveMeterReading, generateInvoice } = useRoom();
 
   const roomInvoices = useMemo(() => {
     if (!room) return [];
@@ -29,6 +29,10 @@ export default function RoomPaymentHistoryModal({ isOpen, onClose, room, contrac
   }, [invoices, room]);
 
   const [selectedId, setSelectedId] = useState(null);
+  const [leftMode, setLeftMode] = useState('payment'); // 'invoice' | 'payment'
+  const [waterCurr, setWaterCurr] = useState('');
+  const [elecCurr, setElecCurr] = useState('');
+  const [savingInvoice, setSavingInvoice] = useState(false);
   const [payAmount, setPayAmount] = useState('');
   const [payMethod, setPayMethod] = useState(''); // '' = unselected by default
   const [slipFile, setSlipFile] = useState(null);
@@ -40,6 +44,56 @@ export default function RoomPaymentHistoryModal({ isOpen, onClose, room, contrac
   const [loadingTxns, setLoadingTxns] = useState(false);
 
   const selectedInvoice = roomInvoices.find(i => i.id === selectedId) || roomInvoices[0] || null;
+
+  const currentReading = useMemo(
+    () => (meterReadings || []).find(r => r.room_id === room?.id && r.billing_month === selectedMonth) || null,
+    [meterReadings, room, selectedMonth]
+  );
+
+  const prevWater = currentReading?.water_prev ?? contract?.init_water_meter ?? 0;
+  const prevElec = currentReading?.elec_prev ?? contract?.init_elec_meter ?? 0;
+  const waterRate = Number(contract?.water_rate ?? room?.water_rate ?? 18);
+  const elecRate = Number(contract?.elec_rate ?? room?.elec_rate ?? 8);
+  const waterUsed = Math.max(0, (parseFloat(waterCurr) || prevWater) - prevWater);
+  const elecUsed = Math.max(0, (parseFloat(elecCurr) || prevElec) - prevElec);
+  const waterCost = waterUsed * waterRate;
+  const elecCost = elecUsed * elecRate;
+  const rentCost = Number(contract?.rent_amount ?? room?.base_rent ?? 0);
+  const estTotal = rentCost + waterCost + elecCost;
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setLeftMode(selectedInvoice ? 'payment' : 'invoice');
+    setWaterCurr(String(currentReading?.water_curr ?? prevWater));
+    setElecCurr(String(currentReading?.elec_curr ?? prevElec));
+  }, [isOpen, room?.id]);
+
+  const handleSaveAndPrintInvoice = async () => {
+    if (!room) return;
+    setSavingInvoice(true);
+    setError('');
+    try {
+      const reading = await saveMeterReading({
+        room_id: room.id,
+        room_no: room.room_no,
+        billing_month: selectedMonth,
+        water_prev: prevWater,
+        water_curr: parseFloat(waterCurr) || prevWater,
+        water_rate: waterRate,
+        elec_prev: prevElec,
+        elec_curr: parseFloat(elecCurr) || prevElec,
+        elec_rate: elecRate
+      });
+      const inv = await generateInvoice(room, contract, reading);
+      if (inv?.id) setSelectedId(inv.id);
+      setLeftMode('payment');
+      onSelectInvoice?.(inv);
+    } catch (err) {
+      setError(err.message || 'บันทึกใบแจ้งหนี้ไม่สำเร็จ');
+    } finally {
+      setSavingInvoice(false);
+    }
+  };
 
   const fetchRoomTxns = useCallback(async () => {
     if (!roomInvoices.length) {
@@ -193,10 +247,116 @@ export default function RoomPaymentHistoryModal({ isOpen, onClose, room, contrac
           </button>
         </div>
 
-        {/* Body: 2-Column Split (Left = Payment Form, Right = 3-Column History Table) */}
+        {/* Body: 2-Column Split (Left = Invoice/Payment Switch, Right = 3-Column History Table) */}
         <div className="flex-1 overflow-y-auto md:overflow-hidden flex flex-col md:flex-row divide-y md:divide-y-0 md:divide-x divide-gray-200">
-          {/* Left Panel: Payment Input */}
-          <form onSubmit={handleConfirmPay} className="w-full md:w-1/2 p-4 overflow-y-auto space-y-3.5 text-xs bg-gray-50/50">
+          {/* Left Panel */}
+          <div className="w-full md:w-1/2 p-4 overflow-y-auto space-y-3.5 text-xs bg-gray-50/50">
+            {/* Mode Switch */}
+            <div className="grid grid-cols-2 gap-1.5 bg-gray-200/80 p-1 rounded-xl">
+              <button
+                type="button"
+                onClick={() => setLeftMode('invoice')}
+                className={`py-2 px-3 rounded-lg font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  leftMode === 'invoice' ? 'bg-white text-purple-900 shadow-xs' : 'text-gray-600 hover:text-gray-900'
+                }`}
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>ใบแจ้งหนี้</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setLeftMode('payment')}
+                className={`py-2 px-3 rounded-lg font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  leftMode === 'payment' ? 'bg-white text-emerald-800 shadow-xs' : 'text-gray-600 hover:text-gray-900'
+                }`}
+              >
+                <CreditCard className="w-3.5 h-3.5" />
+                <span>รับชำระเงิน</span>
+              </button>
+            </div>
+
+            {leftMode === 'invoice' ? (
+              <div className="space-y-3">
+                <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-3 space-y-2">
+                  <div className="flex items-center justify-between font-bold text-blue-900">
+                    <span className="flex items-center gap-1"><Droplet className="w-3.5 h-3.5 text-blue-600" /> มิเตอร์น้ำประปา</span>
+                    <span className="text-[11px] bg-blue-100 px-2 py-0.5 rounded-full">หน่วยละ {waterRate} บ.</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div>
+                      <label className="block text-[10px] text-gray-500 font-bold mb-0.5">ครั้งก่อน</label>
+                      <input type="number" readOnly value={prevWater} className="w-full px-2 py-1.5 bg-gray-100 border border-gray-200 rounded-lg font-bold text-gray-600" />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] text-blue-800 font-bold mb-0.5">ครั้งนี้</label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        onFocus={(e) => e.target.select()}
+                        value={waterCurr}
+                        onChange={(e) => setWaterCurr(e.target.value)}
+                        className="w-full px-2 py-1.5 bg-white border border-blue-300 rounded-lg font-bold text-blue-950"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] text-gray-500 font-bold mb-0.5">ค่าน้ำ</label>
+                      <div className="px-2 py-1.5 bg-white border border-blue-100 rounded-lg font-black text-blue-800 text-right">{waterCost.toLocaleString()}.-</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-3 space-y-2">
+                  <div className="flex items-center justify-between font-bold text-amber-900">
+                    <span className="flex items-center gap-1"><Zap className="w-3.5 h-3.5 text-amber-600" /> มิเตอร์ไฟฟ้า</span>
+                    <span className="text-[11px] bg-amber-100 px-2 py-0.5 rounded-full">หน่วยละ {elecRate} บ.</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div>
+                      <label className="block text-[10px] text-gray-500 font-bold mb-0.5">ครั้งก่อน</label>
+                      <input type="number" readOnly value={prevElec} className="w-full px-2 py-1.5 bg-gray-100 border border-gray-200 rounded-lg font-bold text-gray-600" />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] text-amber-800 font-bold mb-0.5">ครั้งนี้</label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        onFocus={(e) => e.target.select()}
+                        value={elecCurr}
+                        onChange={(e) => setElecCurr(e.target.value)}
+                        className="w-full px-2 py-1.5 bg-white border border-amber-300 rounded-lg font-bold text-amber-950"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] text-gray-500 font-bold mb-0.5">ค่าไฟ</label>
+                      <div className="px-2 py-1.5 bg-white border border-amber-100 rounded-lg font-black text-amber-800 text-right">{elecCost.toLocaleString()}.-</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-white border border-purple-200 rounded-xl p-3 flex items-center justify-between">
+                  <span className="font-bold text-gray-700">ยอดรวมสุทธิ (ค่าเช่า {rentCost.toLocaleString()} + น้ำ/ไฟ):</span>
+                  <span className="font-black text-base text-purple-900">{estTotal.toLocaleString()}.-</span>
+                </div>
+
+                {error && (
+                  <div className="p-2.5 bg-red-50 border border-red-200 rounded-lg text-red-700 font-bold flex items-center gap-1.5">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{error}</span>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  disabled={savingInvoice}
+                  onClick={handleSaveAndPrintInvoice}
+                  className="w-full py-2.5 bg-purple-700 hover:bg-purple-800 text-white font-black rounded-xl shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  <Printer className="w-4 h-4" />
+                  <span>{savingInvoice ? 'กำลังบันทึก...' : 'บันทึก & พิมพ์ใบแจ้งหนี้ (80mm)'}</span>
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleConfirmPay} className="space-y-3.5">
             {selectedInvoice && (
               <div className="bg-white border border-purple-200 rounded-xl p-3 space-y-1.5 shadow-2xs">
                 <div className="flex justify-between items-center">
