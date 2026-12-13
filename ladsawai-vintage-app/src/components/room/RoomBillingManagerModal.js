@@ -30,21 +30,58 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
   const [txns, setTxns] = useState([]);
   const [loadingTxns, setLoadingTxns] = useState(false);
 
-  const handleDeletePayment = async (invId) => {
+  const handleDeletePayment = async (txn) => {
     if (!confirm('ยืนยันลบรายการชำระเงินนี้ (เฉพาะวันนี้)?')) return;
-    await supabase
-      .from('room_invoices')
-      .update({
-        payment_status: 'unpaid',
-        paid_amount: 0,
-        payment_method: null,
-        payment_date: null,
-        slip_url: null,
-        note: null,
-        updated_at: new Date().toISOString()
-      })
-      .eq('id', invId);
+    await supabase.from('room_payments').delete().eq('id', txn.id);
+    if (txn.invoice_id) {
+      const inv = (invoices || []).find(i => i.id === txn.invoice_id);
+      const nextPaid = Math.max(0, Number(inv?.paid_amount || 0) - Number(txn.amount || 0));
+      const totalAmt = Number(inv?.total_amount || 0);
+      const nextStatus = nextPaid <= 0 ? 'unpaid' : (nextPaid >= totalAmt ? 'paid' : 'partial');
+      await supabase
+        .from('room_invoices')
+        .update({
+          payment_status: nextStatus,
+          paid_amount: nextPaid,
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', txn.invoice_id);
+    }
     await fetchAllRoomData?.();
+    if (selectedRow?.room?.id) await fetchTxnsForRoom(selectedRow.room.id);
+  };
+
+  const handlePrintReceipt80mm = () => {
+    if (!selectedRow?.invoice) return;
+    const inv = selectedRow.invoice;
+    const w = window.open('', '_blank', 'width=400,height=650');
+    if (!w) return;
+    const total = Number(inv.total_amount || 0);
+    const paid = Number(inv.paid_amount || 0);
+    const remaining = Math.max(0, total - paid);
+    w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>ใบเสร็จรับเงิน</title>
+      <style>@page{size:80mm auto;margin:4mm;}body{font-family:sans-serif;font-size:12px;width:72mm;margin:0 auto;color:#111;}
+      .c{text-align:center;}.b{font-weight:bold;}.row{display:flex;justify-content:space-between;margin:3px 0;}
+      hr{border:none;border-top:1px dashed #999;margin:6px 0;}</style></head><body>
+      <div class="c b" style="font-size:14px;">ตลาดนัดลาดสวายวินเทจ</div>
+      <div class="c" style="font-size:10px;">เลขที่ 52/34 หมู่ 5 ต.ลาดสวาย อ.ลำลูกกา จ.ปทุมธานี 12150</div>
+      <div class="c" style="font-size:10px;">โทร. 092-869-7774</div>
+      <div class="c b" style="margin:6px 0;border:1px solid #333;padding:3px;">ใบเสร็จรับเงินค่าเช่าห้อง</div>
+      <div class="row"><span>ห้องเช่า:</span><span class="b">${selectedRow.room.room_no}</span></div>
+      <div class="row"><span>ผู้เช่า:</span><span>${selectedRow.contract.tenant_name}</span></div>
+      <div class="row"><span>งวดเดือน:</span><span>${formatShortThaiMonth(inv.billing_month)}</span></div>
+      <hr/>
+      <div class="row"><span>ค่าเช่าห้อง</span><span>${Number(inv.rent_amount || 0).toLocaleString()}.00</span></div>
+      <div class="row"><span>ค่าน้ำประปา</span><span>${Number(inv.water_amount || 0).toLocaleString()}.00</span></div>
+      <div class="row"><span>ค่าไฟฟ้า</span><span>${Number(inv.elec_amount || 0).toLocaleString()}.00</span></div>
+      <hr/>
+      <div class="row b"><span>ยอดรวมบิล</span><span>${total.toLocaleString()}.00 บ.</span></div>
+      <div class="row b" style="color:#047857;"><span>ชำระแล้ว</span><span>${paid.toLocaleString()}.00 บ.</span></div>
+      <div class="row b"><span>คงเหลือ</span><span>${remaining.toLocaleString()}.00 บ.</span></div>
+      <hr/>
+      <div class="c" style="font-size:10px;margin-top:8px;">ขอบคุณที่ใช้บริการ</div>
+      <script>window.onload=()=>{window.print();}</script></body></html>`);
+    w.document.close();
   };
 
   const todayStr = new Date().toISOString().split('T')[0];
@@ -100,18 +137,31 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
       setTxns([]);
       return;
     }
-    const paidInvs = (invoices || [])
-      .filter(i => i.room_id === roomId && Number(i.paid_amount || 0) > 0)
-      .sort((a, b) => String(b.payment_date || b.updated_at || '').localeCompare(String(a.payment_date || a.updated_at || '')))
-      .map(i => ({
-        id: i.id,
-        amount: Number(i.paid_amount || 0),
-        payment_method: i.payment_method || 'cash',
-        created_at: i.payment_date || i.updated_at || i.created_at,
-        note: `งวด ${formatShortThaiMonth(i.billing_month)}`
-      }));
-    setTxns(paidInvs);
-  }, [invoices]);
+    setLoadingTxns(true);
+    try {
+      const { data, error } = await supabase
+        .from('room_payments')
+        .select('*')
+        .eq('room_id', roomId)
+        .order('payment_date', { ascending: false });
+      if (!error && data) {
+        setTxns(data.map(p => ({
+          id: p.id,
+          invoice_id: p.invoice_id,
+          amount: Number(p.amount || 0),
+          payment_method: p.payment_method || 'cash',
+          created_at: p.payment_date || p.created_at,
+          note: p.note || ''
+        })));
+      } else {
+        setTxns([]);
+      }
+    } catch {
+      setTxns([]);
+    } finally {
+      setLoadingTxns(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -385,11 +435,11 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
                     {selectedRow.invoice && (
                       <button
                         type="button"
-                        onClick={() => onOpenInvoice?.(selectedRow.invoice, selectedRow.room, selectedRow.contract, selectedRow.reading)}
+                        onClick={handlePrintReceipt80mm}
                         className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold flex items-center gap-1 cursor-pointer"
                       >
                         <Printer className="w-3.5 h-3.5" />
-                        <span>พิมพ์ใบแจ้งหนี้</span>
+                        <span>พิมพ์ใบเสร็จ</span>
                       </button>
                     )}
                   </div>
@@ -414,7 +464,7 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
                             {isToday && (
                               <button
                                 type="button"
-                                onClick={() => handleDeletePayment(t.id)}
+                                onClick={() => handleDeletePayment(t)}
                                 title="ลบรายการชำระ (เฉพาะวันนี้)"
                                 className="p-1 text-red-500 hover:bg-red-50 rounded cursor-pointer"
                               >
