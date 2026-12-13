@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import html2canvas from 'html2canvas';
+import { toBlob } from 'html-to-image';
 import { useRoom } from '@/context/RoomContext';
 import { supabase } from '@/lib/supabase';
 import { scanSlipFile } from '@/services/monthly/monthlyPaymentService';
@@ -123,8 +123,7 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
   const captureReceiptBlob = async () => {
     if (!receiptCardRef.current) return null;
     try {
-      const canvas = await html2canvas(receiptCardRef.current, { scale: 2, backgroundColor: '#ffffff', useCORS: true });
-      return new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+      return await toBlob(receiptCardRef.current, { pixelRatio: 2, backgroundColor: '#ffffff' });
     } catch (err) {
       console.warn('captureReceiptBlob fallback:', err);
       return null;
