@@ -484,7 +484,9 @@ export default function RoomPaymentHistoryModal({ isOpen, onClose, room, contrac
               {paying ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
               <span>{paying ? 'กำลังบันทึก...' : 'ยืนยันรับชำระเงิน'}</span>
             </button>
-          </form>
+              </form>
+            )}
+          </div>
 
           {/* Right Panel: 3-Column Payment History Table */}
           <div className="w-full md:w-1/2 p-4 overflow-y-auto text-xs bg-white space-y-2.5">
