@@ -278,7 +278,7 @@ export default function RoomInvoiceModal({ isOpen, onClose, invoice, room, contr
                     )}
                   </td>
                   <td className="py-2 px-3 text-center font-mono">
-                    {(reading?.used_water ?? (Number(invoice.water_amount || 0) / Number(contract?.water_rate || room?.water_rate || 18))).toFixed(1)}
+                    {(reading?.used_water > 0 ? reading.used_water : (Number(invoice.water_amount || 0) / Number(contract?.water_rate || room?.water_rate || 18))).toFixed(1)}
                   </td>
                   <td className="py-2 px-3 text-right font-mono">
                     {reading ? reading.water_rate : 18}
@@ -298,7 +298,7 @@ export default function RoomInvoiceModal({ isOpen, onClose, invoice, room, contr
                     )}
                   </td>
                   <td className="py-2 px-3 text-center font-mono">
-                    {(reading?.used_elec ?? (Number(invoice.elec_amount || 0) / Number(contract?.elec_rate || room?.elec_rate || 8))).toFixed(1)}
+                    {(reading?.used_elec > 0 ? reading.used_elec : (Number(invoice.elec_amount || 0) / Number(contract?.elec_rate || room?.elec_rate || 8))).toFixed(1)}
                   </td>
                   <td className="py-2 px-3 text-right font-mono">
                     {reading ? reading.elec_rate : 8}
