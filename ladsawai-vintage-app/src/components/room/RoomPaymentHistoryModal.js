@@ -194,7 +194,12 @@ export default function RoomPaymentHistoryModal({ isOpen, onClose, room, contrac
     setPaying(true);
     setError('');
     try {
-      await markInvoicePaid(inv.id, payMethod, amt);
+      await markInvoicePaid(inv.id, {
+        payment_method: payMethod,
+        paid_amount: amt,
+        paid_at: payDate ? `${payDate}T12:00:00` : new Date().toISOString(),
+        note: payNote
+      });
       setPayModal({ isOpen: false, invoice: null, isEdit: false });
       await fetchRoomTxns();
     } catch (err) {
