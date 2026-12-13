@@ -126,7 +126,9 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
     }
     setError('');
     setSmartCardStatus('');
-    setActiveTab(existingContract ? 'contract' : 'form');
+    setIsEditing(!existingContract);
+    setSaveSuccess(false);
+    setActiveTab(existingContract?.lessor_signature && existingContract?.tenant_signature ? 'print' : 'form');
     setSignLinks(null);
   }, [room, existingContract, isOpen]);
 
