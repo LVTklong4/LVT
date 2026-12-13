@@ -6,7 +6,7 @@ import { supabase } from '@/lib/supabase';
 import { scanSlipFile } from '@/services/monthly/monthlyPaymentService';
 import {
   X, Search, CreditCard, Banknote, Printer, Droplet, Zap,
-  Plus, Upload, Sparkles, AlertCircle, Check, Loader2, FileText
+  Plus, Upload, Sparkles, AlertCircle, Check, Loader2, FileText, Trash2
 } from 'lucide-react';
 
 function formatShortThaiMonth(billingMonth) {
@@ -22,7 +22,7 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
   const {
     rooms, contracts, invoices, meterReadings,
     selectedMonth, setSelectedMonth,
-    saveMeterReading, generateInvoice, markInvoicePaid
+    saveMeterReading, generateInvoice, markInvoicePaid, fetchAllRoomData
   } = useRoom();
 
   const [search, setSearch] = useState('');
@@ -30,7 +30,24 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
   const [txns, setTxns] = useState([]);
   const [loadingTxns, setLoadingTxns] = useState(false);
 
-  // Meter sub-modal
+  const handleDeletePayment = async (invId) => {
+    if (!confirm('ยืนยันลบรายการชำระเงินนี้ (เฉพาะวันนี้)?')) return;
+    await supabase
+      .from('room_invoices')
+      .update({
+        payment_status: 'unpaid',
+        paid_amount: 0,
+        payment_method: null,
+        payment_date: null,
+        slip_url: null,
+        note: null,
+        updated_at: new Date().toISOString()
+      })
+      .eq('id', invId);
+    await fetchAllRoomData?.();
+  };
+
+  const todayStr = new Date().toISOString().split('T')[0];
   const [meterModal, setMeterModal] = useState({ isOpen: false, room: null, contract: null });
   const [waterCurr, setWaterCurr] = useState('');
   const [elecCurr, setElecCurr] = useState('');
@@ -383,15 +400,38 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
                     <div className="py-10 text-center text-gray-400">กำลังโหลด...</div>
                   ) : txns.length === 0 ? (
                     <div className="py-10 text-center text-gray-400 font-bold">ยังไม่มีประวัติการชำระเงิน</div>
-                  ) : txns.map(t => (
-                    <div key={t.id} className="p-3 border border-gray-200 rounded-xl bg-gray-50/70 flex justify-between items-center">
-                      <div>
-                        <div className="font-bold text-gray-900">{t.payment_method === 'cash' ? 'เงินสด' : 'โอนจ่าย SCB'}</div>
-                        <div className="text-[10px] text-gray-500">{String(t.created_at || '').slice(0, 10)} {t.note ? `· ${t.note}` : ''}</div>
+                  ) : txns.map(t => {
+                    const isToday = String(t.created_at || '').slice(0, 10) === todayStr;
+                    return (
+                      <div key={t.id} className="p-3 border border-gray-200 rounded-xl bg-white shadow-2xs space-y-1.5">
+                        <div className="flex justify-between items-start">
+                          <div>
+                            <div className="font-extrabold text-gray-900">ค่าเช่าห้องรายเดือน</div>
+                            <div className="text-[10px] text-gray-500">วันที่ {String(t.created_at || '').slice(0, 10)}</div>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-black text-sm text-emerald-700">{Number(t.amount || 0).toLocaleString()}.-</span>
+                            {isToday && (
+                              <button
+                                type="button"
+                                onClick={() => handleDeletePayment(t.id)}
+                                title="ลบรายการชำระ (เฉพาะวันนี้)"
+                                className="p-1 text-red-500 hover:bg-red-50 rounded cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="px-2 py-0.5 rounded-full font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                            {t.payment_method === 'cash' ? 'เงินสด' : 'โอนจ่าย SCB'}
+                          </span>
+                          <span className="text-gray-500">{t.note}</span>
+                        </div>
                       </div>
-                      <div className="font-black text-sm text-emerald-700">{Number(t.amount || 0).toLocaleString()}.-</div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </>
             ) : (
