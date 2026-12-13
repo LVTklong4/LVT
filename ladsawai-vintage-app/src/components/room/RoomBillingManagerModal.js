@@ -6,7 +6,7 @@ import { supabase } from '@/lib/supabase';
 import { scanSlipFile } from '@/services/monthly/monthlyPaymentService';
 import {
   X, Search, CreditCard, Banknote, Printer, Droplet, Zap,
-  Plus, Upload, Sparkles, AlertCircle, Check, Loader2, FileText, Trash2
+  Plus, Upload, Sparkles, AlertCircle, Check, Loader2, FileText, Trash2, Copy, Share2
 } from 'lucide-react';
 
 function formatShortThaiMonth(billingMonth) {
@@ -116,6 +116,7 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
   const [scanningSlip, setScanningSlip] = useState(false);
   const [paying, setPaying] = useState(false);
   const [payErr, setPayErr] = useState('');
+  const [receiptPreviewOpen, setReceiptPreviewOpen] = useState(false);
 
   const billingMonth = selectedMonth || new Date().toISOString().slice(0, 7);
 
@@ -449,7 +450,7 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
                     {selectedRow.invoice && (
                       <button
                         type="button"
-                        onClick={handlePrintReceipt80mm}
+                        onClick={() => setReceiptPreviewOpen(true)}
                         className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold flex items-center gap-1 cursor-pointer"
                       >
                         <Printer className="w-3.5 h-3.5" />
@@ -630,6 +631,119 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
           </form>
         </div>
       )}
+      {/* 80mm Receipt Preview Modal (เหมือนฝั่งรายเดือน) */}
+      {receiptPreviewOpen && selectedRow?.invoice && (() => {
+        const inv = selectedRow.invoice;
+        const total = Number(inv.total_amount || 0);
+        const paid = Number(inv.paid_amount || 0);
+        const remaining = Math.max(0, total - paid);
+        const pct = total > 0 ? Math.round((paid / total) * 100) : 0;
+        const wRate = Number(selectedRow.contract?.water_rate ?? selectedRow.room?.water_rate ?? 18);
+        const eRate = Number(selectedRow.contract?.elec_rate ?? selectedRow.room?.elec_rate ?? 8);
+        const wAmt = Number(inv.water_amount || 0);
+        const eAmt = Number(inv.elec_amount || 0);
+        const wUnits = wRate > 0 ? Math.round((wAmt / wRate) * 10) / 10 : 0;
+        const eUnits = eRate > 0 ? Math.round((eAmt / eRate) * 10) / 10 : 0;
+
+        const copyText = `ตั๋ว/ใบเสร็จ (ห้องเช่า ${selectedRow.room.room_no})\nผู้เช่า: ${selectedRow.contract.tenant_name}\nงวด: ${formatShortThaiMonth(inv.billing_month)}\nยอดรวม: ${total.toLocaleString()}.-\nชำระแล้ว: ${paid.toLocaleString()}.-\nคงเหลือ: ${remaining.toLocaleString()}.-`;
+
+        return (
+          <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
+            <div className="bg-white w-full max-w-sm rounded-2xl shadow-2xl border border-amber-200 overflow-hidden text-xs text-gray-900">
+              <div className="px-3 py-2.5 border-b bg-amber-50/60 flex items-center justify-between gap-1.5">
+                <span className="font-black text-gray-800 truncate">ตั๋ว/ใบเสร็จ (ห้องเช่า)</span>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => { navigator.clipboard?.writeText(copyText); alert('คัดลอกข้อมูลใบเสร็จแล้ว'); }}
+                    className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded font-bold flex items-center gap-1 cursor-pointer text-[11px]"
+                  >
+                    <Copy className="w-3 h-3" /> คัดลอก
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (navigator.share) navigator.share({ title: 'ใบเสร็จค่าเช่าห้อง', text: copyText });
+                      else { navigator.clipboard?.writeText(copyText); alert('คัดลอกลิงก์/ข้อความสำหรับแชร์แล้ว'); }
+                    }}
+                    className="px-2 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded font-bold flex items-center gap-1 cursor-pointer text-[11px]"
+                  >
+                    <Share2 className="w-3 h-3" /> แชร์
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handlePrintReceipt80mm}
+                    className="px-2 py-1 bg-amber-700 hover:bg-amber-800 text-white rounded font-bold flex items-center gap-1 cursor-pointer text-[11px]"
+                  >
+                    <Printer className="w-3 h-3" /> พิมพ์
+                  </button>
+                  <button type="button" onClick={() => setReceiptPreviewOpen(false)} className="p-1 text-gray-500 hover:text-gray-800 cursor-pointer">
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="p-4 space-y-2 max-h-[78dvh] overflow-y-auto">
+                <div className="text-center space-y-0.5">
+                  <img src="/logo.png" alt="Logo" className="w-12 h-12 mx-auto object-contain" />
+                  <div className="font-black text-sm">ตลาดนัดลาดสวายวินเทจ</div>
+                  <div className="text-[10px] text-gray-500">เลขที่ 52/34 หมู่ 5 ต.ลาดสวาย อ.ลำลูกกา จ.ปทุมธานี 12150</div>
+                  <div className="text-[10px] text-gray-500">โทร. 092-869-7774</div>
+                  <div className="font-black text-xs pt-1">ตั๋ว/ใบเสร็จ (ห้องเช่า)</div>
+                </div>
+
+                <div className="border-t border-dashed border-gray-300 pt-2 space-y-1 text-[11px]">
+                  <div className="flex justify-between"><span className="text-gray-500">เลขที่ :</span><span className="font-mono font-bold">{inv.invoice_no || '-'}</span></div>
+                  <div className="flex justify-between"><span className="text-gray-500">ประจำเดือน :</span><span className="font-bold">{formatShortThaiMonth(inv.billing_month)}</span></div>
+                  <div className="flex justify-between"><span className="text-gray-500">ผู้เช่า :</span><span className="font-bold">{selectedRow.contract.tenant_name}</span></div>
+                  <div className="flex justify-between"><span className="text-gray-500">ห้องเช่า :</span><span className="font-bold">{selectedRow.room.room_no}</span></div>
+                </div>
+
+                <div className="border-t border-dashed border-gray-300 pt-2 space-y-1 text-[11px]">
+                  <div className="flex justify-between font-bold text-purple-800">
+                    <span>ค่าเช่าห้องรายเดือน</span>
+                    <span>{Number(inv.rent_amount || 0).toLocaleString()}.00</span>
+                  </div>
+                  <div className="flex justify-between font-bold text-blue-700">
+                    <span>ค่าน้ำประปา ({wUnits} หน่วย × {wRate} บ.)</span>
+                    <span>{wAmt.toLocaleString()}.00</span>
+                  </div>
+                  <div className="flex justify-between font-bold text-amber-700">
+                    <span>ค่าไฟฟ้า ({eUnits} หน่วย × {eRate} บ.)</span>
+                    <span>{eAmt.toLocaleString()}.00</span>
+                  </div>
+                </div>
+
+                {txns.length > 0 && (
+                  <div className="border-t border-dashed border-gray-300 pt-2 space-y-1 text-[11px]">
+                    <div className="grid grid-cols-3 font-bold text-gray-500 text-[10px]">
+                      <span>วันชำระ</span>
+                      <span className="text-center">ช่องทางชำระ</span>
+                      <span className="text-right">จำนวนเงิน</span>
+                    </div>
+                    {txns.map(t => (
+                      <div key={t.id} className="grid grid-cols-3">
+                        <span>{String(t.created_at || '').slice(0, 10)}</span>
+                        <span className="text-center text-blue-700 font-bold">{t.payment_method === 'cash' ? 'เงินสด' : 'โอนเงิน'}</span>
+                        <span className="text-right font-bold">{Number(t.amount || 0).toLocaleString()}.00</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="border-t border-dashed border-gray-300 pt-2 space-y-1 text-[11px]">
+                  <div className="flex justify-between font-bold"><span>รวมเป็นเงินทั้งสิ้น :</span><span>{total.toLocaleString()}.00</span></div>
+                  <div className="flex justify-between font-bold text-emerald-700"><span>ชำระแล้วรวมทั้งสิ้น :</span><span>{paid.toLocaleString()}.00</span></div>
+                  <div className="flex justify-between font-bold text-blue-700"><span>คิดเป็นเปอร์เซ็นต์ :</span><span>{pct}%</span></div>
+                  <div className={`flex justify-between font-black ${remaining > 0 ? 'text-red-600' : 'text-emerald-700'}`}>
+                    <span>ค้างชำระ/คงเหลือ :</span><span>{remaining.toLocaleString()}.00</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
