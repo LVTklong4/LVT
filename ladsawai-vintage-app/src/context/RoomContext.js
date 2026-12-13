@@ -460,17 +460,8 @@ export function RoomProvider({ children }) {
     };
 
     try {
-      await supabase.from('room_invoices').update(updatePayload).eq('id', invoiceId);
-      if (addAmt > 0) {
-        await supabase.from('transactions').insert([{
-          ref_type: 'room_invoice',
-          ref_id: invoiceId,
-          amount: addAmt,
-          payment_method: updatePayload.payment_method,
-          note: paymentData.note || '',
-          slip_url: updatePayload.slip_url
-        }]);
-      }
+      const { error } = await supabase.from('room_invoices').update(updatePayload).eq('id', invoiceId);
+      if (error) throw error;
     } catch (e) {
       console.warn('Falling back to local storage for invoice paid:', e.message);
     }

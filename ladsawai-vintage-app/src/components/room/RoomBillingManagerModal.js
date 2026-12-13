@@ -83,25 +83,17 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
       setTxns([]);
       return;
     }
-    const roomInvIds = (invoices || []).filter(i => i.room_id === roomId).map(i => i.id).filter(Boolean);
-    if (!roomInvIds.length) {
-      setTxns([]);
-      return;
-    }
-    setLoadingTxns(true);
-    try {
-      const { data } = await supabase
-        .from('transactions')
-        .select('id, ref_id, amount, payment_method, created_at, note')
-        .eq('ref_type', 'room_invoice')
-        .in('ref_id', roomInvIds)
-        .order('created_at', { ascending: false });
-      setTxns(data || []);
-    } catch {
-      setTxns([]);
-    } finally {
-      setLoadingTxns(false);
-    }
+    const paidInvs = (invoices || [])
+      .filter(i => i.room_id === roomId && Number(i.paid_amount || 0) > 0)
+      .sort((a, b) => String(b.payment_date || b.updated_at || '').localeCompare(String(a.payment_date || a.updated_at || '')))
+      .map(i => ({
+        id: i.id,
+        amount: Number(i.paid_amount || 0),
+        payment_method: i.payment_method || 'cash',
+        created_at: i.payment_date || i.updated_at || i.created_at,
+        note: `งวด ${formatShortThaiMonth(i.billing_month)}`
+      }));
+    setTxns(paidInvs);
   }, [invoices]);
 
   useEffect(() => {
