@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import html2canvas from 'html2canvas';
 import { useRoom } from '@/context/RoomContext';
 import { supabase } from '@/lib/supabase';
 import { scanSlipFile } from '@/services/monthly/monthlyPaymentService';
@@ -117,6 +118,13 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
   const [paying, setPaying] = useState(false);
   const [payErr, setPayErr] = useState('');
   const [receiptPreviewOpen, setReceiptPreviewOpen] = useState(false);
+  const receiptCardRef = useRef(null);
+
+  const captureReceiptBlob = async () => {
+    if (!receiptCardRef.current) return null;
+    const canvas = await html2canvas(receiptCardRef.current, { scale: 2, backgroundColor: '#ffffff', useCORS: true });
+    return new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+  };
 
   const billingMonth = selectedMonth || new Date().toISOString().slice(0, 7);
 
@@ -655,16 +663,37 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
                 <div className="flex items-center gap-1 shrink-0">
                   <button
                     type="button"
-                    onClick={() => { navigator.clipboard?.writeText(copyText); alert('คัดลอกข้อมูลใบเสร็จแล้ว'); }}
+                    onClick={async () => {
+                      const blob = await captureReceiptBlob();
+                      if (blob && navigator.clipboard?.write) {
+                        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+                        alert('คัดลอกรูปใบเสร็จเรียบร้อยแล้ว (วางส่งใน LINE ได้เลย)');
+                      } else {
+                        navigator.clipboard?.writeText(copyText);
+                        alert('คัดลอกข้อความใบเสร็จแล้ว');
+                      }
+                    }}
                     className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded font-bold flex items-center gap-1 cursor-pointer text-[11px]"
                   >
                     <Copy className="w-3 h-3" /> คัดลอก
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      if (navigator.share) navigator.share({ title: 'ใบเสร็จค่าเช่าห้อง', text: copyText });
-                      else { navigator.clipboard?.writeText(copyText); alert('คัดลอกลิงก์/ข้อความสำหรับแชร์แล้ว'); }
+                    onClick={async () => {
+                      const blob = await captureReceiptBlob();
+                      if (blob) {
+                        const file = new File([blob], `receipt-${selectedRow.room.room_no}.png`, { type: 'image/png' });
+                        if (navigator.canShare?.({ files: [file] })) {
+                          await navigator.share({ files: [file], title: 'ใบเสร็จรับเงินค่าเช่าห้อง' });
+                          return;
+                        }
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = `receipt-${selectedRow.room.room_no}.png`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                      }
                     }}
                     className="px-2 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded font-bold flex items-center gap-1 cursor-pointer text-[11px]"
                   >
@@ -683,7 +712,7 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
                 </div>
               </div>
 
-              <div className="p-4 space-y-2 max-h-[78dvh] overflow-y-auto">
+              <div ref={receiptCardRef} className="p-4 space-y-2 max-h-[78dvh] overflow-y-auto bg-white">
                 <div className="text-center space-y-0.5">
                   <img src="/logo.png" alt="Logo" className="w-12 h-12 mx-auto object-contain" />
                   <div className="font-black text-sm">ตลาดนัดลาดสวายวินเทจ</div>
