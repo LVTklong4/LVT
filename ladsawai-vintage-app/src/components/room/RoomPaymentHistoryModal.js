@@ -6,7 +6,7 @@ import { supabase } from '@/lib/supabase';
 import { scanSlipFile } from '@/services/monthly/monthlyPaymentService';
 import {
   X, History, Printer, CreditCard, Banknote, Check,
-  Loader2, Upload, Sparkles, AlertCircle, Droplet, Zap, Edit3
+  Loader2, Upload, Sparkles, AlertCircle, Droplet, Zap, Edit3, Trash2
 } from 'lucide-react';
 
 function formatThaiShortDate(dateStr) {
@@ -20,7 +20,7 @@ function formatThaiShortDate(dateStr) {
 }
 
 export default function RoomPaymentHistoryModal({ isOpen, onClose, room, contract, onSelectInvoice }) {
-  const { invoices, markInvoicePaid, selectedMonth, meterReadings, saveMeterReading, generateInvoice } = useRoom();
+  const { invoices, markInvoicePaid, selectedMonth, meterReadings, saveMeterReading, generateInvoice, fetchRoomData } = useRoom();
 
   const billingMonth = selectedMonth || new Date().toISOString().slice(0, 7);
 
@@ -96,7 +96,30 @@ export default function RoomPaymentHistoryModal({ isOpen, onClose, room, contrac
 
   if (!isOpen || !room) return null;
 
+  const hasUnpaidInvoice = useMemo(
+    () => roomInvoices.some(inv => inv.status !== 'paid' && Number(inv.paid_amount || 0) < Number(inv.total_amount || 0)),
+    [roomInvoices]
+  );
+
+  const handleDeleteInvoice = async (inv) => {
+    if (!inv?.id) return;
+    if (!confirm('ยืนยันลบรายการใบแจ้งหนี้และมิเตอร์นี้ออกจากฐานข้อมูลถาวร?')) return;
+    try {
+      await supabase.from('room_invoices').delete().eq('id', inv.id);
+      if (inv.reading_id) {
+        await supabase.from('room_meter_readings').delete().eq('id', inv.reading_id);
+      }
+      await fetchRoomData?.();
+    } catch (err) {
+      setError(err.message || 'ลบรายการไม่สำเร็จ');
+    }
+  };
+
   const handleSaveMeter = async () => {
+    if (hasUnpaidInvoice) {
+      setError('มีรายการค้างชำระอยู่ กรุณารับชำระหรือลบรายการเดิมก่อนบันทึกมิเตอร์ใหม่');
+      return;
+    }
     setSavingMeter(true);
     setError('');
     try {
@@ -282,11 +305,17 @@ export default function RoomPaymentHistoryModal({ isOpen, onClose, room, contrac
               </div>
             )}
 
+            {hasUnpaidInvoice && (
+              <div className="p-2 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 font-bold text-[11px]">
+                มีรายการค้างชำระอยู่ กรุณารับชำระหรือลบรายการเดิมก่อนบันทึกมิเตอร์ใหม่
+              </div>
+            )}
+
             <button
               type="button"
-              disabled={savingMeter}
+              disabled={savingMeter || hasUnpaidInvoice}
               onClick={handleSaveMeter}
-              className="w-full py-2.5 bg-purple-700 hover:bg-purple-800 text-white font-black rounded-xl shadow-md flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="w-full py-2.5 bg-purple-700 hover:bg-purple-800 text-white font-black rounded-xl shadow-md flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Check className="w-4 h-4" />
               <span>{savingMeter ? 'กำลังบันทึก...' : 'บันทึก'}</span>
@@ -310,8 +339,8 @@ export default function RoomPaymentHistoryModal({ isOpen, onClose, room, contrac
                   <thead className="bg-purple-900 text-white font-bold text-[11px]">
                     <tr>
                       <th className="p-2">วันบันทึก</th>
-                      <th className="p-2 text-right">ค่าน้ำ</th>
-                      <th className="p-2 text-right">ค่าไฟ</th>
+                      <th className="p-2 text-right">หน่วย/ค่าน้ำ</th>
+                      <th className="p-2 text-right">หน่วย/ค่าไฟ</th>
                       <th className="p-2 text-right">ค่าเช่า</th>
                       <th className="p-2 text-right">รวม</th>
                       <th className="p-2 text-center">จัดการ</th>
@@ -322,17 +351,21 @@ export default function RoomPaymentHistoryModal({ isOpen, onClose, room, contrac
                       const isPaid = inv.status === 'paid' || Number(inv.paid_amount || 0) >= Number(inv.total_amount || 0);
                       const paidDateStr = inv.paid_at ? String(inv.paid_at).split('T')[0] : '';
                       const canEditPaid = isPaid && paidDateStr === todayStr;
+                      const wAmt = Number(inv.water_amount || 0);
+                      const eAmt = Number(inv.elec_amount || 0);
+                      const wUnits = inv.water_units ?? (waterRate > 0 ? Math.round((wAmt / waterRate) * 10) / 10 : 0);
+                      const eUnits = inv.elec_units ?? (elecRate > 0 ? Math.round((eAmt / elecRate) * 10) / 10 : 0);
 
                       return (
                         <tr key={inv.id} className="hover:bg-purple-50/40">
                           <td className="p-2 font-bold text-gray-800 whitespace-nowrap">
                             {formatThaiShortDate(inv.created_at || inv.billing_month)}
                           </td>
-                          <td className="p-2 text-right text-blue-700 font-semibold">
-                            {Number(inv.water_amount || 0).toLocaleString()}
+                          <td className="p-2 text-right text-blue-700 font-semibold whitespace-nowrap">
+                            {wUnits}/{wAmt.toLocaleString()}
                           </td>
-                          <td className="p-2 text-right text-amber-700 font-semibold">
-                            {Number(inv.elec_amount || 0).toLocaleString()}
+                          <td className="p-2 text-right text-amber-700 font-semibold whitespace-nowrap">
+                            {eUnits}/{eAmt.toLocaleString()}
                           </td>
                           <td className="p-2 text-right text-gray-700 font-semibold">
                             {Number(inv.rent_amount || 0).toLocaleString()}
@@ -344,7 +377,10 @@ export default function RoomPaymentHistoryModal({ isOpen, onClose, room, contrac
                             <div className="flex items-center justify-center gap-1">
                               <button
                                 type="button"
-                                onClick={() => onSelectInvoice?.(inv)}
+                                onClick={() => {
+                                  onClose();
+                                  onSelectInvoice?.(inv);
+                                }}
                                 title="พิมพ์ใบแจ้งหนี้ 80mm"
                                 className="px-2 py-1 bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 rounded-md font-bold flex items-center gap-1 cursor-pointer"
                               >
@@ -352,15 +388,25 @@ export default function RoomPaymentHistoryModal({ isOpen, onClose, room, contrac
                                 <span>แจ้งหนี้</span>
                               </button>
                               {!isPaid ? (
-                                <button
-                                  type="button"
-                                  onClick={() => openPaymentModal(inv, false)}
-                                  title="รับชำระเงิน"
-                                  className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md font-bold flex items-center gap-1 cursor-pointer"
-                                >
-                                  <CreditCard className="w-3 h-3" />
-                                  <span>ชำระเงิน</span>
-                                </button>
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => openPaymentModal(inv, false)}
+                                    title="รับชำระเงิน"
+                                    className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md font-bold flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <CreditCard className="w-3 h-3" />
+                                    <span>ชำระเงิน</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteInvoice(inv)}
+                                    title="ลบรายการนี้"
+                                    className="p-1 bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 rounded-md cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </>
                               ) : canEditPaid ? (
                                 <button
                                   type="button"
