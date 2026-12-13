@@ -444,16 +444,33 @@ export function RoomProvider({ children }) {
   };
 
   const markInvoicePaid = async (invoiceId, paymentData = {}) => {
+    const existingInv = invoices.find(i => i.id === invoiceId);
+    const addAmt = Number(paymentData.paid_amount || 0);
+    const newPaid = Number(existingInv?.paid_amount || 0) + addAmt;
+    const totalAmt = Number(existingInv?.total_amount || 0);
+    const nextStatus = newPaid >= totalAmt && totalAmt > 0 ? 'paid' : 'partial';
+
     const updatePayload = {
-      payment_status: 'paid',
+      payment_status: nextStatus,
+      paid_amount: newPaid,
       payment_method: paymentData.payment_method || 'transfer_scb',
-      payment_date: paymentData.payment_date || new Date().toISOString(),
+      payment_date: paymentData.paid_at || paymentData.payment_date || new Date().toISOString(),
       slip_url: paymentData.slip_url || null,
       updated_at: new Date().toISOString()
     };
 
     try {
       await supabase.from('room_invoices').update(updatePayload).eq('id', invoiceId);
+      if (addAmt > 0) {
+        await supabase.from('transactions').insert([{
+          ref_type: 'room_invoice',
+          ref_id: invoiceId,
+          amount: addAmt,
+          payment_method: updatePayload.payment_method,
+          note: paymentData.note || '',
+          slip_url: updatePayload.slip_url
+        }]);
+      }
     } catch (e) {
       console.warn('Falling back to local storage for invoice paid:', e.message);
     }
