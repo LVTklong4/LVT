@@ -392,7 +392,7 @@ export default function RoomGrid() {
                         className="flex-1 py-1.5 px-2 bg-white hover:bg-purple-50 text-purple-900 border border-purple-200 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1 shadow-2xs cursor-pointer active:scale-95"
                       >
                         <FileText className="w-3.5 h-3.5 text-purple-600" />
-                        <span>{contract?.lessor_signature && contract?.tenant_signature ? 'ดูสัญญา' : 'สัญญา'}</span>
+                        <span>{contract?.lessor_signature && contract?.tenant_signature ? 'ดูข้อมูล' : 'สัญญา'}</span>
                       </button>
 
                       {/* Invoice (Meter + 80mm Invoice) */}

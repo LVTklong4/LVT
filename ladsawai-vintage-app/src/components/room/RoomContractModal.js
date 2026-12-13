@@ -128,7 +128,7 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
     setSmartCardStatus('');
     setIsEditing(!existingContract);
     setSaveSuccess(false);
-    setActiveTab(existingContract?.lessor_signature && existingContract?.tenant_signature ? 'print' : 'form');
+    setActiveTab('form');
     setSignLinks(null);
   }, [room, existingContract, isOpen]);
 
@@ -746,15 +746,13 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
                   <span>สัญญาเช่าห้องตลาดนัดลาดสวายวินเทจ (3 หน้า A4 · ข้อ 1–12)</span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  {!isFullySigned && (
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('form')}
-                      className="px-3 py-2 bg-white hover:bg-gray-100 text-gray-700 border border-gray-300 font-bold rounded-lg cursor-pointer"
-                    >
-                      ← กลับหน้าข้อมูล
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('form')}
+                    className="px-3 py-2 bg-white hover:bg-gray-100 text-gray-700 border border-gray-300 font-bold rounded-lg cursor-pointer"
+                  >
+                    ← กลับหน้าข้อมูล
+                  </button>
                   {canRenew && (
                     <button
                       type="button"
