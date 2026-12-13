@@ -135,7 +135,17 @@ export default function RoomPaymentHistoryModal({ isOpen, onClose, room, contrac
         elec_curr: parseFloat(elecCurr) || prevElec,
         elec_rate: elecRate
       });
-      await generateInvoice(room, contract, reading);
+      await generateInvoice({
+        room_id: room.id,
+        room_no: room.room_no || '',
+        contract_id: contract?.id || null,
+        billing_month: billingMonth,
+        rent_amount: rentCost,
+        water_amount: waterCost,
+        elec_amount: elecCost,
+        reading_id: reading?.id || null,
+        due_date: `${billingMonth}-05`
+      });
     } catch (err) {
       setError(err.message || 'บันทึกมิเตอร์ไม่สำเร็จ');
     } finally {
