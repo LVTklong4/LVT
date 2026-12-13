@@ -298,35 +298,6 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
           </div>
 
           <div className="flex items-center gap-2">
-            {/* Tab Switches */}
-            <div className="bg-purple-950/80 p-0.5 rounded-lg border border-purple-700/60 flex items-center text-xs">
-              <button
-                type="button"
-                disabled={isFullySigned}
-                onClick={() => !isFullySigned && setActiveTab('form')}
-                className={`px-3 py-1 rounded-md font-bold transition-all ${
-                  isFullySigned
-                    ? 'text-purple-400/50 cursor-not-allowed'
-                    : activeTab === 'form'
-                      ? 'bg-purple-600 text-white shadow-xs cursor-pointer'
-                      : 'text-purple-300 hover:text-white cursor-pointer'
-                }`}
-                title={isFullySigned ? 'สัญญาลงนามครบทั้งผู้ให้เช่าและผู้เช่าแล้ว (ล็อคการแก้ไข)' : 'แก้ไขข้อมูลสัญญา'}
-              >
-                {isFullySigned ? '🔒 ข้อมูลสัญญา' : 'กรอกข้อมูล'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('print')}
-                className={`px-3 py-1 rounded-md font-bold transition-all cursor-pointer flex items-center gap-1 ${
-                  activeTab === 'print' ? 'bg-purple-600 text-white shadow-xs' : 'text-purple-300 hover:text-white'
-                }`}
-              >
-                <Printer className="w-3.5 h-3.5" />
-                {hasAnySignature ? 'พิมพ์สัญญา' : 'ดูสัญญา'}
-              </button>
-            </div>
-
             <button
               type="button"
               onClick={onClose}
@@ -717,6 +688,14 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
                   >
                     ปิด
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('print')}
+                    className="px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-bold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Printer className="w-4 h-4" />
+                    <span>{hasAnySignature ? 'พิมพ์สัญญา' : 'ดูสัญญา'}</span>
+                  </button>
                   {(existingContract?.id || saveSuccess) && (
                     <button
                       type="button"
@@ -761,6 +740,15 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
                   <span>สัญญาเช่าห้องตลาดนัดลาดสวายวินเทจ (3 หน้า A4 · ข้อ 1–12)</span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                  {!isFullySigned && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('form')}
+                      className="px-3 py-2 bg-white hover:bg-gray-100 text-gray-700 border border-gray-300 font-bold rounded-lg cursor-pointer"
+                    >
+                      ← กลับหน้าข้อมูล
+                    </button>
+                  )}
                   {canRenew && (
                     <button
                       type="button"
