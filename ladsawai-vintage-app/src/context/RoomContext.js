@@ -452,7 +452,6 @@ export function RoomProvider({ children }) {
 
     const updatePayload = {
       payment_status: nextStatus,
-      paid_amount: newPaid,
       payment_method: paymentData.payment_method || 'transfer_scb',
       payment_date: paymentData.paid_at || paymentData.payment_date || new Date().toISOString(),
       slip_url: paymentData.slip_url || null,
@@ -467,7 +466,7 @@ export function RoomProvider({ children }) {
     }
 
     setInvoices(prev => {
-      const next = prev.map(inv => inv.id === invoiceId ? { ...inv, ...updatePayload } : inv);
+      const next = prev.map(inv => inv.id === invoiceId ? { ...inv, ...updatePayload, paid_amount: newPaid } : inv);
       setLocal(STORAGE_KEYS.INVOICES, next);
       return next;
     });
