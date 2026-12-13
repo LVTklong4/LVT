@@ -122,8 +122,13 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
 
   const captureReceiptBlob = async () => {
     if (!receiptCardRef.current) return null;
-    const canvas = await html2canvas(receiptCardRef.current, { scale: 2, backgroundColor: '#ffffff', useCORS: true });
-    return new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+    try {
+      const canvas = await html2canvas(receiptCardRef.current, { scale: 2, backgroundColor: '#ffffff', useCORS: true });
+      return new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+    } catch (err) {
+      console.warn('captureReceiptBlob fallback:', err);
+      return null;
+    }
   };
 
   const billingMonth = selectedMonth || new Date().toISOString().slice(0, 7);
