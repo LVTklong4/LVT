@@ -191,21 +191,21 @@ export function generateRoomContractHTML(contract = {}) {
 
     <div class="parties-grid">
       <div>
-        <div class="party-title">ผู้ให้เช่า (Lessor)</div>
+        <div class="party-title">ผู้ให้เช่า</div>
         <div class="party-row">
-          <span class="label">ชื่อ (Name) :</span> บริษัท เดอะเบสพัฒนาธุรกิจ จำกัด<br/>
+          <span class="label">ชื่อ :</span> บริษัท เดอะเบสพัฒนาธุรกิจ จำกัด<br/>
           โดย นางสาวปณตพร ขอจุลซ้วน กรรมการผู้มีอำนาจ
         </div>
-        <div class="party-row"><span class="label">ที่อยู่ (Address) :</span> 91/306 หมู่ที่ 4 ตำบลบึงคำพร้อย อำเภอลำลูกกา จังหวัดปทุมธานี 12150</div>
-        <div class="party-row"><span class="label">โทร. (Tel.) :</span> 0920814992</div>
-        <div class="party-row"><span class="label">อีเมล์ (Email) :</span> -</div>
+        <div class="party-row"><span class="label">ที่อยู่ :</span> 91/306 หมู่ที่ 4 ตำบลบึงคำพร้อย อำเภอลำลูกกา จังหวัดปทุมธานี 12150</div>
+        <div class="party-row"><span class="label">โทร. :</span> 0920814992</div>
+        <div class="party-row"><span class="label">อีเมล์ :</span> -</div>
       </div>
       <div>
-        <div class="party-title">ผู้เช่า (Tenant)</div>
-        <div class="party-row"><span class="label">ชื่อ (Name) :</span> ${tenantName}</div>
-        <div class="party-row"><span class="label">ที่อยู่ (Address) :</span> ${tenantAddress}</div>
-        <div class="party-row"><span class="label">โทร. (Tel.) :</span> ${tenantPhone}</div>
-        <div class="party-row"><span class="label">อีเมล์ (Email) :</span> ${tenantEmail || '-'}</div>
+        <div class="party-title">ผู้เช่า</div>
+        <div class="party-row"><span class="label">ชื่อ :</span> ${tenantName}</div>
+        <div class="party-row"><span class="label">ที่อยู่ :</span> ${tenantAddress}</div>
+        <div class="party-row"><span class="label">โทร. :</span> ${tenantPhone}</div>
+        <div class="party-row"><span class="label">อีเมล์ :</span> ${tenantEmail || '-'}</div>
       </div>
     </div>
 
@@ -266,8 +266,6 @@ export function generateRoomContractHTML(contract = {}) {
 
   <!-- PAGE 2 -->
   <div class="page">
-    <div class="page-num">- 2 -</div>
-
     <div class="clause">
       <strong>ข้อ 4</strong> ผู้เช่าตกลงมอบ “เงินประกัน” ไว้กับผู้ให้เช่าเมื่อมีการลงนามในสัญญานี้ เพื่อเป็นการประกันความเสี่ยงในการปฏิบัติตามสัญญาเช่า ห้องตลาดนัดลาดสวายวินเทจ และเพื่อชดเชยความเสียหายใด ๆ ที่อาจเกิดขึ้นกับทรัพย์สินที่ให้เช่านอกเหนือจากการสึกหรอตามปกติ ผู้ให้เช่าจะคืนให้ผู้เช่าเมื่อสัญญาสิ้นสุดลง โดยหักค่าเสียหายใด ๆ อันเกิดขึ้นแก่ทรัพย์สินที่ให้เช่าออก และภายหลังค่าเช่าทรัพย์สินที่ให้เช่าล่วงหน้า ไม่เพียงพอในการชำระหนี้อันเกิดจากผู้เช่าเอง ผู้ให้เช่ามีสิทธิเรียกร้องส่วนที่ขาดจากผู้เช่า
     </div>
@@ -291,8 +289,6 @@ export function generateRoomContractHTML(contract = {}) {
 
   <!-- PAGE 3 -->
   <div class="page">
-    <div class="page-num">- 3 -</div>
-
     <div class="clause">
       <strong>ข้อ 6</strong> ผู้ให้เช่าตกลงจะปฏิบัติตามเงื่อนไขดังต่อไปนี้
     </div>
