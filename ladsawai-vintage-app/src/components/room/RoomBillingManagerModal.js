@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { toBlob } from 'html-to-image';
+import { toBlob, toPng } from 'html-to-image';
 import { useRoom } from '@/context/RoomContext';
 import { supabase } from '@/lib/supabase';
 import { scanSlipFile } from '@/services/monthly/monthlyPaymentService';
@@ -52,51 +52,21 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
     if (selectedRow?.room?.id) await fetchTxnsForRoom(selectedRow.room.id);
   };
 
-  const handlePrintReceipt80mm = () => {
-    if (!selectedRow?.invoice) return;
-    const inv = selectedRow.invoice;
+  const handlePrintReceipt80mm = async () => {
+    if (!receiptCardRef.current) return;
     const w = window.open('', '_blank', 'width=400,height=700');
     if (!w) return;
-    const total = Number(inv.total_amount || 0);
-    const paid = Number(inv.paid_amount || 0);
-    const remaining = Math.max(0, total - paid);
-    const wRate = Number(selectedRow.contract?.water_rate ?? selectedRow.room?.water_rate ?? 18);
-    const eRate = Number(selectedRow.contract?.elec_rate ?? selectedRow.room?.elec_rate ?? 8);
-    const wAmt = Number(inv.water_amount || 0);
-    const eAmt = Number(inv.elec_amount || 0);
-    const wUnits = wRate > 0 ? Math.round((wAmt / wRate) * 10) / 10 : 0;
-    const eUnits = eRate > 0 ? Math.round((eAmt / eRate) * 10) / 10 : 0;
-    const historyHtml = (txns || []).map((t, idx) => `
-      <div class="row" style="font-size:10px;">
-        <span>${idx + 1}. ${String(t.created_at || '').slice(0, 10)} (${t.payment_method === 'cash' ? 'สด' : 'โอน'})</span>
-        <span>${Number(t.amount || 0).toLocaleString()}.00</span>
-      </div>
-    `).join('');
-
-    w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>ใบเสร็จรับเงิน</title>
-      <style>@page{size:80mm auto;margin:4mm;}body{font-family:sans-serif;font-size:12px;width:72mm;margin:0 auto;color:#111;}
-      .c{text-align:center;}.b{font-weight:bold;}.row{display:flex;justify-content:space-between;margin:3px 0;}
-      hr{border:none;border-top:1px dashed #999;margin:6px 0;}</style></head><body>
-      <div class="c b" style="font-size:14px;">ตลาดนัดลาดสวายวินเทจ</div>
-      <div class="c" style="font-size:10px;">เลขที่ 52/34 หมู่ 5 ต.ลาดสวาย อ.ลำลูกกา จ.ปทุมธานี 12150</div>
-      <div class="c" style="font-size:10px;">โทร. 092-869-7774</div>
-      <div class="c b" style="margin:6px 0;border:1px solid #333;padding:3px;">ใบเสร็จรับเงินค่าเช่าห้อง</div>
-      <div class="row"><span>ห้องเช่า:</span><span class="b">${selectedRow.room.room_no}</span></div>
-      <div class="row"><span>ผู้เช่า:</span><span>${selectedRow.contract.tenant_name}</span></div>
-      <div class="row"><span>งวดเดือน:</span><span>${formatShortThaiMonth(inv.billing_month)}</span></div>
-      <hr/>
-      <div class="row"><span>ค่าเช่าห้อง</span><span>${Number(inv.rent_amount || 0).toLocaleString()}.00</span></div>
-      <div class="row"><span>ค่าน้ำ (${wUnits} หน่วย × ${wRate} บ.)</span><span>${wAmt.toLocaleString()}.00</span></div>
-      <div class="row"><span>ค่าไฟ (${eUnits} หน่วย × ${eRate} บ.)</span><span>${eAmt.toLocaleString()}.00</span></div>
-      <hr/>
-      <div class="row b"><span>ยอดรวมบิล</span><span>${total.toLocaleString()}.00 บ.</span></div>
-      <div class="row b" style="color:#047857;"><span>ชำระแล้ว</span><span>${paid.toLocaleString()}.00 บ.</span></div>
-      <div class="row b"><span>คงเหลือ</span><span>${remaining.toLocaleString()}.00 บ.</span></div>
-      ${historyHtml ? `<hr/><div class="b" style="font-size:10px;margin-bottom:3px;">ประวัติการชำระเงิน:</div>${historyHtml}` : ''}
-      <hr/>
-      <div class="c" style="font-size:10px;margin-top:8px;">ขอบคุณที่ใช้บริการ</div>
-      <script>window.onload=()=>{window.print();}</script></body></html>`);
-    w.document.close();
+    try {
+      const dataUrl = await toPng(receiptCardRef.current, { pixelRatio: 2, backgroundColor: '#ffffff' });
+      w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>ใบเสร็จรับเงิน</title>
+        <style>@page{size:80mm auto;margin:3mm;}body{margin:0;padding:0;background:#fff;display:flex;justify-content:center;}
+        img{width:74mm;max-width:100%;height:auto;display:block;}</style></head><body>
+        <img src="${dataUrl}" onload="window.print()" /></body></html>`);
+      w.document.close();
+    } catch (e) {
+      w.close();
+      alert('ไม่สามารถพิมพ์ใบเสร็จได้: ' + (e?.message || e));
+    }
   };
 
   const todayStr = new Date().toISOString().split('T')[0];
