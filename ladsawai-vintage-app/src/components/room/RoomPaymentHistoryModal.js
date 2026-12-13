@@ -95,12 +95,12 @@ export default function RoomPaymentHistoryModal({ isOpen, onClose, room, contrac
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, room?.id]);
 
-  if (!isOpen || !room) return null;
-
   const hasUnpaidInvoice = useMemo(
     () => roomInvoices.some(inv => inv.status !== 'paid' && Number(inv.paid_amount || 0) < Number(inv.total_amount || 0)),
     [roomInvoices]
   );
+
+  if (!isOpen || !room) return null;
 
   const handleDeleteInvoice = async (inv) => {
     if (!inv?.id) return;
