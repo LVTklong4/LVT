@@ -9,6 +9,15 @@ import {
   Loader2, Upload, Sparkles, AlertCircle, Droplet, Zap, Edit3, Trash2
 } from 'lucide-react';
 
+function formatShortThaiMonth(billingMonth) {
+  if (!billingMonth || !String(billingMonth).includes('-')) return billingMonth || '-';
+  const [yStr, mStr] = String(billingMonth).split('-');
+  const shortMonths = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+  const mIdx = parseInt(mStr, 10) - 1;
+  const thaiYr = (parseInt(yStr, 10) + 543) % 100;
+  return `${shortMonths[mIdx] || mStr} ${String(thaiYr).padStart(2, '0')}`;
+}
+
 function formatThaiShortDate(dateStr) {
   if (!dateStr) return '-';
   const d = new Date(dateStr);
@@ -374,8 +383,9 @@ export default function RoomPaymentHistoryModal({ isOpen, onClose, room, contrac
 
                       return (
                         <tr key={inv.id} className="hover:bg-purple-50/40">
-                          <td className="p-2 font-bold text-gray-800 whitespace-nowrap">
-                            {formatThaiShortDate(inv.created_at || inv.billing_month)}
+                          <td className="p-2 whitespace-nowrap">
+                            <div className="font-black text-purple-900">{formatShortThaiMonth(inv.billing_month)}</div>
+                            <div className="text-[10px] text-gray-500">บันทึก {formatThaiShortDate(inv.created_at || inv.billing_month)}</div>
                           </td>
                           <td className="p-2 text-right text-blue-700 font-semibold whitespace-nowrap">
                             {wUnits}/{wAmt.toLocaleString()}
@@ -461,7 +471,7 @@ export default function RoomPaymentHistoryModal({ isOpen, onClose, room, contrac
                   {payModal.isEdit ? 'แก้ไขการชำระเงิน' : 'บันทึกการชำระเงิน'}
                 </h4>
                 <p className="text-xs text-gray-500">
-                  ผู้เช่า: <span className="font-bold text-amber-700">{contract?.tenant_name || '-'}</span> | ห้อง: <span className="font-bold text-amber-700">{room.room_no}</span>
+                  ผู้เช่า: <span className="font-bold text-amber-700">{contract?.tenant_name || '-'}</span> | ห้อง: <span className="font-bold text-amber-700">{room.room_no}</span> | งวด: <span className="font-bold text-purple-800">{formatShortThaiMonth(payModal.invoice.billing_month)}</span>
                 </p>
               </div>
               <button
