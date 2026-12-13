@@ -247,6 +247,14 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
 
   const hasAnySignature = Boolean(existingContract?.lessor_signature || existingContract?.tenant_signature);
   const isFullySigned = Boolean(existingContract?.lessor_signature && existingContract?.tenant_signature);
+  const needsW1 = Boolean(formData.witness1_name?.trim() || existingContract?.witness1_name?.trim());
+  const needsW2 = Boolean(formData.witness2_name?.trim() || existingContract?.witness2_name?.trim());
+  const isAllRequiredSigned = Boolean(
+    existingContract?.lessor_signature &&
+    existingContract?.tenant_signature &&
+    (!needsW1 || existingContract?.witness1_signature) &&
+    (!needsW2 || existingContract?.witness2_signature)
+  );
   const isFormLocked = Boolean((existingContract?.id || saveSuccess) && !isEditing) || hasAnySignature;
 
   const canRenew = (() => {
@@ -762,105 +770,22 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
                       <span>🔄 ต่อสัญญา</span>
                     </button>
                   )}
-                  {existingContract?.id && (
-                    <button
-                      type="button"
-                      disabled={generatingLinks}
-                      onClick={handleGenerateSignLinks}
-                      className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg shadow-md flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-50"
-                    >
-                      <span>{generatingLinks ? 'กำลังสร้าง...' : '✍️ สร้างลิงก์เซ็นสัญญา'}</span>
-                    </button>
-                  )}
                   <button
                     type="button"
+                    disabled={!isAllRequiredSigned}
                     onClick={handlePrint}
-                    className="px-4 py-2 bg-purple-700 hover:bg-purple-800 text-white font-bold rounded-lg shadow-md flex items-center gap-1.5 cursor-pointer active:scale-95"
+                    title={isAllRequiredSigned ? 'สั่งพิมพ์สัญญา (Print A4)' : 'พิมพ์ได้เฉพาะเมื่อลงนามครบทุกฝ่ายแล้วเท่านั้น'}
+                    className={`px-4 py-2 font-bold rounded-lg shadow-md flex items-center gap-1.5 transition-all ${
+                      isAllRequiredSigned
+                        ? 'bg-purple-700 hover:bg-purple-800 text-white cursor-pointer active:scale-95'
+                        : 'bg-gray-200 text-gray-400 cursor-not-allowed'
+                    }`}
                   >
                     <Printer className="w-4 h-4" />
                     สั่งพิมพ์สัญญา (Print A4)
                   </button>
                 </div>
               </div>
-
-              {signLinks && (
-                <div className="bg-emerald-50 border border-emerald-300 rounded-xl p-3.5 space-y-2 text-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="font-extrabold text-emerald-950">ลิงก์สำหรับส่งให้แต่ละฝ่ายลงนามออนไลน์:</div>
-                    <button
-                      type="button"
-                      onClick={() => setNoWitnessConfirmed(prev => !prev)}
-                      className={`px-2.5 py-1 rounded-md font-bold border transition-all cursor-pointer ${
-                        noWitnessConfirmed
-                          ? 'bg-slate-700 text-white border-slate-700'
-                          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
-                      }`}
-                    >
-                      {noWitnessConfirmed ? '✓ ยืนยันไม่มีพยานลงนามแล้ว' : 'ยืนยันไม่มีพยานลงนาม'}
-                    </button>
-                  </div>
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white p-2 rounded-lg border border-emerald-200">
-                    <div className="truncate">
-                      <span className="font-bold text-purple-800">ผู้ให้เช่า:</span>{' '}
-                      <span className="text-gray-600">{signLinks.lessorUrl}</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleCopyLink(signLinks.lessorUrl, 'ผู้ให้เช่า')}
-                      className="px-3 py-1 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-md shrink-0 cursor-pointer"
-                    >
-                      คัดลอกลิงก์ผู้ให้เช่า
-                    </button>
-                  </div>
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white p-2 rounded-lg border border-emerald-200">
-                    <div className="truncate">
-                      <span className="font-bold text-emerald-800">ผู้เช่า:</span>{' '}
-                      <span className="text-gray-600">{signLinks.tenantUrl}</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleCopyLink(signLinks.tenantUrl, 'ผู้เช่า')}
-                      className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-md shrink-0 cursor-pointer"
-                    >
-                      คัดลอกลิงก์ผู้เช่า
-                    </button>
-                  </div>
-                  {!noWitnessConfirmed && (
-                    <>
-                      {formData.witness1_name?.trim() && (
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white p-2 rounded-lg border border-emerald-200">
-                          <div className="truncate">
-                            <span className="font-bold text-amber-800">พยาน 1 ({formData.witness1_name}):</span>{' '}
-                            <span className="text-gray-600">{signLinks.witness1Url}</span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => handleCopyLink(signLinks.witness1Url, 'พยาน 1')}
-                            className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-md shrink-0 cursor-pointer"
-                          >
-                            คัดลอกลิงก์พยาน 1
-                          </button>
-                        </div>
-                      )}
-                      {formData.witness2_name?.trim() && (
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white p-2 rounded-lg border border-emerald-200">
-                          <div className="truncate">
-                            <span className="font-bold text-amber-800">พยาน 2 ({formData.witness2_name}):</span>{' '}
-                            <span className="text-gray-600">{signLinks.witness2Url}</span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => handleCopyLink(signLinks.witness2Url, 'พยาน 2')}
-                            className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-md shrink-0 cursor-pointer"
-                          >
-                            คัดลอกลิงก์พยาน 2
-                          </button>
-                        </div>
-                      )}
-                    </>
-                  )}
-                </div>
-              )}
 
               {/* Standard Contract Paper Preview (Exact A4 3-Page Match) */}
               <iframe
