@@ -16,7 +16,9 @@ import {
 } from 'lucide-react';
 
 export default function RoomTopBar({ onOpenAddRoom }) {
-  const { selectedMonth, setSelectedMonth, fetchAllRoomData, loading, rooms } = useRoom();
+  const { fetchAllRoomData, loading, rooms } = useRoom();
+  const [showBillingManager, setShowBillingManager] = useState(false);
+  const [invoiceModal, setInvoiceModal] = useState({ isOpen: false, invoice: null, room: null, contract: null, reading: null });
   const { adminUser } = useAuthAdmin();
 
   // Generate recent 12 months for dropdown
@@ -78,21 +80,15 @@ export default function RoomTopBar({ onOpenAddRoom }) {
 
         {/* Actions & Filters */}
         <div className="flex items-center gap-2.5 flex-wrap sm:flex-nowrap justify-between md:justify-end">
-          {/* Month Selector */}
-          <div className="flex items-center gap-1.5 bg-purple-900/80 border border-purple-700 rounded-lg px-2.5 py-1 text-xs text-white">
-            <Calendar className="w-3.5 h-3.5 text-purple-300 shrink-0" />
-            <select
-              value={selectedMonth}
-              onChange={(e) => setSelectedMonth(e.target.value)}
-              className="bg-transparent border-0 text-white font-bold text-xs focus:outline-none cursor-pointer pr-1"
-            >
-              {monthOptions.map(m => (
-                <option key={m.val} value={m.val} className="text-gray-900 bg-white">
-                  {m.label}
-                </option>
-              ))}
-            </select>
-          </div>
+          {/* Billing & Payment Manager Button */}
+          <button
+            type="button"
+            onClick={() => setShowBillingManager(true)}
+            className="flex items-center gap-1.5 bg-amber-500 hover:bg-amber-600 text-white font-black text-xs px-3 py-1.5 rounded-lg shadow-sm transition-all cursor-pointer active:scale-95"
+          >
+            <CreditCard className="w-3.5 h-3.5" />
+            <span>จัดการค่าเช่า & ชำระเงิน</span>
+          </button>
 
           {/* Refresh Data */}
           <button
@@ -126,6 +122,23 @@ export default function RoomTopBar({ onOpenAddRoom }) {
           </a>
         </div>
       </div>
+
+      <RoomBillingManagerModal
+        isOpen={showBillingManager}
+        onClose={() => setShowBillingManager(false)}
+        onOpenInvoice={(invoice, room, contract, reading) => {
+          setInvoiceModal({ isOpen: true, invoice, room, contract, reading });
+        }}
+      />
+
+      <RoomInvoiceModal
+        isOpen={invoiceModal.isOpen}
+        onClose={() => setInvoiceModal({ isOpen: false, invoice: null, room: null, contract: null, reading: null })}
+        invoice={invoiceModal.invoice}
+        room={invoiceModal.room}
+        contract={invoiceModal.contract}
+        reading={invoiceModal.reading}
+      />
     </header>
   );
 }
