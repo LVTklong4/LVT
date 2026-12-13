@@ -54,11 +54,24 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
   const handlePrintReceipt80mm = () => {
     if (!selectedRow?.invoice) return;
     const inv = selectedRow.invoice;
-    const w = window.open('', '_blank', 'width=400,height=650');
+    const w = window.open('', '_blank', 'width=400,height=700');
     if (!w) return;
     const total = Number(inv.total_amount || 0);
     const paid = Number(inv.paid_amount || 0);
     const remaining = Math.max(0, total - paid);
+    const wRate = Number(selectedRow.contract?.water_rate ?? selectedRow.room?.water_rate ?? 18);
+    const eRate = Number(selectedRow.contract?.elec_rate ?? selectedRow.room?.elec_rate ?? 8);
+    const wAmt = Number(inv.water_amount || 0);
+    const eAmt = Number(inv.elec_amount || 0);
+    const wUnits = wRate > 0 ? Math.round((wAmt / wRate) * 10) / 10 : 0;
+    const eUnits = eRate > 0 ? Math.round((eAmt / eRate) * 10) / 10 : 0;
+    const historyHtml = (txns || []).map((t, idx) => `
+      <div class="row" style="font-size:10px;">
+        <span>${idx + 1}. ${String(t.created_at || '').slice(0, 10)} (${t.payment_method === 'cash' ? 'สด' : 'โอน'})</span>
+        <span>${Number(t.amount || 0).toLocaleString()}.00</span>
+      </div>
+    `).join('');
+
     w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>ใบเสร็จรับเงิน</title>
       <style>@page{size:80mm auto;margin:4mm;}body{font-family:sans-serif;font-size:12px;width:72mm;margin:0 auto;color:#111;}
       .c{text-align:center;}.b{font-weight:bold;}.row{display:flex;justify-content:space-between;margin:3px 0;}
@@ -72,12 +85,13 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
       <div class="row"><span>งวดเดือน:</span><span>${formatShortThaiMonth(inv.billing_month)}</span></div>
       <hr/>
       <div class="row"><span>ค่าเช่าห้อง</span><span>${Number(inv.rent_amount || 0).toLocaleString()}.00</span></div>
-      <div class="row"><span>ค่าน้ำประปา</span><span>${Number(inv.water_amount || 0).toLocaleString()}.00</span></div>
-      <div class="row"><span>ค่าไฟฟ้า</span><span>${Number(inv.elec_amount || 0).toLocaleString()}.00</span></div>
+      <div class="row"><span>ค่าน้ำ (${wUnits} หน่วย × ${wRate} บ.)</span><span>${wAmt.toLocaleString()}.00</span></div>
+      <div class="row"><span>ค่าไฟ (${eUnits} หน่วย × ${eRate} บ.)</span><span>${eAmt.toLocaleString()}.00</span></div>
       <hr/>
       <div class="row b"><span>ยอดรวมบิล</span><span>${total.toLocaleString()}.00 บ.</span></div>
       <div class="row b" style="color:#047857;"><span>ชำระแล้ว</span><span>${paid.toLocaleString()}.00 บ.</span></div>
       <div class="row b"><span>คงเหลือ</span><span>${remaining.toLocaleString()}.00 บ.</span></div>
+      ${historyHtml ? `<hr/><div class="b" style="font-size:10px;margin-bottom:3px;">ประวัติการชำระเงิน:</div>${historyHtml}` : ''}
       <hr/>
       <div class="c" style="font-size:10px;margin-top:8px;">ขอบคุณที่ใช้บริการ</div>
       <script>window.onload=()=>{window.print();}</script></body></html>`);
