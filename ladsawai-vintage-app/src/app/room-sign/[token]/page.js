@@ -99,10 +99,6 @@ export default function RoomSignPage() {
   const isWitness = role === 'witness1' || role === 'witness2';
 
   const handleSubmitSignature = async () => {
-    if (isWitness && !witnessNameInput.trim()) {
-      alert('กรุณากรอกชื่อ-นามสกุลพยานก่อนกดยืนยันครับ');
-      return;
-    }
     if (!hasDrawn) {
       alert('กรุณาเซ็นชื่อในช่องด้านบนก่อนกดยืนยันครับ');
       return;
