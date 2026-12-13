@@ -220,18 +220,6 @@ export default function RoomSignPage() {
             </div>
           ) : (
             <div className="space-y-3">
-              {isWitness && (
-                <div className="space-y-1">
-                  <label className="font-bold text-stone-800 block">ชื่อ-นามสกุลพยาน *</label>
-                  <input
-                    type="text"
-                    value={witnessNameInput}
-                    onChange={(e) => setWitnessNameInput(e.target.value)}
-                    placeholder="กรอกชื่อ-นามสกุลพยาน"
-                    className="w-full p-2.5 border border-stone-300 rounded-xl bg-white font-bold text-sm text-stone-900 focus:outline-none focus:ring-2 focus:ring-red-500"
-                  />
-                </div>
-              )}
               <div className="flex items-center justify-between">
                 <label className="font-extrabold text-stone-800 flex items-center gap-1.5">
                   <PenTool className="w-4 h-4 text-red-600" />
