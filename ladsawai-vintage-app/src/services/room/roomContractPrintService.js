@@ -76,10 +76,6 @@ export function generateRoomContractHTML(contract = {}) {
     }
     .page {
       width: 100%;
-      page-break-after: always;
-    }
-    .page:last-child {
-      page-break-after: auto;
     }
     .banner {
       background: #dc2626;
