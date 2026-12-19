@@ -29,7 +29,7 @@ import {
   Store
 } from 'lucide-react';
 
-export default function RoomContractModal({ isOpen, onClose, room, existingContract = null }) {
+export default function RoomContractModal({ isOpen, onClose, room, existingContract = null, autoRenew = false }) {
   const { createContract, terminateContract, showToast, showConfirm } = useRoom();
   const { adminUser } = useAuthAdmin();
 
@@ -40,6 +40,7 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
   const [error, setError] = useState('');
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [isEditing, setIsEditing] = useState(!existingContract);
+  const [isRenewing, setIsRenewing] = useState(false);
   const [showSignLinksModal, setShowSignLinksModal] = useState(false);
   const [noWitnessConfirmed, setNoWitnessConfirmed] = useState(false);
 
@@ -71,6 +72,20 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
       const defaultRent = room.rent_price || (defaultSize === '6 เมตร' ? 5000 : 3500);
 
       if (existingContract) {
+        let nextStartDate = existingContract.start_date || new Date().toISOString().split('T')[0];
+        let nextEndDate = existingContract.end_date || '';
+        if (autoRenew) {
+          const baseEnd = existingContract.end_date
+            ? new Date(`${String(existingContract.end_date).split('T')[0]}T00:00:00`)
+            : new Date();
+          const nextStart = new Date(baseEnd);
+          nextStart.setDate(nextStart.getDate() + 1);
+          const nextEnd = new Date(nextStart);
+          nextEnd.setFullYear(nextEnd.getFullYear() + 1);
+          nextEnd.setDate(nextEnd.getDate() - 1);
+          nextStartDate = nextStart.toISOString().split('T')[0];
+          nextEndDate = nextEnd.toISOString().split('T')[0];
+        }
         setFormData({
           room_id: room.id,
           room_no: room.room_no,
@@ -82,8 +97,8 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
           email: existingContract.email || '',
           address: existingContract.address || '',
           id_card_photo_url: existingContract.id_card_photo_url || '',
-          start_date: existingContract.start_date || new Date().toISOString().split('T')[0],
-          end_date: existingContract.end_date || '',
+          start_date: nextStartDate,
+          end_date: nextEndDate,
           rent_amount: existingContract.rent_amount || defaultRent,
           deposit_amount: existingContract.deposit_amount || defaultRent,
           damage_deposit: existingContract.damage_deposit ?? existingContract.deposit_amount ?? defaultRent,
@@ -127,11 +142,12 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
     }
     setError('');
     setSmartCardStatus('');
-    setIsEditing(!existingContract);
+    setIsRenewing(Boolean(autoRenew && existingContract));
+    setIsEditing(!existingContract || Boolean(autoRenew && existingContract));
     setSaveSuccess(false);
     setActiveTab('form');
     setSignLinks(null);
-  }, [room, existingContract, isOpen]);
+  }, [room, existingContract, isOpen, autoRenew]);
 
   const [signLinks, setSignLinks] = useState(null);
   const [generatingLinks, setGeneratingLinks] = useState(false);
@@ -188,10 +204,12 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
     try {
       await createContract({
         ...formData,
+        renew_from_contract_id: isRenewing && existingContract?.id ? existingContract.id : null,
         created_by: adminUser?.name || 'Admin'
       });
       setSaveSuccess(true);
       setIsEditing(false);
+      setIsRenewing(false);
     } catch (err) {
       setError(err.message || 'เกิดข้อผิดพลาดในการบันทึกสัญญา');
     } finally {
@@ -269,7 +287,7 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
     (!needsW1 || existingContract?.witness1_signature) &&
     (!needsW2 || existingContract?.witness2_signature)
   );
-  const isFormLocked = Boolean((existingContract?.id || saveSuccess) && !isEditing) || hasAnySignature;
+  const isFormLocked = !isRenewing && (Boolean((existingContract?.id || saveSuccess) && !isEditing) || hasAnySignature);
 
   const canRenew = (() => {
     if (!existingContract?.end_date) return false;
@@ -291,6 +309,9 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
       start_date: nextStart.toISOString().split('T')[0],
       end_date: nextEnd.toISOString().split('T')[0]
     }));
+    setIsRenewing(true);
+    setIsEditing(true);
+    setSaveSuccess(false);
     setActiveTab('form');
   };
 
@@ -328,6 +349,12 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
             <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 flex items-center gap-2 font-medium">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
+            </div>
+          )}
+          {isRenewing && (
+            <div className="mb-4 p-3 bg-amber-50 border border-amber-300 rounded-xl text-amber-900 flex items-center gap-2 font-bold">
+              <Sparkles className="w-4 h-4 shrink-0 text-amber-600" />
+              <span>โหมดต่อสัญญาเช่าฉบับใหม่ (1 ปี) — ระบบกรอกวันเริ่ม-วันสิ้นสุดรอบถัดไปให้อัตโนมัติ ตรวจสอบข้อมูลแล้วกดบันทึกเพื่อสร้างสัญญาใหม่</span>
             </div>
           )}
           {saveSuccess && (

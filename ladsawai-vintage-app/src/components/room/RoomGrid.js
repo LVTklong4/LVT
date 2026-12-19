@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useRoom } from '@/context/RoomContext';
 import {
   Building,
@@ -21,21 +21,30 @@ import {
   ShieldCheck,
   Store,
   Filter,
-  History
+  History,
+  Camera,
+  BellRing
 } from 'lucide-react';
 import RoomContractModal from './RoomContractModal';
 import RoomInvoiceModal from './RoomInvoiceModal';
 import RoomAddEditModal from './RoomAddEditModal';
 import RoomPaymentHistoryModal from './RoomPaymentHistoryModal';
+import RoomExpiryAlertsPanel from './RoomExpiryAlertsPanel';
+import RoomQuickMeterModal from './RoomQuickMeterModal';
+import RoomMeterPhotoLightbox from './RoomMeterPhotoLightbox';
+import { extractMeterPhotos } from '@/services/room/roomMeterPhotoService';
+import { evaluateContractExpiry, formatThaiDate } from '@/services/room/roomContractExpiryService';
 
 export default function RoomGrid() {
-  const { rooms, contracts, meterReadings, invoices, selectedMonth, generateInvoice } = useRoom();
+  const { rooms, contracts, meterReadings, invoices, contractAlertLogs, selectedMonth } = useRoom();
 
-  const [contractModal, setContractModal] = useState({ isOpen: false, room: null, contract: null });
+  const [contractModal, setContractModal] = useState({ isOpen: false, room: null, contract: null, autoRenew: false });
   const [invoiceModal, setInvoiceModal] = useState({ isOpen: false, invoice: null, room: null, contract: null, reading: null });
   const [historyModal, setHistoryModal] = useState({ isOpen: false, room: null, contract: null });
   const [editRoomModal, setEditRoomModal] = useState({ isOpen: false, room: null });
-  const [sizeFilter, setSizeFilter] = useState('all'); // 'all', '3m', '6m'
+  const [quickMeterModal, setQuickMeterModal] = useState({ isOpen: false, room: null, contract: null, reading: null, invoice: null });
+  const [lightboxState, setLightboxState] = useState({ isOpen: false, room: null, reading: null, contract: null, invoice: null });
+  const [sizeFilter, setSizeFilter] = useState('all'); // 'all', '3m', '6m', 'expiring'
 
   // Filter or map contracts to rooms
   const getRoomContract = (room) => {
@@ -61,19 +70,39 @@ export default function RoomGrid() {
     .filter(i => i.payment_status === 'paid')
     .reduce((sum, i) => sum + (parseFloat(i.total_amount) || 0), 0);
 
-  // Filter rooms by container size
+  const expiringRoomIds = useMemo(() => {
+    const ids = new Set();
+    rooms.forEach((r) => {
+      const c = contracts.find(ct => (ct.room_id === r.id || ct.room_no === r.room_no) && ct.status === 'active');
+      if (c && evaluateContractExpiry(c, r, contractAlertLogs)) {
+        ids.add(r.id);
+      }
+    });
+    return ids;
+  }, [rooms, contracts, contractAlertLogs]);
+
+  // Filter rooms by container size or expiring status
   const filteredRooms = rooms.filter(r => {
     const is6m = r.container_size === '6 เมตร' || r.room_no >= '52/34-09';
     if (sizeFilter === '3m') return !is6m;
     if (sizeFilter === '6m') return is6m;
+    if (sizeFilter === 'expiring') return expiringRoomIds.has(r.id);
     return true;
   });
 
   const count3m = rooms.filter(r => r.container_size === '3 เมตร' || r.room_no < '52/34-09').length;
   const count6m = rooms.filter(r => r.container_size === '6 เมตร' || r.room_no >= '52/34-09').length;
+  const countExpiring = expiringRoomIds.size;
 
   return (
     <div className="space-y-6">
+      {/* Contract Expiry Alerts Panel (90 / 60 / 30 / 20 / 15 / 7 Days) */}
+      <RoomExpiryAlertsPanel
+        onRenewContract={(room, contract) => {
+          if (room) setContractModal({ isOpen: true, room, contract, autoRenew: true });
+        }}
+      />
+
       {/* Metrics Summary Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
         <div className="bg-white p-4 rounded-2xl shadow-xs border border-purple-100 flex items-center justify-between">
@@ -91,7 +120,7 @@ export default function RoomGrid() {
 
         <div className="bg-white p-4 rounded-2xl shadow-xs border border-purple-100 flex items-center justify-between">
           <div>
-            <div className="text-[11px] font-bold text-gray-500">อัตราการเช่า (Occupancy)</div>
+            <div className="text-[11px] font-bold text-gray-500">อัตราการเช่า</div>
             <div className="text-xl sm:text-2xl font-black text-purple-900 mt-0.5">
               {totalRooms > 0 ? `${Math.round((occupiedRooms / totalRooms) * 100)}%` : '0%'}
             </div>
@@ -140,11 +169,11 @@ export default function RoomGrid() {
         <div className="flex items-center gap-2">
           <Filter className="w-4 h-4 text-purple-700 shrink-0" />
           <span className="text-xs font-bold text-gray-700">ขนาดห้องเช่า:</span>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 flex-wrap">
             <button
               type="button"
               onClick={() => setSizeFilter('all')}
-              className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 sizeFilter === 'all'
                   ? 'bg-purple-700 text-white shadow-xs'
                   : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
@@ -155,7 +184,7 @@ export default function RoomGrid() {
             <button
               type="button"
               onClick={() => setSizeFilter('3m')}
-              className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 sizeFilter === '3m'
                   ? 'bg-purple-700 text-white shadow-xs'
                   : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
@@ -166,13 +195,27 @@ export default function RoomGrid() {
             <button
               type="button"
               onClick={() => setSizeFilter('6m')}
-              className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 sizeFilter === '6m'
                   ? 'bg-purple-700 text-white shadow-xs'
                   : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
               }`}
             >
               ขนาด 6 เมตร ({count6m})
+            </button>
+            <button
+              type="button"
+              onClick={() => setSizeFilter('expiring')}
+              className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer inline-flex items-center gap-1 ${
+                sizeFilter === 'expiring'
+                  ? 'bg-red-600 text-white shadow-xs'
+                  : countExpiring > 0
+                  ? 'bg-amber-100 text-amber-950 hover:bg-amber-200'
+                  : 'bg-gray-100 text-gray-400 hover:bg-gray-200'
+              }`}
+            >
+              <BellRing className="w-3.5 h-3.5" />
+              <span>ใกล้หมดสัญญา ({countExpiring})</span>
             </button>
           </div>
         </div>
@@ -211,6 +254,8 @@ export default function RoomGrid() {
             const isOccupied = room.status === 'occupied' || Boolean(contract);
             const isAvailable = !isOccupied && room.status !== 'maintenance';
             const containerSize = room.container_size || (room.room_no >= '52/34-09' ? '6 เมตร' : '3 เมตร');
+            const expiryInfo = contract ? evaluateContractExpiry(contract, room, contractAlertLogs) : null;
+            const meterPhotos = extractMeterPhotos(reading);
 
             return (
               <div
@@ -296,26 +341,80 @@ export default function RoomGrid() {
                         </div>
 
                         <div className="text-right shrink-0">
-                          <span className="text-[9px] text-gray-400 block">เริ่มสัญญา</span>
-                          <span className="text-[10px] font-bold text-gray-700 font-mono">{contract.start_date}</span>
+                          <span className="text-[9px] text-gray-400 block">สิ้นสุดสัญญา</span>
+                          <span className={`text-[10px] font-bold font-mono ${expiryInfo ? 'text-red-700' : 'text-gray-700'}`}>
+                            {contract.end_date ? formatThaiDate(contract.end_date) : contract.start_date}
+                          </span>
                         </div>
                       </div>
+
+                      {/* Expiry Alert Strip on Room Card */}
+                      {expiryInfo && (
+                        <div className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-bold flex items-center justify-between gap-2 ${
+                          expiryInfo.severity === 'expired' || expiryInfo.severity === 'critical'
+                            ? 'bg-red-50 border-red-200 text-red-800'
+                            : expiryInfo.severity === 'high'
+                            ? 'bg-orange-50 border-orange-200 text-orange-800'
+                            : expiryInfo.severity === 'medium' || expiryInfo.severity === 'notice'
+                            ? 'bg-amber-50 border-amber-200 text-amber-900'
+                            : 'bg-sky-50 border-sky-200 text-sky-900'
+                        }`}>
+                          <span className="flex items-center gap-1 min-w-0 truncate">
+                            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                            <span className="truncate">{expiryInfo.badgeText}</span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setContractModal({ isOpen: true, room, contract, autoRenew: true })}
+                            className="px-2 py-0.5 rounded-md bg-white/90 hover:bg-white border border-current text-[10px] font-black shrink-0 cursor-pointer"
+                          >
+                            ต่อสัญญา
+                          </button>
+                        </div>
+                      )}
 
                       {/* Meter & Bill Status for Selected Month */}
                       <div className="grid grid-cols-2 gap-2 text-[11px]">
                         {/* Meter status */}
-                        <div className="p-2 rounded-lg bg-gray-50 border border-gray-200">
-                          <div className="text-[10px] text-gray-500 font-semibold mb-0.5">มิเตอร์ {selectedMonth}</div>
+                        <div className="p-2 rounded-lg bg-gray-50 border border-gray-200 space-y-1">
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-[10px] text-gray-500 font-semibold">มิเตอร์ {selectedMonth}</span>
+                            <button
+                              type="button"
+                              onClick={() => setQuickMeterModal({ isOpen: true, room, contract, reading, invoice })}
+                              title="จดมิเตอร์ / ถ่ายรูปหน้าปัดมิเตอร์"
+                              className="px-1.5 py-0.5 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 text-[10px] font-bold inline-flex items-center gap-0.5 cursor-pointer"
+                            >
+                              <Camera className="w-3 h-3" />
+                              <span>{reading ? 'รูป' : 'จด'}</span>
+                            </button>
+                          </div>
                           {reading ? (
-                            <div className="text-emerald-700 font-bold flex items-center gap-1">
-                              <CheckCircle className="w-3.5 h-3.5" />
-                              <span>จดแล้ว (฿{(reading.water_amount + reading.elec_amount).toLocaleString()})</span>
+                            <div className="space-y-1">
+                              <div className="text-emerald-700 font-bold flex items-center gap-1">
+                                <CheckCircle className="w-3.5 h-3.5 shrink-0" />
+                                <span className="truncate">จดแล้ว (฿{((reading.water_amount || 0) + (reading.elec_amount || 0)).toLocaleString()})</span>
+                              </div>
+                              {meterPhotos.count > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => setLightboxState({ isOpen: true, room, reading, contract, invoice })}
+                                  className="text-[10px] font-bold text-blue-700 hover:text-blue-900 underline inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                  <Camera className="w-3 h-3" />
+                                  <span>ดูรูปมิเตอร์ ({meterPhotos.count}/2)</span>
+                                </button>
+                              )}
                             </div>
                           ) : (
-                            <div className="text-amber-600 font-bold flex items-center gap-1">
-                              <Clock className="w-3.5 h-3.5" />
+                            <button
+                              type="button"
+                              onClick={() => setQuickMeterModal({ isOpen: true, room, contract, reading, invoice })}
+                              className="text-amber-600 hover:text-amber-800 font-bold flex items-center gap-1 cursor-pointer"
+                            >
+                              <Clock className="w-3.5 h-3.5 shrink-0" />
                               <span>ยังไม่จดมิเตอร์</span>
-                            </div>
+                            </button>
                           )}
                         </div>
 
@@ -354,20 +453,30 @@ export default function RoomGrid() {
                       {/* View Contract Info */}
                       <button
                         type="button"
-                        onClick={() => setContractModal({ isOpen: true, room, contract })}
-                        className="flex-1 py-2 px-3 bg-white hover:bg-purple-50 text-purple-900 border border-purple-200 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer active:scale-95"
+                        onClick={() => setContractModal({ isOpen: true, room, contract, autoRenew: false })}
+                        className="flex-1 min-h-[40px] py-2 px-2.5 bg-white hover:bg-purple-50 text-purple-900 border border-purple-200 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1 shadow-2xs cursor-pointer active:scale-95"
                       >
-                        <FileText className="w-3.5 h-3.5 text-purple-600" />
-                        <span>ดูข้อมูล</span>
+                        <FileText className="w-3.5 h-3.5 text-purple-600 shrink-0" />
+                        <span>สัญญา</span>
+                      </button>
+
+                      {/* Quick Meter & Photo Capture */}
+                      <button
+                        type="button"
+                        onClick={() => setQuickMeterModal({ isOpen: true, room, contract, reading, invoice })}
+                        className="flex-1 min-h-[40px] py-2 px-2.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1 shadow-sm cursor-pointer active:scale-95"
+                      >
+                        <Camera className="w-3.5 h-3.5 shrink-0" />
+                        <span>มิเตอร์</span>
                       </button>
 
                       {/* Unified Payment & Invoice Modal */}
                       <button
                         type="button"
                         onClick={() => setHistoryModal({ isOpen: true, room, contract })}
-                        className="flex-1 py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-sm cursor-pointer active:scale-95"
+                        className="flex-1 min-h-[40px] py-2 px-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1 shadow-sm cursor-pointer active:scale-95"
                       >
-                        <CreditCard className="w-3.5 h-3.5" />
+                        <CreditCard className="w-3.5 h-3.5 shrink-0" />
                         <span>ชำระเงิน</span>
                       </button>
                     </>
@@ -391,9 +500,10 @@ export default function RoomGrid() {
       {/* Modals */}
       <RoomContractModal
         isOpen={contractModal.isOpen}
-        onClose={() => setContractModal({ isOpen: false, room: null, contract: null })}
+        onClose={() => setContractModal({ isOpen: false, room: null, contract: null, autoRenew: false })}
         room={contractModal.room}
         existingContract={contractModal.contract}
+        autoRenew={contractModal.autoRenew}
       />
 
       <RoomInvoiceModal
@@ -417,12 +527,44 @@ export default function RoomGrid() {
         room={historyModal.room}
         contract={historyModal.contract}
         onSelectInvoice={(inv) => {
+          const invReading = meterReadings.find(
+            (m) => m.room_id === historyModal.room?.id && m.billing_month === inv.billing_month
+          ) || null;
           setInvoiceModal({
             isOpen: true,
             invoice: inv,
             room: historyModal.room,
             contract: historyModal.contract,
-            reading: null
+            reading: invReading
+          });
+        }}
+      />
+
+      <RoomQuickMeterModal
+        isOpen={quickMeterModal.isOpen}
+        onClose={() => setQuickMeterModal({ isOpen: false, room: null, contract: null, reading: null, invoice: null })}
+        room={quickMeterModal.room}
+        contract={quickMeterModal.contract}
+        reading={quickMeterModal.reading}
+        invoice={quickMeterModal.invoice}
+        billingMonth={selectedMonth}
+      />
+
+      <RoomMeterPhotoLightbox
+        isOpen={lightboxState.isOpen}
+        onClose={() => setLightboxState({ isOpen: false, room: null, reading: null, contract: null, invoice: null })}
+        room={lightboxState.room}
+        reading={lightboxState.reading}
+        billingMonth={selectedMonth}
+        onEditPhotos={() => {
+          const target = lightboxState;
+          setLightboxState({ isOpen: false, room: null, reading: null, contract: null, invoice: null });
+          setQuickMeterModal({
+            isOpen: true,
+            room: target.room,
+            contract: target.contract,
+            reading: target.reading,
+            invoice: target.invoice
           });
         }}
       />

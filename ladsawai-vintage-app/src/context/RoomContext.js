@@ -30,6 +30,8 @@ export function RoomProvider({ children }) {
   const [contracts, setContracts] = useState([]);
   const [meterReadings, setMeterReadings] = useState([]);
   const [invoices, setInvoices] = useState([]);
+  const [contractAlertLogs, setContractAlertLogs] = useState([]);
+  const [alertsExpanded, setAlertsExpanded] = useState(true);
   const [loading, setLoading] = useState(true);
   const [toastInfo, setToastInfo] = useState(null);
   const [confirmInfo, setConfirmInfo] = useState(null);
@@ -92,12 +94,21 @@ export function RoomProvider({ children }) {
   const fetchAllRoomData = useCallback(async () => {
     setLoading(true);
     try {
-      const [roomsRes, contractsRes, metersRes, invoicesRes] = await Promise.all([
+      const meterColsFull = 'id, room_id, contract_id, billing_month, reading_date, prev_water, curr_water, used_water, water_rate, water_amount, prev_elec, curr_elec, used_elec, elec_rate, elec_amount, meter_photo_url, water_photo_url, elec_photo_url, recorded_by, created_at';
+      const meterColsFallback = 'id, room_id, contract_id, billing_month, reading_date, prev_water, curr_water, used_water, water_rate, water_amount, prev_elec, curr_elec, used_elec, elec_rate, elec_amount, meter_photo_url, recorded_by, created_at';
+
+      const [roomsRes, contractsRes, metersResInitial, invoicesRes, alertsRes] = await Promise.all([
         supabase.from('rooms').select('id, room_no, floor, building, container_size, room_type, rent_price, water_rate, elec_rate, status, note, created_at, updated_at').order('room_no', { ascending: true }),
         supabase.from('room_contracts').select('*').order('created_at', { ascending: false }),
-        supabase.from('room_meter_readings').select('id, room_id, contract_id, billing_month, reading_date, prev_water, curr_water, used_water, water_rate, water_amount, prev_elec, curr_elec, used_elec, elec_rate, elec_amount, recorded_by, created_at').order('reading_date', { ascending: false }),
-        supabase.from('room_invoices').select('id, invoice_no, room_id, contract_id, billing_month, issue_date, due_date, rent_amount, water_amount, elec_amount, common_fee, other_fees, discount, total_amount, paid_amount, payment_status, payment_method, payment_date, bank_account, note, created_at, updated_at').order('created_at', { ascending: false })
+        supabase.from('room_meter_readings').select(meterColsFull).order('reading_date', { ascending: false }),
+        supabase.from('room_invoices').select('id, invoice_no, room_id, contract_id, billing_month, issue_date, due_date, rent_amount, water_amount, elec_amount, common_fee, other_fees, discount, total_amount, paid_amount, payment_status, payment_method, payment_date, bank_account, note, created_at, updated_at').order('created_at', { ascending: false }),
+        supabase.from('room_contract_alert_logs').select('id, contract_id, room_id, milestone_days, channel, notified_by, note, notified_at').order('notified_at', { ascending: false })
       ]);
+
+      let metersRes = metersResInitial;
+      if (metersRes.error && /column|does not exist|42703/i.test(String(metersRes.error.message || ''))) {
+        metersRes = await supabase.from('room_meter_readings').select(meterColsFallback).order('reading_date', { ascending: false });
+      }
 
       if (roomsRes.error) console.error('Error fetching rooms:', roomsRes.error.message);
       if (contractsRes.error) console.error('Error fetching room_contracts:', contractsRes.error.message);
@@ -108,6 +119,7 @@ export function RoomProvider({ children }) {
       setContracts(contractsRes.data || []);
       setMeterReadings(metersRes.data || []);
       setInvoices(invoicesRes.data || []);
+      setContractAlertLogs(!alertsRes.error && alertsRes.data ? alertsRes.data : []);
     } catch (err) {
       console.error('Error fetching room PMS data:', err);
     } finally {
@@ -259,6 +271,18 @@ export function RoomProvider({ children }) {
       newContract.id = insertedRow.id;
     }
 
+    // If renewing from a previous contract, mark old contract as 'renewed'
+    if (contractData.renew_from_contract_id && contractData.renew_from_contract_id !== newContract.id) {
+      try {
+        await supabase
+          .from('room_contracts')
+          .update({ status: 'renewed', updated_at: new Date().toISOString() })
+          .eq('id', contractData.renew_from_contract_id);
+      } catch (e) {
+        console.warn('Could not mark previous contract renewed:', e.message);
+      }
+    }
+
     // Update room status to occupied
     await updateRoom(contractData.room_id, {
       status: 'occupied',
@@ -266,7 +290,13 @@ export function RoomProvider({ children }) {
     });
 
     setContracts(prev => {
-      const next = [newContract, ...prev];
+      const updatedOld = prev.map(c =>
+        contractData.renew_from_contract_id && c.id === contractData.renew_from_contract_id && c.id !== newContract.id
+          ? { ...c, status: 'renewed' }
+          : c
+      );
+      const withoutDup = updatedOld.filter(c => c.id !== newContract.id);
+      const next = [newContract, ...withoutDup];
       setLocal(STORAGE_KEYS.CONTRACTS, next);
       return next;
     });
@@ -298,40 +328,71 @@ export function RoomProvider({ children }) {
 
   // --- Meter Reading Actions ---
   const saveMeterReading = async (reading) => {
-    const usedWater = Math.max(0, (parseFloat(reading.curr_water) || 0) - (parseFloat(reading.prev_water) || 0));
+    const prevWater = parseFloat(reading.prev_water ?? reading.water_prev) || 0;
+    const currWater = parseFloat(reading.curr_water ?? reading.water_curr) || 0;
+    const usedWater = Math.max(0, currWater - prevWater);
     const waterRate = parseFloat(reading.water_rate) || 18;
-    const waterAmount = usedWater * waterRate;
+    const waterAmount = Math.round(usedWater * waterRate * 100) / 100;
 
-    const usedElec = Math.max(0, (parseFloat(reading.curr_elec) || 0) - (parseFloat(reading.prev_elec) || 0));
+    const prevElec = parseFloat(reading.prev_elec ?? reading.elec_prev) || 0;
+    const currElec = parseFloat(reading.curr_elec ?? reading.elec_curr) || 0;
+    const usedElec = Math.max(0, currElec - prevElec);
     const elecRate = parseFloat(reading.elec_rate) || 8;
-    const elecAmount = usedElec * elecRate;
+    const elecAmount = Math.round(usedElec * elecRate * 100) / 100;
+
+    const waterPhotoUrl = reading.water_photo_url ?? null;
+    const elecPhotoUrl = reading.elec_photo_url ?? null;
+    const packedPhotoFallback =
+      waterPhotoUrl || elecPhotoUrl
+        ? JSON.stringify({ water: waterPhotoUrl, elec: elecPhotoUrl })
+        : (reading.meter_photo_url || null);
+
+    const existingReading = meterReadings.find(
+      (r) => r.room_id === reading.room_id && r.billing_month === reading.billing_month
+    );
 
     const newReading = {
-      id: generateSafeId(),
+      id: existingReading?.id || generateSafeId(),
       room_id: reading.room_id,
-      contract_id: reading.contract_id || null,
+      contract_id: reading.contract_id || existingReading?.contract_id || null,
       billing_month: reading.billing_month,
       reading_date: reading.reading_date || new Date().toISOString().split('T')[0],
-      prev_water: parseFloat(reading.prev_water) || 0,
-      curr_water: parseFloat(reading.curr_water) || 0,
+      prev_water: prevWater,
+      curr_water: currWater,
       used_water: usedWater,
       water_rate: waterRate,
       water_amount: waterAmount,
-      prev_elec: parseFloat(reading.prev_elec) || 0,
-      curr_elec: parseFloat(reading.curr_elec) || 0,
+      prev_elec: prevElec,
+      curr_elec: currElec,
       used_elec: usedElec,
       elec_rate: elecRate,
       elec_amount: elecAmount,
-      meter_photo_url: reading.meter_photo_url || null,
+      meter_photo_url: packedPhotoFallback,
+      water_photo_url: waterPhotoUrl,
+      elec_photo_url: elecPhotoUrl,
       recorded_by: reading.recorded_by || 'Admin',
-      created_at: new Date().toISOString()
+      created_at: existingReading?.created_at || new Date().toISOString()
+    };
+
+    const writeDb = async (payload) => {
+      if (existingReading?.id) {
+        const { id, created_at, ...updateFields } = payload;
+        return supabase.from('room_meter_readings').update(updateFields).eq('id', existingReading.id);
+      }
+      return supabase.from('room_meter_readings').insert([payload]);
     };
 
     try {
-      const { error } = await supabase.from('room_meter_readings').insert([newReading]);
+      let { error } = await writeDb(newReading);
+      if (error && /column|does not exist|42703/i.test(String(error.message || ''))) {
+        const { water_photo_url, elec_photo_url, ...legacyPayload } = newReading;
+        const retryRes = await writeDb(legacyPayload);
+        error = retryRes.error;
+      }
       if (error) throw error;
     } catch (e) {
-      console.warn('Falling back to local storage for meter reading:', e.message);
+      console.warn('Error saving meter reading to Supabase:', e.message);
+      throw new Error(`บันทึกเลขมิเตอร์ลงฐานข้อมูลไม่สำเร็จ: ${e.message}`);
     }
 
     setMeterReadings(prev => {
@@ -342,6 +403,90 @@ export function RoomProvider({ children }) {
     });
 
     return { success: true, reading: newReading };
+  };
+
+  const updateMeterPhotos = async (readingId, { water_photo_url = null, elec_photo_url = null } = {}) => {
+    if (!readingId) return { success: false };
+    const packed = water_photo_url || elec_photo_url
+      ? JSON.stringify({ water: water_photo_url, elec: elec_photo_url })
+      : null;
+
+    let { error } = await supabase
+      .from('room_meter_readings')
+      .update({ water_photo_url, elec_photo_url, meter_photo_url: packed })
+      .eq('id', readingId);
+
+    if (error && /column|does not exist|42703/i.test(String(error.message || ''))) {
+      const retry = await supabase
+        .from('room_meter_readings')
+        .update({ meter_photo_url: packed })
+        .eq('id', readingId);
+      error = retry.error;
+    }
+    if (error) {
+      throw new Error(`อัปเดตรูปมิเตอร์ไม่สำเร็จ: ${error.message}`);
+    }
+
+    setMeterReadings(prev =>
+      prev.map(r =>
+        r.id === readingId
+          ? { ...r, water_photo_url, elec_photo_url, meter_photo_url: packed }
+          : r
+      )
+    );
+    return { success: true };
+  };
+
+  // --- Contract Expiry Alert Log Actions ---
+  const logContractExpiryAlert = async ({ contract_id, room_id = null, milestone_days, channel = 'manual', notified_by = 'Admin', note = '' }) => {
+    const payload = {
+      contract_id,
+      room_id,
+      milestone_days: Number(milestone_days),
+      channel,
+      notified_by,
+      note,
+      notified_at: new Date().toISOString()
+    };
+
+    const { data, error } = await supabase
+      .from('room_contract_alert_logs')
+      .upsert([payload], { onConflict: 'contract_id,milestone_days' })
+      .select()
+      .single();
+
+    if (error) {
+      if (/relation|does not exist|42P01/i.test(String(error.message || ''))) {
+        throw new Error('ยังไม่พบตาราง room_contract_alert_logs กรุณารันไฟล์ SQL 20261219_room_meter_photos_and_alerts.sql บน Supabase ก่อน');
+      }
+      throw new Error(`บันทึกสถานะการแจ้งเตือนไม่สำเร็จ: ${error.message}`);
+    }
+
+    const saved = data || { id: generateSafeId(), ...payload };
+    setContractAlertLogs(prev => {
+      const filtered = prev.filter(
+        l => !(l.contract_id === contract_id && Number(l.milestone_days) === Number(milestone_days))
+      );
+      return [saved, ...filtered];
+    });
+    return { success: true, log: saved };
+  };
+
+  const unlogContractExpiryAlert = async (contract_id, milestone_days) => {
+    const { error } = await supabase
+      .from('room_contract_alert_logs')
+      .delete()
+      .eq('contract_id', contract_id)
+      .eq('milestone_days', Number(milestone_days));
+
+    if (error) {
+      throw new Error(`ยกเลิกสถานะการแจ้งเตือนไม่สำเร็จ: ${error.message}`);
+    }
+
+    setContractAlertLogs(prev =>
+      prev.filter(l => !(l.contract_id === contract_id && Number(l.milestone_days) === Number(milestone_days)))
+    );
+    return { success: true };
   };
 
   // --- Invoice Actions ---
@@ -356,13 +501,17 @@ export function RoomProvider({ children }) {
     const discount = parseFloat(invoiceData.discount) || 0;
     const totalAmount = (rentAmount + waterAmount + elecAmount + commonFee + otherFees) - discount;
 
+    const existingInv = invoices.find(
+      (i) => i.room_id === invoiceData.room_id && i.billing_month === invoiceData.billing_month
+    );
+
     const newInvoice = {
-      id: generateSafeId(),
-      invoice_no: invNo,
+      id: existingInv?.id || generateSafeId(),
+      invoice_no: existingInv?.invoice_no || invNo,
       room_id: invoiceData.room_id,
-      contract_id: invoiceData.contract_id || null,
+      contract_id: invoiceData.contract_id || existingInv?.contract_id || null,
       billing_month: invoiceData.billing_month,
-      issue_date: invoiceData.issue_date || new Date().toISOString().split('T')[0],
+      issue_date: invoiceData.issue_date || existingInv?.issue_date || new Date().toISOString().split('T')[0],
       due_date: invoiceData.due_date,
       rent_amount: rentAmount,
       water_amount: waterAmount,
@@ -371,16 +520,23 @@ export function RoomProvider({ children }) {
       other_fees: otherFees,
       discount: discount,
       total_amount: totalAmount,
-      payment_status: 'unpaid',
+      paid_amount: existingInv?.paid_amount || 0,
+      payment_status: existingInv?.payment_status || 'unpaid',
       bank_account: `${BANK_ACCOUNTS.ROOM.bankName} ${BANK_ACCOUNTS.ROOM.accountNo} ${BANK_ACCOUNTS.ROOM.accountName}`,
-      note: invoiceData.note || '',
-      created_at: new Date().toISOString(),
+      note: invoiceData.note || existingInv?.note || '',
+      created_at: existingInv?.created_at || new Date().toISOString(),
       updated_at: new Date().toISOString()
     };
 
     try {
-      const { error } = await supabase.from('room_invoices').insert([newInvoice]);
-      if (error) throw error;
+      if (existingInv?.id) {
+        const { id, created_at, ...updateFields } = newInvoice;
+        const { error } = await supabase.from('room_invoices').update(updateFields).eq('id', existingInv.id);
+        if (error) throw error;
+      } else {
+        const { error } = await supabase.from('room_invoices').insert([newInvoice]);
+        if (error) throw error;
+      }
     } catch (e) {
       console.warn('Falling back to local storage for invoice:', e.message);
     }
@@ -446,6 +602,9 @@ export function RoomProvider({ children }) {
         contracts,
         meterReadings,
         invoices,
+        contractAlertLogs,
+        alertsExpanded,
+        setAlertsExpanded,
         loading,
         selectedMonth,
         setSelectedMonth,
@@ -456,6 +615,9 @@ export function RoomProvider({ children }) {
         createContract,
         terminateContract,
         saveMeterReading,
+        updateMeterPhotos,
+        logContractExpiryAlert,
+        unlogContractExpiryAlert,
         generateInvoice,
         toastInfo,
         setToastInfo,

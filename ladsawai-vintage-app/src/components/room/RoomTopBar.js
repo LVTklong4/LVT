@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useRoom } from '@/context/RoomContext';
 import RoomBillingManagerModal from './RoomBillingManagerModal';
 import RoomInvoiceModal from './RoomInvoiceModal';
 import { useAuthAdmin } from '@/context/AuthAdminContext';
 import { BANK_ACCOUNTS } from '@/config/bankConfig';
+import { getExpiringContractsSummary } from '@/services/room/roomContractExpiryService';
 import {
   Home,
   PlusCircle,
@@ -14,14 +15,32 @@ import {
   ExternalLink,
   ShieldCheck,
   CreditCard,
-  Building
+  Building,
+  BellRing
 } from 'lucide-react';
 
 export default function RoomTopBar({ onOpenAddRoom }) {
-  const { fetchAllRoomData, loading, rooms } = useRoom();
+  const { fetchAllRoomData, loading, rooms, contracts, contractAlertLogs, setAlertsExpanded, showToast } = useRoom();
   const [showBillingManager, setShowBillingManager] = useState(false);
   const [invoiceModal, setInvoiceModal] = useState({ isOpen: false, invoice: null, room: null, contract: null, reading: null });
   const { adminUser } = useAuthAdmin();
+
+  const expirySummary = useMemo(
+    () => getExpiringContractsSummary(rooms, contracts, contractAlertLogs),
+    [rooms, contracts, contractAlertLogs]
+  );
+
+  const handleJumpToAlerts = () => {
+    if (expirySummary.alerts.length === 0) {
+      showToast('ไม่มีสัญญาเช่าที่จะครบกำหนดภายใน 90 วัน', 'สถานะสัญญาปกติ');
+      return;
+    }
+    setAlertsExpanded(true);
+    setTimeout(() => {
+      const el = document.getElementById('room-expiry-alerts-panel');
+      el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  };
 
   // Generate recent 12 months for dropdown
   const monthOptions = [];
@@ -81,7 +100,29 @@ export default function RoomTopBar({ onOpenAddRoom }) {
         </div>
 
         {/* Actions & Filters */}
-        <div className="flex items-center gap-2.5 flex-wrap sm:flex-nowrap justify-between md:justify-end">
+        <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap justify-between md:justify-end">
+          {/* Contract Expiry Alert Bell Button */}
+          <button
+            type="button"
+            onClick={handleJumpToAlerts}
+            title="แจ้งเตือนสัญญาใกล้หมดอายุ (90/60/30/20/15/7 วัน)"
+            className={`relative min-h-[38px] px-2.5 py-1.5 rounded-lg border text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 ${
+              expirySummary.alerts.length > 0
+                ? expirySummary.urgentCount > 0
+                  ? 'bg-red-600 hover:bg-red-700 border-red-400 text-white shadow-sm'
+                  : 'bg-amber-500/90 hover:bg-amber-500 border-amber-300 text-white shadow-sm'
+                : 'bg-purple-900/80 hover:bg-purple-800 border-purple-700 text-purple-200'
+            }`}
+          >
+            <BellRing className={`w-4 h-4 ${expirySummary.urgentCount > 0 ? 'animate-bounce' : ''}`} />
+            <span className="hidden sm:inline">สัญญาใกล้หมด</span>
+            {expirySummary.alerts.length > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-white text-red-700 font-black text-[10px] leading-none">
+                {expirySummary.alerts.length.toLocaleString()}
+              </span>
+            )}
+          </button>
+
           {/* Billing & Payment Manager Button */}
           <button
             type="button"

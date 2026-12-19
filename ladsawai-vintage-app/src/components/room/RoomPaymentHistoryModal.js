@@ -6,8 +6,11 @@ import { supabase } from '@/lib/supabase';
 import { scanSlipFile } from '@/services/monthly/monthlyPaymentService';
 import {
   X, History, Printer, CreditCard, Banknote, Check,
-  Loader2, Upload, Sparkles, AlertCircle, Droplet, Zap, Edit3, Trash2
+  Loader2, Upload, Sparkles, AlertCircle, Droplet, Zap, Edit3, Trash2, Camera
 } from 'lucide-react';
+import RoomMeterPhotoInput from './RoomMeterPhotoInput';
+import RoomMeterPhotoLightbox from './RoomMeterPhotoLightbox';
+import { extractMeterPhotos, getPreviousMeterValues } from '@/services/room/roomMeterPhotoService';
 
 function formatShortThaiMonth(billingMonth) {
   if (!billingMonth || !String(billingMonth).includes('-')) return billingMonth || '-';
@@ -29,7 +32,7 @@ function formatThaiShortDate(dateStr) {
 }
 
 export default function RoomPaymentHistoryModal({ isOpen, onClose, room, contract, onSelectInvoice }) {
-  const { invoices, markInvoicePaid, selectedMonth, meterReadings, saveMeterReading, generateInvoice, fetchRoomData, showConfirm, showToast } = useRoom();
+  const { invoices, markInvoicePaid, selectedMonth, meterReadings, saveMeterReading, generateInvoice, fetchAllRoomData, showConfirm, showToast } = useRoom();
 
   const billingMonth = selectedMonth || new Date().toISOString().slice(0, 7);
 
@@ -42,6 +45,9 @@ export default function RoomPaymentHistoryModal({ isOpen, onClose, room, contrac
 
   const [waterCurr, setWaterCurr] = useState('');
   const [elecCurr, setElecCurr] = useState('');
+  const [waterPhotoUrl, setWaterPhotoUrl] = useState(null);
+  const [elecPhotoUrl, setElecPhotoUrl] = useState(null);
+  const [lightboxReading, setLightboxReading] = useState(null);
   const [savingMeter, setSavingMeter] = useState(false);
   const [error, setError] = useState('');
   const [txns, setTxns] = useState([]);
@@ -63,14 +69,20 @@ export default function RoomPaymentHistoryModal({ isOpen, onClose, room, contrac
     [meterReadings, room, billingMonth]
   );
 
-  const prevWater = Number(currentReading?.water_prev ?? contract?.init_water_meter ?? 0);
-  const prevElec = Number(currentReading?.elec_prev ?? contract?.init_elec_meter ?? 0);
+  const prevMeter = useMemo(
+    () => getPreviousMeterValues(meterReadings, room?.id, billingMonth, contract),
+    [meterReadings, room?.id, billingMonth, contract]
+  );
+
+  const prevWater = prevMeter.prevWater;
+  const prevElec = prevMeter.prevElec;
   const waterRate = Number(contract?.water_rate ?? room?.water_rate ?? 18);
   const elecRate = Number(contract?.elec_rate ?? room?.elec_rate ?? 8);
+  const rentCost = Number(contract?.rent_amount ?? room?.rent_price ?? 0);
   const waterUsed = Math.max(0, (parseFloat(waterCurr) || prevWater) - prevWater);
   const elecUsed = Math.max(0, (parseFloat(elecCurr) || prevElec) - prevElec);
-  const waterCost = waterUsed * waterRate;
-  const elecCost = elecUsed * elecRate;
+  const waterCost = Math.round(waterUsed * waterRate * 100) / 100;
+  const elecCost = Math.round(elecUsed * elecRate * 100) / 100;
   const utilityTotal = waterCost + elecCost;
 
   const fetchRoomTxns = useCallback(async () => {
@@ -97,15 +109,18 @@ export default function RoomPaymentHistoryModal({ isOpen, onClose, room, contrac
 
   useEffect(() => {
     if (!isOpen) return;
-    setWaterCurr(String(currentReading?.water_curr ?? prevWater));
-    setElecCurr(String(currentReading?.elec_curr ?? prevElec));
+    const photos = extractMeterPhotos(currentReading);
+    setWaterCurr(String(currentReading?.curr_water ?? prevWater));
+    setElecCurr(String(currentReading?.curr_elec ?? prevElec));
+    setWaterPhotoUrl(photos.waterPhotoUrl);
+    setElecPhotoUrl(photos.elecPhotoUrl);
     setError('');
     fetchRoomTxns();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, room?.id]);
+  }, [isOpen, room?.id, billingMonth]);
 
   const hasUnpaidInvoice = useMemo(
-    () => roomInvoices.some(inv => inv.status !== 'paid' && Number(inv.paid_amount || 0) < Number(inv.total_amount || 0)),
+    () => roomInvoices.some(inv => inv.payment_status !== 'paid' && Number(inv.paid_amount || 0) < Number(inv.total_amount || 0)),
     [roomInvoices]
   );
 
@@ -125,7 +140,7 @@ export default function RoomPaymentHistoryModal({ isOpen, onClose, room, contrac
       if (inv.reading_id) {
         await supabase.from('room_meter_readings').delete().eq('id', inv.reading_id);
       }
-      await fetchRoomData?.();
+      await fetchAllRoomData?.();
       showToast('ลบรายการใบแจ้งหนี้เรียบร้อยแล้ว', 'สำเร็จ');
     } catch (err) {
       setError(err.message || 'ลบรายการไม่สำเร็จ');
@@ -140,16 +155,20 @@ export default function RoomPaymentHistoryModal({ isOpen, onClose, room, contrac
     setSavingMeter(true);
     setError('');
     try {
-      const reading = await saveMeterReading({
+      const wCurr = parseFloat(waterCurr);
+      const eCurr = parseFloat(elecCurr);
+      const readingRes = await saveMeterReading({
         room_id: room.id,
-        room_no: room.room_no || '',
+        contract_id: contract?.id || null,
         billing_month: billingMonth,
-        water_prev: prevWater,
-        water_curr: parseFloat(waterCurr) || prevWater,
+        prev_water: prevWater,
+        curr_water: Number.isNaN(wCurr) ? prevWater : wCurr,
         water_rate: waterRate,
-        elec_prev: prevElec,
-        elec_curr: parseFloat(elecCurr) || prevElec,
-        elec_rate: elecRate
+        prev_elec: prevElec,
+        curr_elec: Number.isNaN(eCurr) ? prevElec : eCurr,
+        elec_rate: elecRate,
+        water_photo_url: waterPhotoUrl,
+        elec_photo_url: elecPhotoUrl
       });
       await generateInvoice({
         room_id: room.id,
@@ -159,9 +178,10 @@ export default function RoomPaymentHistoryModal({ isOpen, onClose, room, contrac
         rent_amount: rentCost,
         water_amount: waterCost,
         elec_amount: elecCost,
-        reading_id: reading?.id || null,
+        reading_id: readingRes?.reading?.id || null,
         due_date: `${billingMonth}-05`
       });
+      showToast(`บันทึกมิเตอร์และออกใบแจ้งหนี้ห้อง ${room.room_no} เรียบร้อยแล้ว`, 'สำเร็จ');
     } catch (err) {
       setError(err.message || 'บันทึกมิเตอร์ไม่สำเร็จ');
     } finally {
@@ -295,6 +315,30 @@ export default function RoomPaymentHistoryModal({ isOpen, onClose, room, contrac
                   <div className="px-1.5 py-1 bg-white border border-blue-100 rounded-md font-black text-blue-800 text-right">{waterCost.toLocaleString()}.-</div>
                 </div>
               </div>
+              <RoomMeterPhotoInput
+                label="รูปมิเตอร์น้ำ"
+                meterType="water"
+                roomNo={room.room_no}
+                billingMonth={billingMonth}
+                photoUrl={waterPhotoUrl}
+                onChange={setWaterPhotoUrl}
+                onPreview={() => setLightboxReading({
+                  ...(currentReading || {}),
+                  billing_month: billingMonth,
+                  prev_water: prevWater,
+                  curr_water: parseFloat(waterCurr) || prevWater,
+                  used_water: waterUsed,
+                  water_amount: waterCost,
+                  prev_elec: prevElec,
+                  curr_elec: parseFloat(elecCurr) || prevElec,
+                  used_elec: elecUsed,
+                  elec_amount: elecCost,
+                  water_photo_url: waterPhotoUrl,
+                  elec_photo_url: elecPhotoUrl
+                })}
+                onError={(msg) => setError(msg)}
+                compact
+              />
             </div>
 
             <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-2.5 space-y-1.5">
@@ -323,6 +367,30 @@ export default function RoomPaymentHistoryModal({ isOpen, onClose, room, contrac
                   <div className="px-1.5 py-1 bg-white border border-amber-100 rounded-md font-black text-amber-800 text-right">{elecCost.toLocaleString()}.-</div>
                 </div>
               </div>
+              <RoomMeterPhotoInput
+                label="รูปมิเตอร์ไฟ"
+                meterType="elec"
+                roomNo={room.room_no}
+                billingMonth={billingMonth}
+                photoUrl={elecPhotoUrl}
+                onChange={setElecPhotoUrl}
+                onPreview={() => setLightboxReading({
+                  ...(currentReading || {}),
+                  billing_month: billingMonth,
+                  prev_water: prevWater,
+                  curr_water: parseFloat(waterCurr) || prevWater,
+                  used_water: waterUsed,
+                  water_amount: waterCost,
+                  prev_elec: prevElec,
+                  curr_elec: parseFloat(elecCurr) || prevElec,
+                  used_elec: elecUsed,
+                  elec_amount: elecCost,
+                  water_photo_url: waterPhotoUrl,
+                  elec_photo_url: elecPhotoUrl
+                })}
+                onError={(msg) => setError(msg)}
+                compact
+              />
             </div>
 
             <div className="bg-white border border-purple-200 rounded-xl p-2.5 flex items-center justify-between">
@@ -380,13 +448,17 @@ export default function RoomPaymentHistoryModal({ isOpen, onClose, room, contrac
                   </thead>
                   <tbody className="divide-y divide-gray-100">
                     {roomInvoices.map(inv => {
-                      const isPaid = inv.status === 'paid' || Number(inv.paid_amount || 0) >= Number(inv.total_amount || 0);
-                      const paidDateStr = inv.paid_at ? String(inv.paid_at).split('T')[0] : '';
+                      const isPaid = inv.payment_status === 'paid' || Number(inv.paid_amount || 0) >= Number(inv.total_amount || 0);
+                      const paidDateStr = inv.payment_date ? String(inv.payment_date).split('T')[0] : '';
                       const canEditPaid = isPaid && paidDateStr === todayStr;
                       const wAmt = Number(inv.water_amount || 0);
                       const eAmt = Number(inv.elec_amount || 0);
                       const wUnits = inv.water_units ?? (waterRate > 0 ? Math.round((wAmt / waterRate) * 10) / 10 : 0);
                       const eUnits = inv.elec_units ?? (elecRate > 0 ? Math.round((eAmt / elecRate) * 10) / 10 : 0);
+                      const invReading = (meterReadings || []).find(
+                        r => r.room_id === room.id && r.billing_month === inv.billing_month
+                      ) || null;
+                      const invPhotos = extractMeterPhotos(invReading);
 
                       return (
                         <tr key={inv.id} className="hover:bg-purple-50/40">
@@ -408,6 +480,17 @@ export default function RoomPaymentHistoryModal({ isOpen, onClose, room, contrac
                           </td>
                           <td className="p-2">
                             <div className="flex items-center justify-center gap-1">
+                              {invPhotos.count > 0 && invReading && (
+                                <button
+                                  type="button"
+                                  onClick={() => setLightboxReading(invReading)}
+                                  title={`ดูรูปมิเตอร์ (${invPhotos.count}/2)`}
+                                  className="px-2 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-md font-bold flex items-center gap-1 cursor-pointer"
+                                >
+                                  <Camera className="w-3 h-3" />
+                                  <span>{invPhotos.count}</span>
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => {
@@ -623,6 +706,13 @@ export default function RoomPaymentHistoryModal({ isOpen, onClose, room, contrac
           </form>
         </div>
       )}
+      <RoomMeterPhotoLightbox
+        isOpen={Boolean(lightboxReading)}
+        onClose={() => setLightboxReading(null)}
+        room={room}
+        reading={lightboxReading}
+        billingMonth={lightboxReading?.billing_month || billingMonth}
+      />
     </div>
   );
 }

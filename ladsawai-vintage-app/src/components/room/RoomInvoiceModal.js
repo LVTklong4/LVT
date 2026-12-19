@@ -4,6 +4,8 @@ import React, { useState, useRef } from 'react';
 import { useRoom } from '@/context/RoomContext';
 import { BANK_ACCOUNTS } from '@/config/bankConfig';
 import { copyReceiptImage, shareReceiptImage } from '@/utils/receiptImageHelper';
+import { extractMeterPhotos } from '@/services/room/roomMeterPhotoService';
+import RoomMeterPhotoLightbox from './RoomMeterPhotoLightbox';
 import {
   X,
   FileText,
@@ -17,7 +19,8 @@ import {
   Check,
   Copy,
   Loader2,
-  AlertCircle
+  AlertCircle,
+  Camera
 } from 'lucide-react';
 
 export default function RoomInvoiceModal({ isOpen, onClose, invoice, room, contract, reading }) {
@@ -30,8 +33,10 @@ export default function RoomInvoiceModal({ isOpen, onClose, invoice, room, contr
   const [copied, setCopied] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [actionNotice, setActionNotice] = useState('');
+  const [photoLightboxOpen, setPhotoLightboxOpen] = useState(false);
 
   if (!isOpen || !invoice || !room) return null;
+  const meterPhotos = extractMeterPhotos(reading);
 
   const handleMarkAsPaid = async () => {
     const ok = await showConfirm({
@@ -352,7 +357,7 @@ export default function RoomInvoiceModal({ isOpen, onClose, invoice, room, contr
               <tfoot>
                 <tr className="border-t-2 border-purple-900 bg-purple-100/70 font-black text-purple-950">
                   <td colSpan="3" className="py-2.5 px-3 text-right text-xs">
-                    ยอดรวมสุทธิที่ต้องชำระ (Total):
+                    ยอดรวมสุทธิที่ต้องชำระ:
                   </td>
                   <td className="py-2.5 px-3 text-right text-sm font-mono text-purple-900">
                     ฿{invoice.total_amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -397,6 +402,47 @@ export default function RoomInvoiceModal({ isOpen, onClose, invoice, room, contr
               </p>
             </div>
           </div>
+
+          {/* Attached Meter Photos Evidence Strip (outside receipt image capture) */}
+          {meterPhotos.count > 0 && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-extrabold text-amber-950 text-xs flex items-center gap-1.5">
+                  <Camera className="w-4 h-4 text-amber-600" />
+                  หลักฐานรูปถ่ายหน้าปัดมิเตอร์ ({meterPhotos.count} รูป)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPhotoLightboxOpen(true)}
+                  className="text-[11px] font-bold text-purple-700 hover:underline cursor-pointer"
+                >
+                  ดูภาพขยาย / คัดลอกลิงก์
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {meterPhotos.waterPhotoUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setPhotoLightboxOpen(true)}
+                    className="rounded-lg overflow-hidden border border-blue-200 bg-white text-left cursor-pointer"
+                  >
+                    <img src={meterPhotos.waterPhotoUrl} alt="รูปมิเตอร์น้ำประปา" className="w-full h-24 object-cover" />
+                    <div className="px-2 py-1 text-[10px] font-bold text-blue-900 bg-blue-50">มิเตอร์น้ำประปา</div>
+                  </button>
+                )}
+                {meterPhotos.elecPhotoUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setPhotoLightboxOpen(true)}
+                    className="rounded-lg overflow-hidden border border-amber-200 bg-white text-left cursor-pointer"
+                  >
+                    <img src={meterPhotos.elecPhotoUrl} alt="รูปมิเตอร์ไฟฟ้า" className="w-full h-24 object-cover" />
+                    <div className="px-2 py-1 text-[10px] font-bold text-amber-900 bg-amber-50">มิเตอร์ไฟฟ้า</div>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Action Buttons */}
           <div className="flex flex-col sm:flex-row items-center justify-between gap-2 pt-2 border-t border-gray-200">
@@ -474,6 +520,14 @@ export default function RoomInvoiceModal({ isOpen, onClose, invoice, room, contr
           </div>
         </div>
       </div>
+
+      <RoomMeterPhotoLightbox
+        isOpen={photoLightboxOpen}
+        onClose={() => setPhotoLightboxOpen(false)}
+        room={room}
+        reading={reading}
+        billingMonth={invoice.billing_month}
+      />
     </div>
   );
 }

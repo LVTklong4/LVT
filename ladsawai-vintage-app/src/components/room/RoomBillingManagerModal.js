@@ -8,8 +8,11 @@ import { supabase } from '@/lib/supabase';
 import { scanSlipFile } from '@/services/monthly/monthlyPaymentService';
 import {
   X, Search, CreditCard, Banknote, Printer, Droplet, Zap,
-  Plus, Upload, Sparkles, AlertCircle, Check, Loader2, FileText, Trash2, Copy, Share2
+  Plus, Upload, Sparkles, AlertCircle, Check, Loader2, FileText, Trash2, Copy, Share2, Camera
 } from 'lucide-react';
+import RoomQuickMeterModal from './RoomQuickMeterModal';
+import RoomMeterPhotoLightbox from './RoomMeterPhotoLightbox';
+import { extractMeterPhotos } from '@/services/room/roomMeterPhotoService';
 
 function formatShortThaiMonth(billingMonth) {
   if (!billingMonth || !String(billingMonth).includes('-')) return billingMonth || '-';
@@ -78,11 +81,8 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
   };
 
   const todayStr = new Date().toISOString().split('T')[0];
-  const [meterModal, setMeterModal] = useState({ isOpen: false, room: null, contract: null });
-  const [waterCurr, setWaterCurr] = useState('');
-  const [elecCurr, setElecCurr] = useState('');
-  const [savingMeter, setSavingMeter] = useState(false);
-  const [meterErr, setMeterErr] = useState('');
+  const [meterModal, setMeterModal] = useState({ isOpen: false, room: null, contract: null, reading: null, invoice: null });
+  const [lightboxState, setLightboxState] = useState({ isOpen: false, room: null, contract: null, reading: null, invoice: null });
 
   // Payment sub-modal
   const [payModal, setPayModal] = useState({ isOpen: false, invoice: null });
@@ -179,60 +179,8 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
 
   if (!isOpen) return null;
 
-  const openMeterModal = (room, contract, reading) => {
-    const prevW = Number(reading?.water_prev ?? contract?.init_water_meter ?? 0);
-    const prevE = Number(reading?.elec_prev ?? contract?.init_elec_meter ?? 0);
-    setWaterCurr(String(reading?.water_curr ?? prevW));
-    setElecCurr(String(reading?.elec_curr ?? prevE));
-    setMeterErr('');
-    setMeterModal({ isOpen: true, room, contract });
-  };
-
-  const handleSaveMeter = async (e) => {
-    e.preventDefault();
-    const { room, contract } = meterModal;
-    if (!room) return;
-    const prevW = Number(contract?.init_water_meter ?? 0);
-    const prevE = Number(contract?.init_elec_meter ?? 0);
-    const wRate = Number(contract?.water_rate ?? room?.water_rate ?? 18);
-    const eRate = Number(contract?.elec_rate ?? room?.elec_rate ?? 8);
-    const wCurr = parseFloat(waterCurr) || prevW;
-    const eCurr = parseFloat(elecCurr) || prevE;
-    const wCost = Math.max(0, wCurr - prevW) * wRate;
-    const eCost = Math.max(0, eCurr - prevE) * eRate;
-    const rent = Number(contract?.rent_amount ?? room?.base_rent ?? 0);
-
-    setSavingMeter(true);
-    setMeterErr('');
-    try {
-      const reading = await saveMeterReading({
-        room_id: room.id,
-        room_no: room.room_no || '',
-        billing_month: billingMonth,
-        water_prev: prevW,
-        water_curr: wCurr,
-        water_rate: wRate,
-        elec_prev: prevE,
-        elec_curr: eCurr,
-        elec_rate: eRate
-      });
-      await generateInvoice({
-        room_id: room.id,
-        room_no: room.room_no || '',
-        contract_id: contract?.id || null,
-        billing_month: billingMonth,
-        rent_amount: rent,
-        water_amount: wCost,
-        elec_amount: eCost,
-        reading_id: reading?.id || null,
-        due_date: `${billingMonth}-05`
-      });
-      setMeterModal({ isOpen: false, room: null, contract: null });
-    } catch (err) {
-      setMeterErr(err.message || 'บันทึกมิเตอร์ไม่สำเร็จ');
-    } finally {
-      setSavingMeter(false);
-    }
+  const openMeterModal = (room, contract, reading, invoice = null) => {
+    setMeterModal({ isOpen: true, room, contract, reading: reading || null, invoice: invoice || null });
   };
 
   const openPayModal = (invoice) => {
@@ -390,25 +338,53 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
                         <td className="p-2.5 text-right font-bold text-emerald-700">{paid.toLocaleString()}.-</td>
                         <td className="p-2.5 text-right font-black text-red-600">{remaining.toLocaleString()}.-</td>
                         <td className="p-2.5 text-center" onClick={(e) => e.stopPropagation()}>
-                          {!invoice ? (
-                            <button
-                              type="button"
-                              onClick={() => openMeterModal(room, contract, reading)}
-                              className="px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded-md font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
-                            >
-                              <Droplet className="w-3 h-3" />
-                              <span>จดมิเตอร์</span>
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => onOpenInvoice?.(invoice, room, contract, reading)}
-                              className="px-2.5 py-1 bg-purple-600 hover:bg-purple-700 text-white rounded-md font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
-                            >
-                              <FileText className="w-3 h-3" />
-                              <span>แจ้งหนี้</span>
-                            </button>
-                          )}
+                          {(() => {
+                            const photos = extractMeterPhotos(reading);
+                            return (
+                              <div className="inline-flex items-center justify-center gap-1">
+                                {!invoice ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => openMeterModal(room, contract, reading, invoice)}
+                                    className="px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded-md font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <Camera className="w-3 h-3" />
+                                    <span>จดมิเตอร์</span>
+                                  </button>
+                                ) : (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => onOpenInvoice?.(invoice, room, contract, reading)}
+                                      className="px-2 py-1 bg-purple-600 hover:bg-purple-700 text-white rounded-md font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                                    >
+                                      <FileText className="w-3 h-3" />
+                                      <span>แจ้งหนี้</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        if (photos.count > 0 && reading) {
+                                          setLightboxState({ isOpen: true, room, contract, reading, invoice });
+                                        } else {
+                                          openMeterModal(room, contract, reading, invoice);
+                                        }
+                                      }}
+                                      title={photos.count > 0 ? `ดูรูปมิเตอร์ (${photos.count}/2)` : 'ถ่ายรูปมิเตอร์แนบ'}
+                                      className={`px-2 py-1 rounded-md font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer border ${
+                                        photos.count > 0
+                                          ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-300'
+                                          : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300'
+                                      }`}
+                                    >
+                                      <Camera className="w-3 h-3" />
+                                      <span>{photos.count > 0 ? `${photos.count}/2` : 'รูป'}</span>
+                                    </button>
+                                  </>
+                                )}
+                              </div>
+                            );
+                          })()}
                         </td>
                       </tr>
                     );
@@ -507,50 +483,29 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
         </div>
       </div>
 
-      {/* Meter Sub-Modal */}
-      {meterModal.isOpen && meterModal.room && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-          <form onSubmit={handleSaveMeter} className="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-amber-200 overflow-hidden text-xs">
-            <div className="bg-amber-600 px-5 py-3.5 text-white flex justify-between items-center">
-              <div className="font-black text-sm">💧⚡ จดมิเตอร์น้ำ-ไฟ · ห้อง {meterModal.room.room_no}</div>
-              <button type="button" onClick={() => setMeterModal({ isOpen: false, room: null, contract: null })} className="cursor-pointer"><X className="w-5 h-5" /></button>
-            </div>
-            <div className="p-5 space-y-3">
-              <div>
-                <label className="block font-bold text-blue-900 mb-1">เลขมิเตอร์น้ำประปา (ครั้งนี้)</label>
-                <input
-                  type="number"
-                  step="0.1"
-                  required
-                  onFocus={(e) => e.target.select()}
-                  value={waterCurr}
-                  onChange={(e) => setWaterCurr(e.target.value)}
-                  className="w-full px-3 py-2 border border-blue-300 rounded-xl font-bold text-blue-950"
-                />
-              </div>
-              <div>
-                <label className="block font-bold text-amber-900 mb-1">เลขมิเตอร์ไฟฟ้า (ครั้งนี้)</label>
-                <input
-                  type="number"
-                  step="0.1"
-                  required
-                  onFocus={(e) => e.target.select()}
-                  value={elecCurr}
-                  onChange={(e) => setElecCurr(e.target.value)}
-                  className="w-full px-3 py-2 border border-amber-300 rounded-xl font-bold text-amber-950"
-                />
-              </div>
-              {meterErr && <div className="p-2 bg-red-50 text-red-700 rounded-lg font-bold">{meterErr}</div>}
-              <div className="grid grid-cols-2 gap-2 pt-2">
-                <button type="button" onClick={() => setMeterModal({ isOpen: false, room: null, contract: null })} className="py-2 bg-gray-100 rounded-xl font-bold cursor-pointer">ยกเลิก</button>
-                <button type="submit" disabled={savingMeter} className="py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-black cursor-pointer">
-                  {savingMeter ? 'กำลังบันทึก...' : 'บันทึกมิเตอร์'}
-                </button>
-              </div>
-            </div>
-          </form>
-        </div>
-      )}
+      {/* Unified Meter & Photo Capture Modal */}
+      <RoomQuickMeterModal
+        isOpen={meterModal.isOpen}
+        onClose={() => setMeterModal({ isOpen: false, room: null, contract: null, reading: null, invoice: null })}
+        room={meterModal.room}
+        contract={meterModal.contract}
+        reading={meterModal.reading}
+        invoice={meterModal.invoice}
+        billingMonth={billingMonth}
+      />
+
+      <RoomMeterPhotoLightbox
+        isOpen={lightboxState.isOpen}
+        onClose={() => setLightboxState({ isOpen: false, room: null, contract: null, reading: null, invoice: null })}
+        room={lightboxState.room}
+        reading={lightboxState.reading}
+        billingMonth={billingMonth}
+        onEditPhotos={() => {
+          const target = lightboxState;
+          setLightboxState({ isOpen: false, room: null, contract: null, reading: null, invoice: null });
+          openMeterModal(target.room, target.contract, target.reading, target.invoice);
+        }}
+      />
 
       {/* Payment Sub-Modal */}
       {payModal.isOpen && payModal.invoice && (
