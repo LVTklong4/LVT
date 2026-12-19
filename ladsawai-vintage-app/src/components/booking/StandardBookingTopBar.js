@@ -39,7 +39,8 @@ export default function StandardBookingTopBar({
   onOpenKlongThom,
   onOpenDailyClosing,
   onOpenDebtFollowUp,
-  onOpenCopyStallMap
+  onOpenCopyStallMap,
+  onOpenRetroReceipt
 }) {
   const { setShowDebtFollowUpModal } = useMonthlyBooking();
   const {
@@ -330,15 +331,26 @@ export default function StandardBookingTopBar({
                         <Banknote className="w-4 h-4 text-emerald-600 shrink-0" /> บันทึกรายรับ-รายจ่าย
                       </a>
                       {canAccessExecutiveDashboard(adminUser) && (
-                        <a 
-                          href="/dashboard" 
-                          target="_blank" 
-                          rel="noopener noreferrer" 
-                          onClick={() => setShowProfileDropdown(false)}
-                          className="w-full text-left px-4 py-2.5 hover:bg-amber-50 text-gray-700 font-bold flex items-center gap-2.5 transition-colors border-t border-amber-100/60"
-                        >
-                          <LayoutDashboard className="w-4 h-4 text-blue-600 shrink-0" /> สรุปยอด (Dashboard)
-                        </a>
+                        <>
+                          <a 
+                            href="/dashboard" 
+                            target="_blank" 
+                            rel="noopener noreferrer" 
+                            onClick={() => setShowProfileDropdown(false)}
+                            className="w-full text-left px-4 py-2.5 hover:bg-amber-50 text-gray-700 font-bold flex items-center gap-2.5 transition-colors border-t border-amber-100/60"
+                          >
+                            <LayoutDashboard className="w-4 h-4 text-blue-600 shrink-0" /> สรุปยอด (Dashboard)
+                          </a>
+                          <button
+                            onClick={() => {
+                              setShowProfileDropdown(false);
+                              onOpenRetroReceipt?.();
+                            }}
+                            className="w-full text-left px-4 py-2.5 hover:bg-amber-50 text-gray-700 font-bold flex items-center gap-2.5 transition-colors cursor-pointer border-t border-amber-100/60"
+                          >
+                            <FileText className="w-4 h-4 text-purple-600 shrink-0" /> ออกใบเสร็จย้อนหลัง
+                          </button>
+                        </>
                       )}
                       <button 
                         onClick={() => {

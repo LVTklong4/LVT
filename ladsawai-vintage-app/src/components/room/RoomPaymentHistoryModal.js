@@ -29,7 +29,7 @@ function formatThaiShortDate(dateStr) {
 }
 
 export default function RoomPaymentHistoryModal({ isOpen, onClose, room, contract, onSelectInvoice }) {
-  const { invoices, markInvoicePaid, selectedMonth, meterReadings, saveMeterReading, generateInvoice, fetchRoomData } = useRoom();
+  const { invoices, markInvoicePaid, selectedMonth, meterReadings, saveMeterReading, generateInvoice, fetchRoomData, showConfirm, showToast } = useRoom();
 
   const billingMonth = selectedMonth || new Date().toISOString().slice(0, 7);
 
@@ -113,13 +113,20 @@ export default function RoomPaymentHistoryModal({ isOpen, onClose, room, contrac
 
   const handleDeleteInvoice = async (inv) => {
     if (!inv?.id) return;
-    if (!confirm('ยืนยันลบรายการใบแจ้งหนี้และมิเตอร์นี้ออกจากฐานข้อมูลถาวร?')) return;
+    const ok = await showConfirm({
+      title: 'ยืนยันการลบใบแจ้งหนี้',
+      message: 'ยืนยันลบรายการใบแจ้งหนี้และมิเตอร์นี้ออกจากฐานข้อมูลถาวร?',
+      confirmText: 'ลบรายการ',
+      isDanger: true
+    });
+    if (!ok) return;
     try {
       await supabase.from('room_invoices').delete().eq('id', inv.id);
       if (inv.reading_id) {
         await supabase.from('room_meter_readings').delete().eq('id', inv.reading_id);
       }
       await fetchRoomData?.();
+      showToast('ลบรายการใบแจ้งหนี้เรียบร้อยแล้ว', 'สำเร็จ');
     } catch (err) {
       setError(err.message || 'ลบรายการไม่สำเร็จ');
     }

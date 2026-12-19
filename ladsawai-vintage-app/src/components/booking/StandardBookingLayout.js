@@ -24,6 +24,7 @@ import StandbyWaitlistModal from './modals/StandbyWaitlistModal';
 import ActivityLogsModal from './modals/ActivityLogsModal';
 import DailyReceiptPreviewModal from './modals/DailyReceiptPreviewModal';
 import CopyStallMapModal from './modals/CopyStallMapModal';
+import RetroactiveReceiptModal from './modals/RetroactiveReceiptModal';
 import { FinanceProvider } from '@/context/FinanceContext';
 import { KlongThomProvider } from '@/context/KlongThomContext';
 import StallMapGrid from './StallMapGrid';
@@ -88,6 +89,9 @@ export default function StandardBookingLayout() {
 
   // Copy Stall Map Modal State
   const [showCopyStallMapModal, setShowCopyStallMapModal] = React.useState(false);
+
+  // Retroactive Customer Receipt Certificate Modal State
+  const [showRetroReceiptModal, setShowRetroReceiptModal] = React.useState(false);
 
   // State & Handler for copying text from confirm modal (e.g. transfer amount)
   const [copiedConfirmText, setCopiedConfirmText] = React.useState(false);
@@ -244,6 +248,7 @@ export default function StandardBookingLayout() {
           onOpenKlongThom={() => setShowKlongThomModal(true)}
           onOpenDailyClosing={() => setShowDailyClosingModal(true)}
           onOpenCopyStallMap={() => setShowCopyStallMapModal(true)}
+          onOpenRetroReceipt={() => setShowRetroReceiptModal(true)}
         />
       </div>
 
@@ -284,6 +289,7 @@ export default function StandardBookingLayout() {
             onOpenKlongThom={() => setShowKlongThomModal(true)}
             onOpenDailyClosing={() => setShowDailyClosingModal(true)}
             onOpenCopyStallMap={() => setShowCopyStallMapModal(true)}
+            onOpenRetroReceipt={() => setShowRetroReceiptModal(true)}
           />
         </div>
       )}
@@ -509,6 +515,11 @@ export default function StandardBookingLayout() {
             isOpen={showCopyStallMapModal}
             onClose={() => setShowCopyStallMapModal(false)}
             defaultTargetDate={selectedDate || new Date().toISOString().split('T')[0]}
+          />
+
+          <RetroactiveReceiptModal
+            isOpen={showRetroReceiptModal}
+            onClose={() => setShowRetroReceiptModal(false)}
           />
         </>
       )}

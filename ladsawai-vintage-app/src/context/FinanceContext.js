@@ -3,6 +3,9 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
 import { supabase } from '@/lib/supabase';
 import { authFetch } from '@/lib/authFetch';
+import { cleanupExpiredReceipts } from '@/services/storage/receiptCleanupService';
+
+const TXN_LEDGER_COLS = 'id, booking_ref, date, category, total_amount, method, note, officer, timestamp, stall_amt, elec_amt, storage_amt, water_amt, bill_type, closing_id';
 
 const FinanceContext = createContext();
 
@@ -120,9 +123,9 @@ export function FinanceProvider({ children }) {
         console.warn('Could not fetch daily closings:', err);
       }
 
-      // 1. Fetch from unified transactions table
+      // 1. Fetch from unified transactions table (exclude heavy slip_url blobs)
       const dateMode = filters.dateFilterType || 'marketDate';
-      let txnQuery = supabase.from('transactions').select('*').order('date', { ascending: false }).order('timestamp', { ascending: false });
+      let txnQuery = supabase.from('transactions').select(TXN_LEDGER_COLS).order('date', { ascending: false }).order('timestamp', { ascending: false });
       
       if (dateMode === 'paymentDate') {
         if (filters.startDate) txnQuery = txnQuery.gte('timestamp', `${filters.startDate}T00:00:00.000Z`);
@@ -423,10 +426,10 @@ export function FinanceProvider({ children }) {
         paidBookingsByCreatedRes,
         closingRes
       ] = await Promise.all([
-        supabase.from('bookings').select('*').eq('date', selectedDate),
-        supabase.from('transactions').select('*').gte('timestamp', windowStartIso).lte('timestamp', dayEndIso),
-        supabase.from('transactions').select('*').eq('date', selectedDate),
-        supabase.from('bookings').select('*').in('status', ['ชำระแล้ว', 'จ่ายแล้ว']).gte('created_at', windowStartIso).lte('created_at', dayEndIso),
+        supabase.from('bookings').select('id, stall_name, date, booker_name, product, stall_price, elec_price, storage_fee, total_price, payment_method, status, type, note, created_at').eq('date', selectedDate),
+        supabase.from('transactions').select(TXN_LEDGER_COLS).gte('timestamp', windowStartIso).lte('timestamp', dayEndIso),
+        supabase.from('transactions').select(TXN_LEDGER_COLS).eq('date', selectedDate),
+        supabase.from('bookings').select('id, stall_name, date, booker_name, product, stall_price, elec_price, storage_fee, total_price, payment_method, status, type, note, created_at').in('status', ['ชำระแล้ว', 'จ่ายแล้ว']).gte('created_at', windowStartIso).lte('created_at', dayEndIso),
         existingClosing ? Promise.resolve({ data: existingClosing }) : supabase.from('daily_closings').select('*').eq('date', selectedDate).maybeSingle()
       ]);
 
@@ -905,6 +908,13 @@ export function FinanceProvider({ children }) {
         const next = new Set(prev);
         next.add(payload.date);
         return next;
+      });
+
+      // 4. Non-blocking auto-cleanup of expired temporary receipt images in Storage
+      //    (Deletes daily/off-grid images <= closed date only; preserves future advance tickets,
+      //     keeps monthly/storage 90 days and room receipts 365 days; database records stay untouched)
+      cleanupExpiredReceipts({ closingDate: payload.date }).catch((cleanupErr) => {
+        console.warn('[ReceiptCleanup] Auto-cleanup skipped:', cleanupErr?.message);
       });
 
       setDailyClosingData(prev => prev ? { ...prev, existingClosing: closingObj } : prev);

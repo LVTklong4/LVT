@@ -24,7 +24,6 @@ import {
   History
 } from 'lucide-react';
 import RoomContractModal from './RoomContractModal';
-import RoomMeterModal from './RoomMeterModal';
 import RoomInvoiceModal from './RoomInvoiceModal';
 import RoomAddEditModal from './RoomAddEditModal';
 import RoomPaymentHistoryModal from './RoomPaymentHistoryModal';
@@ -33,7 +32,6 @@ export default function RoomGrid() {
   const { rooms, contracts, meterReadings, invoices, selectedMonth, generateInvoice } = useRoom();
 
   const [contractModal, setContractModal] = useState({ isOpen: false, room: null, contract: null });
-  const [meterModal, setMeterModal] = useState({ isOpen: false, room: null, contract: null });
   const [invoiceModal, setInvoiceModal] = useState({ isOpen: false, invoice: null, room: null, contract: null, reading: null });
   const [historyModal, setHistoryModal] = useState({ isOpen: false, room: null, contract: null });
   const [editRoomModal, setEditRoomModal] = useState({ isOpen: false, room: null });
@@ -73,38 +71,6 @@ export default function RoomGrid() {
 
   const count3m = rooms.filter(r => r.container_size === '3 เมตร' || r.room_no < '52/34-09').length;
   const count6m = rooms.filter(r => r.container_size === '6 เมตร' || r.room_no >= '52/34-09').length;
-
-  // Quick invoice generator callback from meter modal
-  const handleAutoInvoice = async (reading) => {
-    const room = rooms.find(r => r.id === reading.room_id);
-    const contract = getRoomContract(room);
-    if (!room) return;
-
-    const res = await generateInvoice({
-      room_id: room.id,
-      room_no: room.room_no,
-      contract_id: contract?.id || null,
-      billing_month: reading.billing_month,
-      due_date: `${reading.billing_month}-05`,
-      rent_amount: contract?.rent_amount || room.rent_price || 0,
-      water_amount: reading.water_amount,
-      elec_amount: reading.elec_amount,
-      common_fee: 0,
-      other_fees: 0,
-      discount: 0
-    });
-
-    setMeterModal({ isOpen: false, room: null, contract: null });
-    if (res.success && res.invoice) {
-      setInvoiceModal({
-        isOpen: true,
-        invoice: res.invoice,
-        room,
-        contract,
-        reading
-      });
-    }
-  };
 
   return (
     <div className="space-y-6">
@@ -428,14 +394,6 @@ export default function RoomGrid() {
         onClose={() => setContractModal({ isOpen: false, room: null, contract: null })}
         room={contractModal.room}
         existingContract={contractModal.contract}
-      />
-
-      <RoomMeterModal
-        isOpen={meterModal.isOpen}
-        onClose={() => setMeterModal({ isOpen: false, room: null, contract: null })}
-        room={meterModal.room}
-        contract={meterModal.contract}
-        onGenerateInvoice={handleAutoInvoice}
       />
 
       <RoomInvoiceModal

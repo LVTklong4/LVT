@@ -65,7 +65,10 @@ export default function StorageReceiptPreviewModal() {
     setCopying(true);
     try {
       const summaryText = `ตั๋ว/ใบเสร็จฝากของ ตลาดนัดลาดสวายวินเทจ ล็อค ${displayStall} ผู้ฝาก ${displayOwner} ค่าฝาก ${formatPrice(fee)} บาท`;
-      const res = await copyReceiptImage(receiptRef.current, { summaryText });
+      const res = await copyReceiptImage(receiptRef.current, {
+        summaryText,
+        category: 'storage'
+      });
       setCopied(true);
       showAlert?.(res.message, 'สำเร็จ');
       setTimeout(() => setCopied(false), 2500);

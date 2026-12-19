@@ -304,7 +304,7 @@ export function MonthlyBookingProvider({ children }) {
         showAlert(`ล้างข้อมูลการจองประจำที่ตกค้างเรียบร้อยแล้ว จำนวน ${res.deletedCount} รายการ`, 'สำเร็จ');
         setOrphanBookingsCount(0);
         setOrphanBookingIds([]);
-        broadcastBookingSync({ type: SYNC_EVENT_TYPES.BOOKING_MUTATION, date: '2026-11-01' });
+        broadcastBookingSync({ type: SYNC_EVENT_TYPES.BOOKING_MUTATION, date: new Date().toISOString().split('T')[0] });
       } else {
         showAlert('เกิดข้อผิดพลาดในการลบข้อมูล: ' + (res.error || 'ข้อผิดพลาด'), 'ข้อผิดพลาด', true);
       }

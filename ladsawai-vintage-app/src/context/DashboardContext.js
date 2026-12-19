@@ -18,8 +18,8 @@ export function DashboardProvider({ children }) {
     const d = targetDate || selectedDate || new Date().toISOString().split('T')[0];
     setLoading(true);
     try {
-      // 1. Get stalls mapping
-      const { data: stalls, error: stallErr } = await supabase.from('stalls').select('*');
+      // 1. Get stalls mapping (minimal columns to reduce Supabase egress)
+      const { data: stalls, error: stallErr } = await supabase.from('stalls').select('name, type');
       if (stallErr) throw stallErr;
       
       const totalStallsCount = stalls?.filter(s => s.type !== 'ทางเดิน' && s.type !== 'อื่นๆ').length || 0;
@@ -27,7 +27,7 @@ export function DashboardProvider({ children }) {
       // 2. Get bookings for selected date
       const { data: bookings, error: bookErr } = await supabase
         .from('bookings')
-        .select('*')
+        .select('stall_name, status, type, product')
         .eq('date', selectedDate);
       if (bookErr) throw bookErr;
 
@@ -50,10 +50,10 @@ export function DashboardProvider({ children }) {
         }
       });
 
-      // 3. Get transactions for selected date
+      // 3. Get transactions for selected date (exclude heavy slip_url)
       const { data: txns, error: txnErr } = await supabase
         .from('transactions')
-        .select('*')
+        .select('id, date, total_amount, bill_type, category, method')
         .eq('date', selectedDate);
       if (txnErr) throw txnErr;
 
@@ -79,11 +79,15 @@ export function DashboardProvider({ children }) {
         }
       });
 
-      // 6. Get all monthly bookings and transaction histories for advanced debt and prime customer analysis
-      const { data: allMonthly, error: mErr } = await supabase.from('monthly_bookings').select('*');
+      // 6. Get monthly bookings and lightweight payment totals (minimal columns to save Supabase egress)
+      const { data: allMonthly, error: mErr } = await supabase
+        .from('monthly_bookings')
+        .select('id, booker_name, product, stalls, booking_month, start_date, total_price, status, customer_type');
       if (mErr) throw mErr;
 
-      const { data: allTxns, error: allTxnErr } = await supabase.from('transactions').select('*');
+      const { data: allTxns, error: allTxnErr } = await supabase
+        .from('transactions')
+        .select('booking_ref, date, total_amount');
       if (allTxnErr) throw allTxnErr;
 
       // Map transactions to booking ID

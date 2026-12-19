@@ -61,7 +61,11 @@ export default function OffGridReceiptPreviewModal({ bookingObj, onClose }) {
     setCopying(true);
     try {
       const summaryText = `ตั๋ว/ใบเสร็จนอกผัง ตลาดนัดลาดสวายวินเทจ ล็อค ${formattedStallName} (${tradingDateFormatted}) ยอดรวม ${formatPrice(totalAmountVal)} บาท`;
-      const res = await copyReceiptImage(receiptRef.current, { summaryText });
+      const res = await copyReceiptImage(receiptRef.current, {
+        summaryText,
+        category: 'offgrid',
+        tradingDate: bookingObj.date
+      });
       setCopied(true);
       showAlert?.(res.message, 'สำเร็จ');
       setTimeout(() => setCopied(false), 2500);

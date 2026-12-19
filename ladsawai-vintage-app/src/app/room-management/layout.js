@@ -1,6 +1,7 @@
 import { AuthAdminProvider } from '@/context/AuthAdminContext';
 import { RoomProvider } from '@/context/RoomContext';
 import DashboardAuthGuard from '@/components/dashboard/DashboardAuthGuard';
+import RoomFeedbackOverlay from '@/components/room/RoomFeedbackOverlay';
 
 export const metadata = {
   title: 'ระบบบริหารจัดการห้องเช่า | ตลาดนัดลาดสวายวินเทจ',
@@ -13,6 +14,7 @@ export default function RoomManagementLayout({ children }) {
       <DashboardAuthGuard>
         <RoomProvider>
           <div className="min-h-screen bg-slate-50 text-gray-900 font-sans antialiased selection:bg-purple-200 selection:text-purple-900">
+            <RoomFeedbackOverlay />
             {children}
           </div>
         </RoomProvider>

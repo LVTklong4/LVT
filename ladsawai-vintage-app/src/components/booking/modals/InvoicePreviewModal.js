@@ -383,6 +383,7 @@ export default function InvoicePreviewModal() {
       const res = await copyReceiptImage(invoiceRef.current, {
         backgroundColor: '#FFFDF9',
         summaryText,
+        category: 'monthly',
         successMessage: 'คัดลอกรูปใบแจ้งหนี้แล้ว สามารถกดวางส่งใน LINE ได้ทันที',
         mobileSuccessMessage: 'คัดลอกลิงก์ใบแจ้งหนี้แล้ว สามารถกดวางใน LINE OA ได้ทันที'
       });

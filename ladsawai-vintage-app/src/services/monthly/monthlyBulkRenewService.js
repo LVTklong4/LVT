@@ -140,7 +140,9 @@ export function checkMonthlyContractDaysConflict(requestedStallDaysMap, existing
 export async function renewSingleMonthlyBooking({ activeMonthlyBooking, stallsMaster = [] }) {
   if (!activeMonthlyBooking) throw new Error("ไม่พบข้อมูลสัญญาที่ต้องการต่อ");
 
-  const currentStartDateStr = activeMonthlyBooking.start_date || '2026-07-01';
+  const nowDt = new Date();
+  const fallbackStart = `${nowDt.getFullYear()}-${String(nowDt.getMonth() + 1).padStart(2, '0')}-01`;
+  const currentStartDateStr = activeMonthlyBooking.start_date || fallbackStart;
   const parts = currentStartDateStr.split('-');
   const year = parseInt(parts[0]);
   const month = parseInt(parts[1]) - 1;
@@ -319,7 +321,9 @@ export async function renewBulkMonthlyBookings({
   // 1. Determine target month window from first checked item
   const firstOldId = bulkRenewCheckedIds[0];
   const firstItem = monthlyList.find(b => b.id === firstOldId);
-  const refParts = firstItem?.start_date ? firstItem.start_date.split('-') : ['2026', '10', '01'];
+  const nowBulk = new Date();
+  const fallbackParts = [String(nowBulk.getFullYear()), String(nowBulk.getMonth() + 1).padStart(2, '0'), '01'];
+  const refParts = firstItem?.start_date ? firstItem.start_date.split('-') : fallbackParts;
   const refYear = parseInt(refParts[0]);
   const refMonth = parseInt(refParts[1]) - 1;
   const refNextDate = new Date(refYear, refMonth + 1, 1);
@@ -360,7 +364,7 @@ export async function renewBulkMonthlyBookings({
     const item = monthlyList.find(b => b.id === oldId);
     if (!item) continue;
 
-    const parts = item.start_date ? item.start_date.split('-') : ['2026', '07', '01'];
+    const parts = item.start_date ? item.start_date.split('-') : fallbackParts;
     const year = parseInt(parts[0]);
     const month = parseInt(parts[1]) - 1;
 

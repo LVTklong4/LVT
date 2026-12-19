@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 
 export default function RoomInvoiceModal({ isOpen, onClose, invoice, room, contract, reading }) {
-  const { markInvoicePaid } = useRoom();
+  const { markInvoicePaid, showToast, showConfirm } = useRoom();
   const invoiceCardRef = useRef(null);
 
   const [markingPaid, setMarkingPaid] = useState(false);
@@ -34,7 +34,12 @@ export default function RoomInvoiceModal({ isOpen, onClose, invoice, room, contr
   if (!isOpen || !invoice || !room) return null;
 
   const handleMarkAsPaid = async () => {
-    if (confirm(`ยืนยันการรับชำระเงินค่าเช่าห้อง ${room.room_no} จำนวน ${invoice.total_amount.toLocaleString()} บาท?`)) {
+    const ok = await showConfirm({
+      title: 'ยืนยันการรับชำระเงินค่าเช่าห้อง',
+      message: `ยืนยันการรับชำระเงินค่าเช่าห้อง ${room.room_no} จำนวน ${invoice.total_amount.toLocaleString()} บาท?`,
+      confirmText: 'ยืนยันรับชำระ'
+    });
+    if (ok) {
       setMarkingPaid(true);
       await markInvoicePaid(invoice.id, {
         payment_method: 'transfer_scb',
@@ -42,6 +47,7 @@ export default function RoomInvoiceModal({ isOpen, onClose, invoice, room, contr
       });
       setPaymentSuccess(true);
       setMarkingPaid(false);
+      showToast(`บันทึกการรับชำระห้อง ${room.room_no} เรียบร้อยแล้ว`, 'สำเร็จ');
     }
   };
 
@@ -149,7 +155,7 @@ export default function RoomInvoiceModal({ isOpen, onClose, invoice, room, contr
 
     const printWin = window.open('', '_blank', 'width=380,height=650');
     if (!printWin) {
-      alert('กรุณาอนุญาต Pop-up เพื่อพิมพ์ใบเสร็จ 80mm ครับ');
+      showToast('กรุณาอนุญาตป๊อปอัพเพื่อพิมพ์ใบเสร็จ 80mm', 'แจ้งเตือน', true);
       return;
     }
     printWin.document.open();
@@ -413,6 +419,7 @@ export default function RoomInvoiceModal({ isOpen, onClose, invoice, room, contr
                     const summaryText = `ใบแจ้งหนี้ค่าเช่าห้อง ${room.room_no} (${monthThaiDisplay}) ผู้เช่า ${contract?.tenant_name || '-'} ยอดรวม ${Number(invoice.total_amount || 0).toLocaleString()} บาท`;
                     const res = await copyReceiptImage(invoiceCardRef.current, {
                       summaryText,
+                      category: 'room',
                       successMessage: 'คัดลอกรูปใบแจ้งหนี้แล้ว สามารถกดวางส่งใน LINE ได้ทันที',
                       mobileSuccessMessage: 'คัดลอกลิงก์ใบแจ้งหนี้แล้ว สามารถกดวางใน LINE OA ได้ทันที'
                     });
@@ -420,7 +427,7 @@ export default function RoomInvoiceModal({ isOpen, onClose, invoice, room, contr
                     setActionNotice(res.message);
                     setTimeout(() => { setCopied(false); setActionNotice(''); }, 3000);
                   } catch (err) {
-                    alert(err?.message || 'คัดลอกใบแจ้งหนี้ไม่สำเร็จ');
+                    showToast(err?.message || 'คัดลอกใบแจ้งหนี้ไม่สำเร็จ', 'ข้อผิดพลาด', true);
                   } finally {
                     setCopying(false);
                   }
@@ -445,7 +452,7 @@ export default function RoomInvoiceModal({ isOpen, onClose, invoice, room, contr
                       setTimeout(() => setActionNotice(''), 3000);
                     }
                   } catch (err) {
-                    alert(err?.message || 'แชร์ใบแจ้งหนี้ไม่สำเร็จ');
+                    showToast(err?.message || 'แชร์ใบแจ้งหนี้ไม่สำเร็จ', 'ข้อผิดพลาด', true);
                   } finally {
                     setSharing(false);
                   }

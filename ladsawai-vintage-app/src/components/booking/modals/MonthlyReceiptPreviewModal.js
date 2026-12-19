@@ -335,7 +335,10 @@ export default function MonthlyReceiptPreviewModal() {
     setCopying(true);
     try {
       const summaryText = `ตั๋ว/ใบเสร็จรายเดือน ล็อค ${cleanStall(item.stalls)} (${invoiceMonth}) ผู้เช่า ${item.booker_name || '-'} ชำระแล้ว ${formatPrice(totalPaid)} บาท`;
-      const res = await copyReceiptImage(receiptRef.current, { summaryText });
+      const res = await copyReceiptImage(receiptRef.current, {
+        summaryText,
+        category: 'monthly'
+      });
       setCopied(true);
       if (typeof showAlert === 'function') {
         showAlert(res.message, "สำเร็จ");

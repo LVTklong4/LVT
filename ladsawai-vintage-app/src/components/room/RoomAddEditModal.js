@@ -5,7 +5,7 @@ import { useRoom } from '@/context/RoomContext';
 import { X, Building, Check, Trash2, AlertCircle, Store } from 'lucide-react';
 
 export default function RoomAddEditModal({ isOpen, onClose, editRoom = null }) {
-  const { createRoom, updateRoom, deleteRoom } = useRoom();
+  const { createRoom, updateRoom, deleteRoom, showConfirm, showToast } = useRoom();
 
   const [formData, setFormData] = useState({
     room_no: '',
@@ -82,10 +82,17 @@ export default function RoomAddEditModal({ isOpen, onClose, editRoom = null }) {
 
   const handleDelete = async () => {
     if (!editRoom) return;
-    if (confirm(`ยืนยันการลบห้องเช่า ${editRoom.room_no}? หากมีสัญญาอยู่จะไม่สามารถกู้คืนได้`)) {
+    const ok = await showConfirm({
+      title: 'ยืนยันการลบห้องเช่า',
+      message: `ยืนยันการลบห้องเช่า ${editRoom.room_no}? หากมีสัญญาอยู่จะไม่สามารถกู้คืนได้`,
+      confirmText: 'ลบห้องเช่า',
+      isDanger: true
+    });
+    if (ok) {
       setLoading(true);
       await deleteRoom(editRoom.id);
       setLoading(false);
+      showToast(`ลบห้องเช่า ${editRoom.room_no} เรียบร้อยแล้ว`, 'สำเร็จ');
       onClose();
     }
   };

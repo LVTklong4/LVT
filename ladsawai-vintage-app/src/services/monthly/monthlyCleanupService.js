@@ -15,8 +15,20 @@
  * @param {string} [endDate='2026-11-30'] - End date (YYYY-MM-DD)
  * @returns {Promise<{ orphans: object[], count: number, error: string|null }>}
  */
-export async function checkOrphanBookings(supabase, startDate = '2026-11-01', endDate = '2026-11-30') {
+function getCurrentMonthBounds() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = now.getMonth();
+  const mm = String(m + 1).padStart(2, '0');
+  const lastDay = String(new Date(y, m + 1, 0).getDate()).padStart(2, '0');
+  return { start: `${y}-${mm}-01`, end: `${y}-${mm}-${lastDay}` };
+}
+
+export async function checkOrphanBookings(supabase, startDate = null, endDate = null) {
   if (!supabase) return { orphans: [], count: 0, error: 'No supabase client' };
+  const defaults = getCurrentMonthBounds();
+  startDate = startDate || defaults.start;
+  endDate = endDate || defaults.end;
 
   try {
     // 1. Fetch all candidate bookings in the range

@@ -30,7 +30,7 @@ import {
 } from 'lucide-react';
 
 export default function RoomContractModal({ isOpen, onClose, room, existingContract = null }) {
-  const { createContract, terminateContract } = useRoom();
+  const { createContract, terminateContract, showToast, showConfirm } = useRoom();
   const { adminUser } = useAuthAdmin();
 
   const [activeTab, setActiveTab] = useState('form'); // 'form' or 'print'
@@ -201,17 +201,24 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
 
   const handleTerminate = async () => {
     if (!existingContract) return;
-    if (confirm(`ยืนยันการสิ้นสุดสัญญาห้องเช่า ${room.room_no} (${existingContract.tenant_name})? ห้องจะถูกเปลี่ยนเป็นสถานะ "ว่าง"`)) {
+    const ok = await showConfirm({
+      title: 'ยืนยันการสิ้นสุดสัญญา',
+      message: `ยืนยันการสิ้นสุดสัญญาห้องเช่า ${room.room_no} (${existingContract.tenant_name})? ห้องจะถูกเปลี่ยนเป็นสถานะ "ว่าง"`,
+      confirmText: 'สิ้นสุดสัญญา',
+      isDanger: true
+    });
+    if (ok) {
       setSaving(true);
       await terminateContract(existingContract.id, room.id);
       setSaving(false);
+      showToast(`สิ้นสุดสัญญาห้อง ${room.room_no} เรียบร้อยแล้ว`, 'สำเร็จ');
       onClose();
     }
   };
 
   const handleGenerateSignLinks = async () => {
     if (!existingContract?.id) {
-      alert('กรุณาบันทึกสัญญาเช่าก่อนสร้างลิงก์เซ็นสัญญาครับ');
+      showToast('กรุณาบันทึกสัญญาเช่าก่อนสร้างลิงก์เซ็นสัญญา', 'แจ้งเตือน', true);
       return;
     }
     setGeneratingLinks(true);
@@ -223,7 +230,7 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
       });
       const data = await res.json();
       if (!data.success) {
-        alert(data.error || 'สร้างลิงก์ไม่สำเร็จ');
+        showToast(data.error || 'สร้างลิงก์ไม่สำเร็จ', 'ข้อผิดพลาด', true);
         return;
       }
       const origin = typeof window !== 'undefined' ? window.location.origin : '';
@@ -234,7 +241,7 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
         witness2Url: `${origin}/room-sign/${data.witness2Token}`
       });
     } catch (e) {
-      alert('เกิดข้อผิดพลาดในการสร้างลิงก์');
+      showToast('เกิดข้อผิดพลาดในการสร้างลิงก์', 'ข้อผิดพลาด', true);
     } finally {
       setGeneratingLinks(false);
     }
@@ -242,7 +249,7 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
 
   const handleCopyLink = (url, label) => {
     navigator.clipboard?.writeText(url);
-    alert(`คัดลอกลิงก์สำหรับ ${label} เรียบร้อยแล้ว`);
+    showToast(`คัดลอกลิงก์สำหรับ ${label} เรียบร้อยแล้ว`, 'คัดลอกสำเร็จ');
   };
 
   const handlePrint = () => {

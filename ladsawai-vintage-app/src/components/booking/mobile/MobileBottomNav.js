@@ -17,7 +17,8 @@ export default function MobileBottomNav({
   onOpenOffGrid,
   onOpenKlongThom,
   onOpenDailyClosing,
-  onOpenCopyStallMap
+  onOpenCopyStallMap,
+  onOpenRetroReceipt
 }) {
   const { adminUser } = useAuthAdmin();
   const {
@@ -122,22 +123,40 @@ export default function MobileBottomNav({
               </button>
 
               {canViewActivityLogs(adminUser) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowMoreMenu(false);
-                    setShowActivityLogsModal(true);
-                  }}
-                  className="p-3 bg-white hover:bg-amber-50 active:scale-95 border border-[#8B4513]/15 rounded-xl flex items-center gap-2.5 shadow-2xs transition-all cursor-pointer text-left"
-                >
-                  <div className="w-8 h-8 rounded-lg bg-emerald-100 flex items-center justify-center text-emerald-700 shrink-0">
-                    <Info className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <div className="text-emerald-900 font-black">ประวัติทีมงาน</div>
-                    <div className="text-[10px] text-gray-500 font-medium">บันทึกการทำงาน</div>
-                  </div>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowMoreMenu(false);
+                      setShowActivityLogsModal(true);
+                    }}
+                    className="p-3 bg-white hover:bg-amber-50 active:scale-95 border border-[#8B4513]/15 rounded-xl flex items-center gap-2.5 shadow-2xs transition-all cursor-pointer text-left"
+                  >
+                    <div className="w-8 h-8 rounded-lg bg-emerald-100 flex items-center justify-center text-emerald-700 shrink-0">
+                      <Info className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="text-emerald-900 font-black">ประวัติทีมงาน</div>
+                      <div className="text-[10px] text-gray-500 font-medium">บันทึกการทำงาน</div>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowMoreMenu(false);
+                      onOpenRetroReceipt?.();
+                    }}
+                    className="p-3 bg-white hover:bg-amber-50 active:scale-95 border border-[#8B4513]/15 rounded-xl flex items-center gap-2.5 shadow-2xs transition-all cursor-pointer text-left"
+                  >
+                    <div className="w-8 h-8 rounded-lg bg-purple-100 flex items-center justify-center text-purple-700 shrink-0">
+                      <FileText className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="text-purple-900 font-black">ใบเสร็จย้อนหลัง</div>
+                      <div className="text-[10px] text-gray-500 font-medium">ออกใบรับรองเฉพาะราย</div>
+                    </div>
+                  </button>
+                </>
               )}
 
               {canManageSettings(adminUser) && (

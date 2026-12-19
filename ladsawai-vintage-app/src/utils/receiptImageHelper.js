@@ -33,13 +33,29 @@ export function isMobileDevice() {
   return uaMobile || isIPadOS || isCoarsePointer;
 }
 
-function generateReceiptToken() {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return `rcpt_${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`;
+function getBangkokCompactDate(isoDateStr = null) {
+  if (isoDateStr) {
+    const clean = String(isoDateStr).slice(0, 10).replace(/-/g, '');
+    if (/^\d{8}$/.test(clean)) return clean;
   }
-  const rand = (Math.random().toString(36).slice(2) + Date.now().toString(36) + Math.random().toString(36).slice(2))
-    .replace(/[^a-z0-9]/gi, '');
-  return `rcpt_${rand.slice(0, 20)}`;
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' }).replace(/-/g, '');
+}
+
+function generateReceiptToken({ category = 'monthly', tradingDate = null } = {}) {
+  const catCode =
+    category === 'daily' || category === 'offgrid'
+      ? 'd'
+      : category === 'room'
+      ? 'r'
+      : 'm';
+  const ymd = getBangkokCompactDate(catCode === 'd' ? tradingDate : null);
+  const rand =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().replace(/-/g, '').slice(0, 12)
+      : (Math.random().toString(36).slice(2) + Date.now().toString(36))
+          .replace(/[^a-z0-9]/gi, '')
+          .slice(0, 12);
+  return `rcpt_${catCode}_${ymd}_${rand}`;
 }
 
 /**
@@ -75,9 +91,12 @@ function copyTextImmediately(text) {
 export async function copyReceiptImage(element, options = {}) {
   if (!element) throw new Error(options.notFoundMessage || 'ไม่พบข้อมูลเอกสาร');
 
-  // Mobile path: pre-generate link and copy synchronously inside user gesture (iOS Safari safe)
+  // Mobile path: pre-generate retention-tagged link and copy synchronously inside user gesture (iOS Safari safe)
   if (isMobileDevice() && !options.forceImageCopy) {
-    const token = generateReceiptToken();
+    const token = generateReceiptToken({
+      category: options.category || 'monthly',
+      tradingDate: options.tradingDate || null
+    });
     const origin = typeof window !== 'undefined' ? window.location.origin : 'https://ladsawaivintage.vercel.app';
     const shareUrl = `${origin}/receipt/${token}`;
     const summaryText = options.summaryText ? String(options.summaryText).trim() : '';

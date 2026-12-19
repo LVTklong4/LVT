@@ -1600,6 +1600,26 @@ export function BookingProvider({ children }) {
         await fetchBookingsAndStorage();
       }
 
+      // Record archive run in activity_logs so Super Admin always knows which months are already archived
+      if (adminUser) {
+        await logOfficerActivity(
+          adminUser.name,
+          adminUser.role || 'Super Admin',
+          'สำรองข้อมูล Google Drive',
+          JSON.stringify({
+            monthStr: targetMonth,
+            monthThai,
+            fileName: result.fileName || '',
+            fileUrl: result.fileUrl || '',
+            purged: purgeAfterArchive,
+            dailyCount,
+            monthlyCount,
+            txnCount,
+            purgedCount
+          })
+        );
+      }
+
       showAlert(
         `🎉 จัดเก็บประวัติรอบเดือน ${monthThai} เข้า Google Drive สำเร็จ!\n\n` +
         `• 📄 ชื่อไฟล์: ${result.fileName}\n` +

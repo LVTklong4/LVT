@@ -1,9 +1,11 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { supabase } from '@/lib/supabase';
 import { useBooking } from '@/context/BookingContext';
 import { canManageSettings } from '@/utils/rolePermissions';
-import { Settings, Loader2, X, CloudUpload, ExternalLink, Trash2, CheckCircle2, ShieldAlert } from 'lucide-react';
+import { getReceiptStorageStats, cleanupExpiredReceipts } from '@/services/storage/receiptCleanupService';
+import { Settings, Loader2, X, CloudUpload, ExternalLink, Trash2, CheckCircle2, ShieldAlert, Image as ImageIcon } from 'lucide-react';
 
 const EMPTY_FORM = { email: '', name: '', role: 'Admin', employee_id: '', status: 'เปิด' };
 
@@ -30,6 +32,38 @@ export default function SettingsMgmtModal() {
 
   const [editingOriginalEmail, setEditingOriginalEmail] = useState(null);
   const [savingRole, setSavingRole] = useState(false);
+  const [archiveLogs, setArchiveLogs] = useState([]);
+  const [receiptStats, setReceiptStats] = useState(null);
+  const [cleaningReceipts, setCleaningReceipts] = useState(false);
+
+  const loadMaintenanceMeta = useCallback(async () => {
+    try {
+      const [{ data: logs }, stats] = await Promise.all([
+        supabase
+          .from('activity_logs')
+          .select('id, timestamp, officer_name, details')
+          .eq('action_type', 'สำรองข้อมูล Google Drive')
+          .order('timestamp', { ascending: false })
+          .limit(24),
+        getReceiptStorageStats().catch(() => null)
+      ]);
+      const parsed = (logs || []).map((row) => {
+        let meta = {};
+        try { meta = JSON.parse(row.details || '{}'); } catch {}
+        return { id: row.id, timestamp: row.timestamp, officer: row.officer_name, ...meta };
+      });
+      setArchiveLogs(parsed);
+      if (stats) setReceiptStats(stats);
+    } catch (e) {}
+  }, []);
+
+  useEffect(() => {
+    if (showSettingsMgmtModal && canManageSettings(adminUser)) {
+      loadMaintenanceMeta();
+    }
+  }, [showSettingsMgmtModal, adminUser, loadMaintenanceMeta]);
+
+  const archivedMonthSet = new Set(archiveLogs.map((a) => a.monthStr).filter(Boolean));
 
   if (!showSettingsMgmtModal || !canManageSettings(adminUser)) return null;
 
@@ -340,7 +374,8 @@ export default function SettingsMgmtModal() {
                         for (let y = 2026; y <= endYear; y++) {
                           for (let m = 0; m < 12; m++) {
                             const val = `${y}-${String(m + 1).padStart(2, '0')}`;
-                            opts.push(<option key={val} value={val}>{thaiMonths[m]} {y + 543} ({val})</option>);
+                            const doneTag = archivedMonthSet.has(val) ? ' ✓ สำรองแล้ว' : '';
+                            opts.push(<option key={val} value={val}>{thaiMonths[m]} {y + 543} ({val}){doneTag}</option>);
                           }
                         }
                         return opts;
@@ -352,7 +387,10 @@ export default function SettingsMgmtModal() {
                     {/* Backup Only */}
                     <button
                       type="button"
-                      onClick={() => handleArchiveMonthToGoogleSheets(archiveSelectedMonth, false)}
+                      onClick={async () => {
+                        const res = await handleArchiveMonthToGoogleSheets(archiveSelectedMonth, false);
+                        if (res?.success) loadMaintenanceMeta();
+                      }}
                       disabled={archivingMonth}
                       className="px-4 py-2 bg-blue-700 hover:bg-blue-800 active:scale-95 text-white rounded-lg text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                       title="สำรองข้อมูลรอบเดือนที่เลือกไปสร้าง Google Sheet ใน Google Drive"
@@ -364,7 +402,10 @@ export default function SettingsMgmtModal() {
                     {/* Backup and Purge from Supabase */}
                     <button
                       type="button"
-                      onClick={() => handleArchiveMonthToGoogleSheets(archiveSelectedMonth, true)}
+                      onClick={async () => {
+                        const res = await handleArchiveMonthToGoogleSheets(archiveSelectedMonth, true);
+                        if (res?.success) loadMaintenanceMeta();
+                      }}
                       disabled={archivingMonth}
                       className="px-3.5 py-2 bg-rose-700 hover:bg-rose-800 active:scale-95 text-white rounded-lg text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                       title="สำรองข้อมูลเข้า Google Drive และล้างข้อมูลรายวันของเดือนนี้ออกจากฐานข้อมูลสดเพื่อประหยัดพื้นที่"
@@ -373,6 +414,67 @@ export default function SettingsMgmtModal() {
                       <span>สำรอง & ล้างฐานข้อมูลสด</span>
                     </button>
                   </div>
+                </div>
+
+                {/* Archive History Log */}
+                {archiveLogs.length > 0 && (
+                  <div className="pt-2.5 border-t border-gray-100 flex flex-col gap-1.5">
+                    <span className="text-[11px] font-extrabold text-blue-950">ประวัติรอบเดือนที่สำรองเข้า Google Drive แล้ว:</span>
+                    <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
+                      {archiveLogs.map((log) => (
+                        <div key={log.id} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-50 border border-blue-200 text-[10px] font-bold text-blue-900">
+                          <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
+                          <span>{log.monthThai || log.monthStr}</span>
+                          {log.purged && <span className="px-1.5 py-0.2 bg-rose-100 text-rose-700 rounded-full text-[9px]">ล้างสดแล้ว</span>}
+                          {log.fileUrl && (
+                            <a href={log.fileUrl} target="_blank" rel="noreferrer" className="text-blue-700 underline hover:text-blue-950">
+                              เปิดไฟล์
+                            </a>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Receipt Storage Retention Cleanup Bar */}
+                <div className="pt-2.5 border-t border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="text-[11px] text-gray-700 flex items-center gap-1.5 flex-wrap">
+                    <ImageIcon className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                    <span className="font-bold text-gray-800">รูปใบเสร็จมือถือใน Storage:</span>
+                    {receiptStats ? (
+                      <span>
+                        ทั้งหมด <strong>{receiptStats.total.toLocaleString()}</strong> รูป
+                        (รายวัน {receiptStats.daily.toLocaleString()} • รายเดือน {receiptStats.monthly.toLocaleString()} • ห้องเช่า {receiptStats.room.toLocaleString()})
+                      </span>
+                    ) : (
+                      <span className="text-gray-400">กำลังตรวจสอบ...</span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={cleaningReceipts}
+                    onClick={async () => {
+                      setCleaningReceipts(true);
+                      try {
+                        const res = await cleanupExpiredReceipts();
+                        await loadMaintenanceMeta();
+                        showAlert(
+                          `ล้างรูปใบเสร็จที่ครบกำหนดแล้ว ${res.deletedCount.toLocaleString()} รูป (คงเหลือ ${res.keptCount.toLocaleString()} รูป — รายวันล่วงหน้าและบิลยังไม่ครบกำหนดยังอยู่ครบ)`,
+                          'ล้างรูปใบเสร็จสำเร็จ'
+                        );
+                      } catch (err) {
+                        showAlert('ล้างรูปใบเสร็จไม่สำเร็จ: ' + (err?.message || err), 'ข้อผิดพลาด', true);
+                      } finally {
+                        setCleaningReceipts(false);
+                      }
+                    }}
+                    className="px-3 py-1.5 bg-amber-700 hover:bg-amber-800 disabled:opacity-50 text-white rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                    title="ลบเฉพาะรูปภาพใบเสร็จที่ครบกำหนด (รายวันหลังปิดยอด / รายเดือนเกิน 90 วัน / ห้องเช่าเกิน 1 ปี) ไม่ลบข้อมูลในฐานข้อมูล"
+                  >
+                    {cleaningReceipts ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                    <span>ล้างรูปใบเสร็จครบกำหนด</span>
+                  </button>
                 </div>
               </div>
             </div>

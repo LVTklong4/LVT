@@ -24,7 +24,8 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
   const {
     rooms, contracts, invoices, meterReadings,
     selectedMonth, setSelectedMonth,
-    saveMeterReading, generateInvoice, markInvoicePaid, fetchAllRoomData
+    saveMeterReading, generateInvoice, markInvoicePaid, fetchAllRoomData,
+    showToast, showConfirm
   } = useRoom();
 
   const [search, setSearch] = useState('');
@@ -33,7 +34,13 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
   const [loadingTxns, setLoadingTxns] = useState(false);
 
   const handleDeletePayment = async (txn) => {
-    if (!confirm('ยืนยันลบรายการชำระเงินนี้ (เฉพาะวันนี้)?')) return;
+    const ok = await showConfirm({
+      title: 'ยืนยันลบรายการชำระเงิน',
+      message: 'ยืนยันลบรายการชำระเงินนี้ (เฉพาะวันนี้)?',
+      confirmText: 'ลบรายการ',
+      isDanger: true
+    });
+    if (!ok) return;
     await supabase.from('room_payments').delete().eq('id', txn.id);
     if (txn.invoice_id) {
       const inv = (invoices || []).find(i => i.id === txn.invoice_id);
@@ -66,7 +73,7 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
       w.document.close();
     } catch (e) {
       w.close();
-      alert('ไม่สามารถพิมพ์ใบเสร็จได้: ' + (e?.message || e));
+      showToast('ไม่สามารถพิมพ์ใบเสร็จได้: ' + (e?.message || e), 'ข้อผิดพลาด', true);
     }
   };
 
@@ -139,7 +146,7 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
     try {
       const { data, error } = await supabase
         .from('room_payments')
-        .select('*')
+        .select('id, invoice_id, amount, payment_method, payment_date, created_at, note')
         .eq('room_id', roomId)
         .order('payment_date', { ascending: false });
       if (!error && data) {
@@ -653,10 +660,13 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
                       if (!receiptCardRef.current) return;
                       try {
                         const summaryText = `ตั๋ว/ใบเสร็จห้องเช่า ${selectedRow.room.room_no} (${formatShortThaiMonth(inv.billing_month)}) ผู้เช่า ${selectedRow.contract.tenant_name} ชำระแล้ว ${paid.toLocaleString()} บาท`;
-                        const res = await copyReceiptImage(receiptCardRef.current, { summaryText });
-                        alert(res.message);
+                        const res = await copyReceiptImage(receiptCardRef.current, {
+                          summaryText,
+                          category: 'room'
+                        });
+                        showToast(res.message, 'สำเร็จ');
                       } catch (err) {
-                        alert(err?.message || 'คัดลอกไม่สำเร็จ');
+                        showToast(err?.message || 'คัดลอกไม่สำเร็จ', 'แจ้งเตือน', true);
                       }
                     }}
                     className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded font-bold flex items-center gap-1 cursor-pointer text-[11px]"
@@ -671,9 +681,9 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
                         const res = await shareReceiptImage(receiptCardRef.current, `receipt-${selectedRow.room.room_no}.png`, {
                           title: `ใบเสร็จรับเงินค่าเช่าห้อง ${selectedRow.room.room_no}`
                         });
-                        if (res?.type !== 'cancelled' && res?.message) alert(res.message);
+                        if (res?.type !== 'cancelled' && res?.message) showToast(res.message, 'สำเร็จ');
                       } catch (err) {
-                        alert(err?.message || 'แชร์ไม่สำเร็จ');
+                        showToast(err?.message || 'แชร์ไม่สำเร็จ', 'ข้อผิดพลาด', true);
                       }
                     }}
                     className="px-2 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded font-bold flex items-center gap-1 cursor-pointer text-[11px]"

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 import { BANK_ACCOUNTS } from '@/config/bankConfig';
 
@@ -31,6 +31,35 @@ export function RoomProvider({ children }) {
   const [meterReadings, setMeterReadings] = useState([]);
   const [invoices, setInvoices] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [toastInfo, setToastInfo] = useState(null);
+  const [confirmInfo, setConfirmInfo] = useState(null);
+  const toastTimerRef = useRef(null);
+
+  const showToast = useCallback((message, title = 'แจ้งเตือน', isError = false) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setToastInfo({ message, title, isError });
+    toastTimerRef.current = setTimeout(() => setToastInfo(null), 4000);
+  }, []);
+
+  const showConfirm = useCallback(({ title = 'ยืนยันการทำรายการ', message, confirmText = 'ยืนยัน', cancelText = 'ยกเลิก', isDanger = false }) => {
+    return new Promise((resolve) => {
+      setConfirmInfo({
+        title,
+        message,
+        confirmText,
+        cancelText,
+        isDanger,
+        onConfirm: () => {
+          setConfirmInfo(null);
+          resolve(true);
+        },
+        onCancel: () => {
+          setConfirmInfo(null);
+          resolve(false);
+        }
+      });
+    });
+  }, []);
   const [selectedMonth, setSelectedMonth] = useState(() => {
     const d = new Date();
     const y = d.getFullYear();
@@ -64,10 +93,10 @@ export function RoomProvider({ children }) {
     setLoading(true);
     try {
       const [roomsRes, contractsRes, metersRes, invoicesRes] = await Promise.all([
-        supabase.from('rooms').select('*').order('room_no', { ascending: true }),
+        supabase.from('rooms').select('id, room_no, floor, building, container_size, room_type, rent_price, water_rate, elec_rate, status, note, created_at, updated_at').order('room_no', { ascending: true }),
         supabase.from('room_contracts').select('*').order('created_at', { ascending: false }),
-        supabase.from('room_meter_readings').select('*').order('reading_date', { ascending: false }),
-        supabase.from('room_invoices').select('*').order('created_at', { ascending: false })
+        supabase.from('room_meter_readings').select('id, room_id, contract_id, billing_month, reading_date, prev_water, curr_water, used_water, water_rate, water_amount, prev_elec, curr_elec, used_elec, elec_rate, elec_amount, recorded_by, created_at').order('reading_date', { ascending: false }),
+        supabase.from('room_invoices').select('id, invoice_no, room_id, contract_id, billing_month, issue_date, due_date, rent_amount, water_amount, elec_amount, common_fee, other_fees, discount, total_amount, paid_amount, payment_status, payment_method, payment_date, bank_account, note, created_at, updated_at').order('created_at', { ascending: false })
       ]);
 
       if (roomsRes.error) console.error('Error fetching rooms:', roomsRes.error.message);
@@ -428,6 +457,11 @@ export function RoomProvider({ children }) {
         terminateContract,
         saveMeterReading,
         generateInvoice,
+        toastInfo,
+        setToastInfo,
+        showToast,
+        confirmInfo,
+        showConfirm,
         markInvoicePaid
       }}
     >
