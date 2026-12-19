@@ -5,7 +5,16 @@ import { supabase } from '@/lib/supabase';
 import { authFetch } from '@/lib/authFetch';
 import { cleanupExpiredReceipts } from '@/services/storage/receiptCleanupService';
 
-const TXN_LEDGER_COLS = 'id, booking_ref, date, category, total_amount, method, note, officer, timestamp, stall_amt, elec_amt, storage_amt, water_amt, bill_type, closing_id';
+const TXN_LEDGER_COLS = 'id, booking_ref, date, category, description, total_amount, method, note, officer, timestamp, created_at, stall_amt, elec_amt, storage_amt, bill_type';
+
+async function runTxnSelectWithFallback(buildQuery) {
+  const res = await buildQuery(TXN_LEDGER_COLS);
+  if (res?.error) {
+    console.warn('Transactions slim select failed, falling back to select(*):', res.error.message);
+    return buildQuery('*');
+  }
+  return res;
+}
 
 const FinanceContext = createContext();
 
@@ -123,22 +132,25 @@ export function FinanceProvider({ children }) {
         console.warn('Could not fetch daily closings:', err);
       }
 
-      // 1. Fetch from unified transactions table (exclude heavy slip_url blobs)
+      // 1. Fetch from unified transactions table (exclude heavy slip_url blobs, with automatic fallback)
       const dateMode = filters.dateFilterType || 'marketDate';
-      let txnQuery = supabase.from('transactions').select(TXN_LEDGER_COLS).order('date', { ascending: false }).order('timestamp', { ascending: false });
-      
-      if (dateMode === 'paymentDate') {
-        if (filters.startDate) txnQuery = txnQuery.gte('timestamp', `${filters.startDate}T00:00:00.000Z`);
-        if (filters.endDate) txnQuery = txnQuery.lte('timestamp', `${filters.endDate}T23:59:59.999Z`);
-      } else {
-        if (filters.startDate) txnQuery = txnQuery.gte('date', filters.startDate);
-        if (filters.endDate) txnQuery = txnQuery.lte('date', filters.endDate);
+      const { data: allTxns, error: txnErr } = await runTxnSelectWithFallback((cols) => {
+        let q = supabase.from('transactions').select(cols).order('date', { ascending: false }).order('timestamp', { ascending: false });
+        if (dateMode === 'paymentDate') {
+          if (filters.startDate) q = q.gte('timestamp', `${filters.startDate}T00:00:00.000Z`);
+          if (filters.endDate) q = q.lte('timestamp', `${filters.endDate}T23:59:59.999Z`);
+        } else {
+          if (filters.startDate) q = q.gte('date', filters.startDate);
+          if (filters.endDate) q = q.lte('date', filters.endDate);
+        }
+        if (!filters.startDate && !filters.endDate) {
+          q = q.limit(300);
+        }
+        return q;
+      });
+      if (txnErr) {
+        console.error('Error fetching transactions:', txnErr);
       }
-      if (!filters.startDate && !filters.endDate) {
-        txnQuery = txnQuery.limit(300);
-      }
-
-      const { data: allTxns } = await txnQuery;
       
       const incList = [];
       const expList = [];
@@ -427,8 +439,8 @@ export function FinanceProvider({ children }) {
         closingRes
       ] = await Promise.all([
         supabase.from('bookings').select('id, stall_name, date, booker_name, product, stall_price, elec_price, storage_fee, total_price, payment_method, status, type, note, created_at').eq('date', selectedDate),
-        supabase.from('transactions').select(TXN_LEDGER_COLS).gte('timestamp', windowStartIso).lte('timestamp', dayEndIso),
-        supabase.from('transactions').select(TXN_LEDGER_COLS).eq('date', selectedDate),
+        runTxnSelectWithFallback((cols) => supabase.from('transactions').select(cols).gte('timestamp', windowStartIso).lte('timestamp', dayEndIso)),
+        runTxnSelectWithFallback((cols) => supabase.from('transactions').select(cols).eq('date', selectedDate)),
         supabase.from('bookings').select('id, stall_name, date, booker_name, product, stall_price, elec_price, storage_fee, total_price, payment_method, status, type, note, created_at').in('status', ['ชำระแล้ว', 'จ่ายแล้ว']).gte('created_at', windowStartIso).lte('created_at', dayEndIso),
         existingClosing ? Promise.resolve({ data: existingClosing }) : supabase.from('daily_closings').select('*').eq('date', selectedDate).maybeSingle()
       ]);
