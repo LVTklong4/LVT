@@ -71,7 +71,8 @@ export default function DailyReceiptPreviewModal() {
     if (!receiptRef.current) return;
     setCopying(true);
     try {
-      const res = await copyReceiptImage(receiptRef.current);
+      const summaryText = `ตั๋ว/ใบเสร็จตลาดนัดลาดสวายวินเทจ ล็อค ${formattedStallName} (${tradingDateFormatted}) ยอดรวม ${formatPrice(totalAmountVal)} บาท`;
+      const res = await copyReceiptImage(receiptRef.current, { summaryText });
       setCopied(true);
       if (typeof showAlert === 'function') {
         showAlert(res.message, "สำเร็จ");

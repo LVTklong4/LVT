@@ -19,6 +19,7 @@ export function StorageProvider({ children }) {
   const [showStoragePrintModal, setShowStoragePrintModal] = useState(false);
   const [isStorageCheckout, setIsStorageCheckout] = useState(false);
   const [loadingStorage, setLoadingStorage] = useState(false);
+  const [storageReceiptPreviewData, setStorageReceiptPreviewData] = useState(null);
 
   // Storage Data state
   const [storageList, setStorageList] = useState([]);
@@ -145,8 +146,8 @@ export function StorageProvider({ children }) {
         const { error: txnError } = await supabase.from('transactions').insert(txnData);
         if (txnError) throw txnError;
 
-        // Auto print receipt directly
-        handlePrintStorageReceipt(payload, {
+        // Open 80mm receipt preview modal (unified with Daily/Monthly)
+        handleShowStorageReceiptPreview(payload, {
           startDate: payload.start_date,
           endDate: payload.end_date,
           fee: fee,
@@ -217,8 +218,8 @@ export function StorageProvider({ children }) {
       const { error: txnError } = await supabase.from('transactions').insert(txnData);
       if (txnError) throw txnError;
 
-      // Print ticket directly
-      handlePrintStorageReceipt(item, {
+      // Open 80mm receipt preview modal (unified with Daily/Monthly)
+      handleShowStorageReceiptPreview(item, {
         startDate: nextStartDate,
         endDate: calculatedEndDate,
         fee: fee,
@@ -360,6 +361,41 @@ export function StorageProvider({ children }) {
         setLoadingStorage(false);
       }
     }
+  };
+
+  // 4.5 Open 80mm Receipt Preview Modal (Unified with Daily & Monthly)
+  const handleShowStorageReceiptPreview = (item = null, overrideSettings = {}) => {
+    const printItem = item || storagePrintItem;
+    if (!printItem) return;
+
+    const startDate = overrideSettings.startDate || (item ? item.start_date : storagePrintStartDate) || printItem.start_date;
+    const endDate = overrideSettings.endDate || (item ? item.end_date : storagePrintEndDate) || printItem.end_date;
+
+    let feeVal = 160;
+    if (overrideSettings.fee !== undefined) {
+      feeVal = parseNumber(overrideSettings.fee);
+    } else if (!item && storagePrintFee) {
+      feeVal = parseNumber(storagePrintFee);
+    } else if (startDate && endDate) {
+      const diffTime = new Date(endDate) - new Date(startDate);
+      if (diffTime > 0) {
+        const weeks = Math.ceil(diffTime / (1000 * 60 * 60 * 24 * 7)) || 1;
+        feeVal = weeks * 160;
+      }
+    }
+
+    const paymentVal = overrideSettings.payment || (item ? 'เงินสด' : storagePrintPayment);
+
+    setStorageReceiptPreviewData({
+      item: printItem,
+      startDate,
+      endDate,
+      fee: feeVal,
+      payment: paymentVal,
+      ownerName: overrideSettings.ownerName || (!item ? storagePrintOwner : printItem.owner_name) || '',
+      stallName: overrideSettings.stallName || (!item ? storagePrintStall : printItem.stall_name) || '',
+      note: overrideSettings.note !== undefined ? overrideSettings.note : (!item ? storagePrintNote : printItem.note)
+    });
   };
 
   // 5. Print Ticket window
@@ -669,6 +705,9 @@ export function StorageProvider({ children }) {
       handleCheckoutStorage,
       handleToggleStorageStatus,
       handlePrintStorageReceipt,
+      handleShowStorageReceiptPreview,
+      storageReceiptPreviewData,
+      setStorageReceiptPreviewData,
       parseNumber,
       formatPrice
     }}>

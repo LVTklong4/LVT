@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { useRoom } from '@/context/RoomContext';
 import { BANK_ACCOUNTS } from '@/config/bankConfig';
+import { copyReceiptImage, shareReceiptImage } from '@/utils/receiptImageHelper';
 import {
   X,
   FileText,
@@ -14,14 +15,21 @@ import {
   Share2,
   Building,
   Check,
+  Copy,
+  Loader2,
   AlertCircle
 } from 'lucide-react';
 
 export default function RoomInvoiceModal({ isOpen, onClose, invoice, room, contract, reading }) {
   const { markInvoicePaid } = useRoom();
+  const invoiceCardRef = useRef(null);
 
   const [markingPaid, setMarkingPaid] = useState(false);
   const [paymentSuccess, setPaymentSuccess] = useState(false);
+  const [copying, setCopying] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const [actionNotice, setActionNotice] = useState('');
 
   if (!isOpen || !invoice || !room) return null;
 
@@ -204,7 +212,12 @@ export default function RoomInvoiceModal({ isOpen, onClose, invoice, room, contr
 
         {/* Invoice Body (Clean printable format) */}
         <div className="flex-1 overflow-y-auto p-5 sm:p-6 text-xs text-gray-800 space-y-4">
-          <div className="border border-gray-200 rounded-xl p-5 shadow-2xs space-y-4 bg-white print:border-none print:p-0">
+          {actionNotice && (
+            <div className="px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold text-xs text-center">
+              {actionNotice}
+            </div>
+          )}
+          <div ref={invoiceCardRef} className="border border-gray-200 rounded-xl p-5 shadow-2xs space-y-4 bg-white print:border-none print:p-0">
             {/* Header / Logo */}
             <div className="flex items-start justify-between gap-2 border-b pb-3">
               <div>
@@ -390,6 +403,58 @@ export default function RoomInvoiceModal({ isOpen, onClose, invoice, room, contr
             </button>
 
             <div className="flex items-center gap-2 w-full sm:w-auto">
+              <button
+                type="button"
+                disabled={copying}
+                onClick={async () => {
+                  if (!invoiceCardRef.current) return;
+                  setCopying(true);
+                  try {
+                    const summaryText = `ใบแจ้งหนี้ค่าเช่าห้อง ${room.room_no} (${monthThaiDisplay}) ผู้เช่า ${contract?.tenant_name || '-'} ยอดรวม ${Number(invoice.total_amount || 0).toLocaleString()} บาท`;
+                    const res = await copyReceiptImage(invoiceCardRef.current, {
+                      summaryText,
+                      successMessage: 'คัดลอกรูปใบแจ้งหนี้แล้ว สามารถกดวางส่งใน LINE ได้ทันที',
+                      mobileSuccessMessage: 'คัดลอกลิงก์ใบแจ้งหนี้แล้ว สามารถกดวางใน LINE OA ได้ทันที'
+                    });
+                    setCopied(true);
+                    setActionNotice(res.message);
+                    setTimeout(() => { setCopied(false); setActionNotice(''); }, 3000);
+                  } catch (err) {
+                    alert(err?.message || 'คัดลอกใบแจ้งหนี้ไม่สำเร็จ');
+                  } finally {
+                    setCopying(false);
+                  }
+                }}
+                className="flex-1 sm:flex-none px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 shadow-xs"
+              >
+                {copying ? <Loader2 className="w-4 h-4 animate-spin" /> : copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                <span>{copied ? 'คัดลอกแล้ว' : 'คัดลอก'}</span>
+              </button>
+              <button
+                type="button"
+                disabled={sharing}
+                onClick={async () => {
+                  if (!invoiceCardRef.current) return;
+                  setSharing(true);
+                  try {
+                    const res = await shareReceiptImage(invoiceCardRef.current, `room-invoice-${room.room_no}.png`, {
+                      title: `ใบแจ้งหนี้ค่าเช่าห้อง ${room.room_no}`
+                    });
+                    if (res?.type !== 'cancelled' && res?.message) {
+                      setActionNotice(res.message);
+                      setTimeout(() => setActionNotice(''), 3000);
+                    }
+                  } catch (err) {
+                    alert(err?.message || 'แชร์ใบแจ้งหนี้ไม่สำเร็จ');
+                  } finally {
+                    setSharing(false);
+                  }
+                }}
+                className="flex-1 sm:flex-none px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 shadow-xs"
+              >
+                {sharing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Share2 className="w-4 h-4" />}
+                <span>แชร์</span>
+              </button>
               <button
                 type="button"
                 onClick={handlePrint}

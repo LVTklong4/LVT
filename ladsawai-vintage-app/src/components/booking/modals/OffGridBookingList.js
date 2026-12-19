@@ -5,7 +5,7 @@ import { useBooking } from '@/context/BookingContext';
 import { Sparkles, Printer } from 'lucide-react';
 import { printOffGridReceipt } from '@/utils/offGridReceiptPrinter';
 
-export default function OffGridBookingList({ selectedBookingId, onSelectBooking }) {
+export default function OffGridBookingList({ selectedBookingId, onSelectBooking, onPreviewReceipt }) {
   const { selectedDate, bookings, adminUser, showAlert } = useBooking();
   const [searchTerm, setSearchTerm] = useState('');
 
@@ -125,7 +125,7 @@ export default function OffGridBookingList({ selectedBookingId, onSelectBooking 
                         </button>
                         <button
                           type="button"
-                          onClick={() => printOffGridReceipt(b, adminUser, showAlert)}
+                          onClick={() => onPreviewReceipt ? onPreviewReceipt(b) : printOffGridReceipt(b, adminUser, showAlert)}
                           className="px-2 py-1 bg-amber-50 text-amber-700 border border-amber-200 rounded text-[10px] font-bold hover:bg-amber-100 flex items-center gap-0.5 cursor-pointer"
                         >
                           <Printer className="w-3 h-3" /> พิมพ์ตั๋ว

@@ -15,6 +15,7 @@ import AddUtilityModal from './modals/AddUtilityModal';
 import MoveLockModal from './modals/MoveLockModal';
 import SlipPreviewModal from './modals/SlipPreviewModal';
 import StoragePrintModal from './modals/StoragePrintModal';
+import StorageReceiptPreviewModal from './modals/StorageReceiptPreviewModal';
 import OffGridBookingModal from './modals/OffGridBookingModal';
 import KlongThomBookingLayout from './KlongThomBookingLayout';
 import DailyClosingModal from '../dashboard/DailyClosingModal';
@@ -470,6 +471,7 @@ export default function StandardBookingLayout() {
           <MoveLockModal />
           <SlipPreviewModal />
           <StoragePrintModal />
+          <StorageReceiptPreviewModal />
           <OffGridBookingModal 
             isOpen={showOffGridBooking}
             onClose={() => {

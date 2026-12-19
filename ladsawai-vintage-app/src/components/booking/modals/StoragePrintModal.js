@@ -7,6 +7,7 @@ import { X, Printer, Check } from 'lucide-react';
 export default function StoragePrintModal() {
   const {
     handlePrintStorageReceipt,
+    handleShowStorageReceiptPreview,
     parseNumber,
     setShowStoragePrintModal,
     setStoragePrintEndDate,
@@ -154,7 +155,16 @@ export default function StoragePrintModal() {
                       note: storagePrintNote
                     });
                   }
-                  handlePrintStorageReceipt();
+                  handleClose();
+                  handleShowStorageReceiptPreview(storagePrintItem, {
+                    startDate: storagePrintStartDate,
+                    endDate: storagePrintEndDate,
+                    fee: storagePrintFee,
+                    payment: storagePrintPayment,
+                    ownerName: storagePrintOwner,
+                    stallName: storagePrintStall,
+                    note: storagePrintNote
+                  });
                 }}
                 className="px-4 py-2 bg-amber-800 hover:bg-amber-900 text-white font-bold rounded text-xs flex items-center gap-1 shadow"
               >

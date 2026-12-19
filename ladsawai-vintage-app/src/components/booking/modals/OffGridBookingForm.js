@@ -7,7 +7,7 @@ import { printOffGridReceipt } from '@/utils/offGridReceiptPrinter';
 import { saveOffGridBooking, deleteOffGridBooking } from '@/services/booking/offGridService';
 import OffGridPaymentSection from './OffGridPaymentSection';
 
-export default function OffGridBookingForm({ selectedBooking, onClearSelection, onSaveSuccess }) {
+export default function OffGridBookingForm({ selectedBooking, onClearSelection, onSaveSuccess, onPreviewReceipt }) {
   const {
     selectedDate,
     bookings,
@@ -229,7 +229,11 @@ export default function OffGridBookingForm({ selectedBooking, onClearSelection, 
       showAlert("บันทึกการจองนอกผังสำเร็จ", "สำเร็จ");
 
       if (autoPrint) {
-        printOffGridReceipt(bookingData, adminUser, showAlert);
+        if (onPreviewReceipt) {
+          onPreviewReceipt(bookingData);
+        } else {
+          printOffGridReceipt(bookingData, adminUser, showAlert);
+        }
       }
 
       // Auto-increment to next stall name and clear merchant fields

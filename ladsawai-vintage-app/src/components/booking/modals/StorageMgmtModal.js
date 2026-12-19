@@ -16,6 +16,7 @@ export default function StorageMgmtModal() {
     handleToggleStorageStatus,
     handleCheckoutStorage,
     handlePrintStorageReceipt,
+    handleShowStorageReceiptPreview,
     parseNumber
   } = useStorage();
   const { showConfirm } = useBooking();
@@ -56,7 +57,7 @@ export default function StorageMgmtModal() {
   };
 
   const handleReprintReceipt = (item) => {
-    handlePrintStorageReceipt(item);
+    handleShowStorageReceiptPreview(item);
   };
 
   if (!showStorageMgmtModal) return null;

@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toBlob, toPng } from 'html-to-image';
+import { copyReceiptImage, shareReceiptImage } from '@/utils/receiptImageHelper';
 import { useRoom } from '@/context/RoomContext';
 import { supabase } from '@/lib/supabase';
 import { scanSlipFile } from '@/services/monthly/monthlyPaymentService';
@@ -638,13 +639,13 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
                   <button
                     type="button"
                     onClick={async () => {
-                      const blob = await captureReceiptBlob();
-                      if (blob && navigator.clipboard?.write) {
-                        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-                        alert('คัดลอกรูปใบเสร็จเรียบร้อยแล้ว (วางส่งใน LINE ได้เลย)');
-                      } else {
-                        navigator.clipboard?.writeText(copyText);
-                        alert('คัดลอกข้อความใบเสร็จแล้ว');
+                      if (!receiptCardRef.current) return;
+                      try {
+                        const summaryText = `ตั๋ว/ใบเสร็จห้องเช่า ${selectedRow.room.room_no} (${formatShortThaiMonth(inv.billing_month)}) ผู้เช่า ${selectedRow.contract.tenant_name} ชำระแล้ว ${paid.toLocaleString()} บาท`;
+                        const res = await copyReceiptImage(receiptCardRef.current, { summaryText });
+                        alert(res.message);
+                      } catch (err) {
+                        alert(err?.message || 'คัดลอกไม่สำเร็จ');
                       }
                     }}
                     className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded font-bold flex items-center gap-1 cursor-pointer text-[11px]"
@@ -654,19 +655,14 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
                   <button
                     type="button"
                     onClick={async () => {
-                      const blob = await captureReceiptBlob();
-                      if (blob) {
-                        const file = new File([blob], `receipt-${selectedRow.room.room_no}.png`, { type: 'image/png' });
-                        if (navigator.canShare?.({ files: [file] })) {
-                          await navigator.share({ files: [file], title: 'ใบเสร็จรับเงินค่าเช่าห้อง' });
-                          return;
-                        }
-                        const url = URL.createObjectURL(blob);
-                        const a = document.createElement('a');
-                        a.href = url;
-                        a.download = `receipt-${selectedRow.room.room_no}.png`;
-                        a.click();
-                        URL.revokeObjectURL(url);
+                      if (!receiptCardRef.current) return;
+                      try {
+                        const res = await shareReceiptImage(receiptCardRef.current, `receipt-${selectedRow.room.room_no}.png`, {
+                          title: `ใบเสร็จรับเงินค่าเช่าห้อง ${selectedRow.room.room_no}`
+                        });
+                        if (res?.type !== 'cancelled' && res?.message) alert(res.message);
+                      } catch (err) {
+                        alert(err?.message || 'แชร์ไม่สำเร็จ');
                       }
                     }}
                     className="px-2 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded font-bold flex items-center gap-1 cursor-pointer text-[11px]"

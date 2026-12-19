@@ -379,9 +379,12 @@ export default function InvoicePreviewModal() {
     if (!invoiceRef.current) return;
     setCopying(true);
     try {
+      const summaryText = `ใบแจ้งยอดชำระเงินรายเดือน ล็อค ${cleanStallName(invoicePreviewItem?.stalls || '-')} (${formatBookingMonth(invoicePreviewItem?.booking_month)}) ผู้เช่า ${invoicePreviewItem?.booker_name || '-'}`;
       const res = await copyReceiptImage(invoiceRef.current, {
         backgroundColor: '#FFFDF9',
-        successMessage: 'คัดลอกรูปใบแจ้งหนี้แล้ว สามารถกดวาง (Ctrl+V) ส่งใน Line ได้ทันที'
+        summaryText,
+        successMessage: 'คัดลอกรูปใบแจ้งหนี้แล้ว สามารถกดวางส่งใน LINE ได้ทันที',
+        mobileSuccessMessage: 'คัดลอกลิงก์ใบแจ้งหนี้แล้ว สามารถกดวางใน LINE OA ได้ทันที'
       });
       setCopied(true);
       if (typeof showAlert === 'function') {
@@ -446,7 +449,7 @@ export default function InvoicePreviewModal() {
                     ) : (
                       <Copy className="w-3 h-3" />
                     )}
-                    <span>{copied ? 'คัดลอกแล้ว' : 'คัดลอกรูป'}</span>
+                    <span>{copied ? 'คัดลอกแล้ว' : 'คัดลอก'}</span>
                   </button>
 
                   {/* Share Button */}
