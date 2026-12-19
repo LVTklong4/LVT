@@ -6,7 +6,7 @@ import { useAuthAdmin } from "@/context/AuthAdminContext";
 import { ShieldAlert, Lock, ArrowLeft, RefreshCw } from "lucide-react";
 
 export default function DashboardAuthGuard({ children }) {
-  const { adminUser, loadingAuth, handleGoogleLogin } = useAuthAdmin();
+  const { adminUser, loadingAuth, authError, handleGoogleLogin } = useAuthAdmin();
   const [loggingIn, setLoggingIn] = useState(false);
 
   // 1. Loading state while verifying authentication session
@@ -41,9 +41,15 @@ export default function DashboardAuthGuard({ children }) {
           {/* Content */}
           <div className="p-6 flex flex-col gap-5">
             <p className="text-xs text-gray-600 font-medium leading-relaxed">
-              หน้านี้ประกอบด้วยข้อมูลสถิติภาพรวม ตัวชี้วัดสำคัญ และบัญชีรายรับ-รายจ่ายของตลาด 
+              หน้านี้สงวนสิทธิ์เฉพาะเจ้าหน้าที่และผู้ดูแลระบบตลาด 
               กรุณาเข้าสู่ระบบด้วยบัญชี Google ที่ได้รับสิทธิ์แอดมินก่อนเข้าใช้งาน
             </p>
+
+            {authError && (
+              <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-[11px] font-bold text-red-800 text-left leading-relaxed">
+                {authError}
+              </div>
+            )}
 
             {/* Google Login Button */}
             <button

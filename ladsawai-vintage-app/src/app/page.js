@@ -10,6 +10,7 @@ import { FinanceProvider } from '@/context/FinanceContext';
 import MonthlyManagerLayout from '@/components/booking/MonthlyManagerLayout';
 import StandardBookingLayout from '@/components/booking/StandardBookingLayout';
 import KlongThomBookingLayout from '@/components/booking/KlongThomBookingLayout';
+import DashboardAuthGuard from '@/components/dashboard/DashboardAuthGuard';
 
 function BookingPageContent() {
   const [view, setView] = React.useState('');
@@ -23,14 +24,20 @@ function BookingPageContent() {
   }, []);
 
   if (view === 'monthly') {
-    return <MonthlyManagerLayout />;
+    return (
+      <DashboardAuthGuard>
+        <MonthlyManagerLayout />
+      </DashboardAuthGuard>
+    );
   }
 
   if (view === 'klongthom') {
     return (
-      <KlongThomProvider>
-        <KlongThomBookingLayout />
-      </KlongThomProvider>
+      <DashboardAuthGuard>
+        <KlongThomProvider>
+          <KlongThomBookingLayout />
+        </KlongThomProvider>
+      </DashboardAuthGuard>
     );
   }
 

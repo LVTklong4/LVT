@@ -271,18 +271,20 @@ export default function StandardBookingLayout() {
         </div>
       </footer>
 
-      {/* Mobile Bottom Navigation Bar (< md) */}
-      <div className="print:hidden">
-        <MobileBottomNav
-          onOpenOffGrid={() => {
-            setSelectedOffGridBookingObj(null);
-            setShowOffGridBooking(true);
-          }}
-          onOpenKlongThom={() => setShowKlongThomModal(true)}
-          onOpenDailyClosing={() => setShowDailyClosingModal(true)}
-          onOpenCopyStallMap={() => setShowCopyStallMapModal(true)}
-        />
-      </div>
+      {/* Mobile Bottom Navigation Bar (< md) — Staff Only */}
+      {adminUser && (
+        <div className="print:hidden">
+          <MobileBottomNav
+            onOpenOffGrid={() => {
+              setSelectedOffGridBookingObj(null);
+              setShowOffGridBooking(true);
+            }}
+            onOpenKlongThom={() => setShowKlongThomModal(true)}
+            onOpenDailyClosing={() => setShowDailyClosingModal(true)}
+            onOpenCopyStallMap={() => setShowCopyStallMapModal(true)}
+          />
+        </div>
+      )}
 
       {/* login modal */}
       
@@ -433,103 +435,78 @@ export default function StandardBookingLayout() {
         setAddUtilityMethod={setAddUtilityMethod}
       />
 
-      {/* Standby Waitlist Modal */}
-      <StandbyWaitlistModal 
-        show={showStandbyModal}
-        onClose={() => setShowStandbyModal(false)}
-        selectedDate={selectedDate}
-        standbyList={standbyList}
-        handleAddStandbyQueue={handleAddStandbyQueue}
-        handleUpdateStandbyStatus={handleUpdateStandbyStatus}
-        handleDeleteStandbyQueue={handleDeleteStandbyQueue}
-        adminUser={adminUser}
-      />
-
-      {/* Officer Activity Audit Logs Modal */}
-      <ActivityLogsModal 
-        show={showActivityLogsModal}
-        onClose={() => setShowActivityLogsModal(false)}
-      />
-      {/* Receipt Preview Modal for Mobile Screenshots & 1-Click Copy */}
-      <DailyReceiptPreviewModal />
-
-
-      {/* Electricity Register Modal */}
-      
-
-      {/* 📦 1. Storage Management Modal */}
-      
-
-      {/* 🗓️ 2. Monthly Bookings Management Modal */}
-      
-
-      {/* 🗓️ 2.2 New Monthly Booking Modal */}
-      
-
-
-
-      {/* 🗓️ 2.1 Monthly Print Parameters Modal */}
-      
-
-      {/* 📦 1.1 Storage Print Parameters Modal */}
-      
-
-      {/* 💸 3. Finance Management Modal */}
-      
-
-      {/* ⚙️ 4. Settings Management Modal */}
-      
-
-      {/* 🔄 Move Lock Modal */}
-      
-
-    
-      {/* Modal Components */}
+      {/* Login Modal (accessible for unauthenticated users) */}
       <LoginModal />
-      <StorageMgmtModal />
-      <MonthlyMgmtModal />
-      <MonthlyDebtFollowUpModal />
-      <MarketInspectionModal />
-      <SettingsMgmtModal />
-      <AddUtilityModal />
-      <MoveLockModal />
-      <SlipPreviewModal />
-      <StoragePrintModal />
-      <OffGridBookingModal 
-        isOpen={showOffGridBooking}
-        onClose={() => {
-          setShowOffGridBooking(false);
-          setSelectedOffGridBookingObj(null);
-        }}
-        selectedBooking={selectedOffGridBookingObj}
-        onSaveSuccess={() => {
-          fetchBookingsAndStorage();
-        }}
-      />
 
-      {/* 🚗 KlongThom Booking / Remittance Modal */}
-      {showKlongThomModal && (
-        <div className="fixed inset-0 z-[150] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto">
-          <KlongThomProvider>
-            <KlongThomBookingLayout onClose={() => setShowKlongThomModal(false)} />
-          </KlongThomProvider>
-        </div>
+      {/* Staff-Only Modals — Strictly gated by adminUser */}
+      {adminUser && (
+        <>
+          {/* Standby Waitlist Modal */}
+          <StandbyWaitlistModal 
+            show={showStandbyModal}
+            onClose={() => setShowStandbyModal(false)}
+            selectedDate={selectedDate}
+            standbyList={standbyList}
+            handleAddStandbyQueue={handleAddStandbyQueue}
+            handleUpdateStandbyStatus={handleUpdateStandbyStatus}
+            handleDeleteStandbyQueue={handleDeleteStandbyQueue}
+            adminUser={adminUser}
+          />
+
+          {/* Officer Activity Audit Logs Modal */}
+          <ActivityLogsModal 
+            show={showActivityLogsModal}
+            onClose={() => setShowActivityLogsModal(false)}
+          />
+          {/* Receipt Preview Modal for Mobile Screenshots & 1-Click Copy */}
+          <DailyReceiptPreviewModal />
+
+          <StorageMgmtModal />
+          <MonthlyMgmtModal />
+          <MonthlyDebtFollowUpModal />
+          <MarketInspectionModal />
+          <SettingsMgmtModal />
+          <AddUtilityModal />
+          <MoveLockModal />
+          <SlipPreviewModal />
+          <StoragePrintModal />
+          <OffGridBookingModal 
+            isOpen={showOffGridBooking}
+            onClose={() => {
+              setShowOffGridBooking(false);
+              setSelectedOffGridBookingObj(null);
+            }}
+            selectedBooking={selectedOffGridBookingObj}
+            onSaveSuccess={() => {
+              fetchBookingsAndStorage();
+            }}
+          />
+
+          {/* 🚗 KlongThom Booking / Remittance Modal */}
+          {showKlongThomModal && (
+            <div className="fixed inset-0 z-[150] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto">
+              <KlongThomProvider>
+                <KlongThomBookingLayout onClose={() => setShowKlongThomModal(false)} />
+              </KlongThomProvider>
+            </div>
+          )}
+
+          {/* 🔒 Daily Closing Modal */}
+          <FinanceProvider>
+            <DailyClosingModal 
+              isOpen={showDailyClosingModal}
+              onClose={() => setShowDailyClosingModal(false)}
+            />
+          </FinanceProvider>
+
+          {/* 📋 Copy Stall Map Modal */}
+          <CopyStallMapModal 
+            isOpen={showCopyStallMapModal}
+            onClose={() => setShowCopyStallMapModal(false)}
+            defaultTargetDate={selectedDate || '2026-11-06'}
+          />
+        </>
       )}
-
-      {/* 🔒 Daily Closing Modal */}
-      <FinanceProvider>
-        <DailyClosingModal 
-          isOpen={showDailyClosingModal}
-          onClose={() => setShowDailyClosingModal(false)}
-        />
-      </FinanceProvider>
-
-      {/* 📋 Copy Stall Map Modal */}
-      <CopyStallMapModal 
-        isOpen={showCopyStallMapModal}
-        onClose={() => setShowCopyStallMapModal(false)}
-        defaultTargetDate={selectedDate || '2026-11-06'}
-      />
     </div>
   );
 }

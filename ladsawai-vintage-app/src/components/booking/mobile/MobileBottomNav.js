@@ -38,6 +38,9 @@ export default function MobileBottomNav({
   // Stats for badge
   const unpaidCount = bookings.filter(b => b.status === 'ค้างชำระ').length;
 
+  // Strictly hide all staff mobile navigation & action sheets when not authenticated
+  if (!adminUser) return null;
+
   return (
     <>
       {/* Slide-up "More" Action Sheet Overlay */}

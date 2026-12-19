@@ -1,14 +1,18 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { useBooking } from '@/context/BookingContext';
 import { Settings, Loader2, X, RotateCcw, CloudUpload, ExternalLink, Trash2, CheckCircle2, ShieldAlert } from 'lucide-react';
 
+const EMPTY_FORM = { email: '', name: '', role: 'Admin', employee_id: '', status: 'เปิด' };
+
 export default function SettingsMgmtModal() {
   const {
+    adminUser,
     adminForm,
     adminRolesList,
     handleSaveAdminRole,
+    handleDeleteAdminRole,
     loadingSettings,
     setAdminForm,
     setShowSettingsMgmtModal,
@@ -24,10 +28,73 @@ export default function SettingsMgmtModal() {
     archiveSelectedMonth,
     setArchiveSelectedMonth,
     handleArchiveMonthToGoogleSheets,
-    showAlert
+    showAlert,
+    showConfirm
   } = useBooking();
 
-  if (!showSettingsMgmtModal) return null;
+  const [editingOriginalEmail, setEditingOriginalEmail] = useState(null);
+  const [savingRole, setSavingRole] = useState(false);
+
+  if (!showSettingsMgmtModal || !adminUser) return null;
+
+  const onSubmitAdminRole = async (e) => {
+    e.preventDefault();
+    const email = String(adminForm.email || '').trim().toLowerCase();
+    const name = String(adminForm.name || '').trim();
+    if (!email || !email.includes('@')) {
+      showAlert('กรุณากรอกอีเมลล็อกอิน Google ให้ถูกต้อง', 'ข้อมูลไม่ครบถ้วน', true);
+      return;
+    }
+    if (!name) {
+      showAlert('กรุณากรอกชื่อแอดมิน/ชื่อเล่น', 'ข้อมูลไม่ครบถ้วน', true);
+      return;
+    }
+    setSavingRole(true);
+    try {
+      const res = await handleSaveAdminRole(email, { ...adminForm, email, name }, editingOriginalEmail);
+      if (res?.success) {
+        showAlert(`บันทึกสิทธิ์ของ ${name} (${email}) เรียบร้อยแล้ว`, 'บันทึกสำเร็จ');
+        setAdminForm(EMPTY_FORM);
+        setEditingOriginalEmail(null);
+      } else {
+        showAlert(res?.error || 'ไม่สามารถบันทึกข้อมูลสิทธิ์แอดมินได้', 'บันทึกไม่สำเร็จ', true);
+      }
+    } finally {
+      setSavingRole(false);
+    }
+  };
+
+  const onDeleteAdmin = async (item) => {
+    const confirmed = await showConfirm({
+      title: 'ยืนยันการลบสิทธิ์แอดมิน',
+      message: `ต้องการลบบัญชี ${item.name} (${item.email}) ออกจากระบบใช่หรือไม่?`,
+      confirmText: 'ลบสิทธิ์',
+      isDanger: true
+    });
+    if (!confirmed) return;
+    const res = await handleDeleteAdminRole(item.email);
+    if (res?.success) {
+      showAlert(`ลบสิทธิ์ของ ${item.email} เรียบร้อยแล้ว`, 'ลบสำเร็จ');
+      if (editingOriginalEmail === item.email) {
+        setAdminForm(EMPTY_FORM);
+        setEditingOriginalEmail(null);
+      }
+    } else {
+      showAlert(res?.error || 'ไม่สามารถลบสิทธิ์ได้', 'เกิดข้อผิดพลาด', true);
+    }
+  };
+
+  const getRoleLabel = (role) => {
+    if (role === 'Super Admin' || role === 'SuperAdmin') return 'ผู้ดูแลสูงสุด';
+    if (role === 'Admin') return 'ผู้ดูแลหลัก';
+    return 'พนักงาน';
+  };
+
+  const getRoleBadgeClass = (role) => {
+    if (role === 'Super Admin' || role === 'SuperAdmin') return 'bg-amber-50 text-amber-900 border border-amber-300';
+    if (role === 'Admin') return 'bg-red-50 text-red-800 border border-red-200';
+    return 'bg-blue-50 text-blue-800 border border-blue-200';
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto">
@@ -39,17 +106,34 @@ export default function SettingsMgmtModal() {
             
             <div className="p-5 overflow-y-auto flex flex-col md:flex-row gap-5">
               {/* Form panel */}
-              <form onSubmit={handleSaveAdminRole} className="flex flex-col gap-3 w-full md:w-80 shrink-0 bg-stone-50 p-4 border border-stone-200 rounded-lg">
-                <h4 className="font-bold text-xs text-stone-900 border-b pb-1">เพิ่ม/แก้ไข สิทธิ์แอดมิน</h4>
+              <form onSubmit={onSubmitAdminRole} className="flex flex-col gap-3 w-full md:w-80 shrink-0 bg-stone-50 p-4 border border-stone-200 rounded-lg">
+                <div className="flex items-center justify-between border-b pb-1">
+                  <h4 className="font-bold text-xs text-stone-900">
+                    {editingOriginalEmail ? 'แก้ไขสิทธิ์แอดมิน' : 'เพิ่ม/แก้ไข สิทธิ์แอดมิน'}
+                  </h4>
+                  {editingOriginalEmail && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAdminForm(EMPTY_FORM);
+                        setEditingOriginalEmail(null);
+                      }}
+                      className="text-[10px] font-bold text-stone-500 hover:text-stone-800 underline cursor-pointer"
+                    >
+                      ยกเลิกแก้ไข
+                    </button>
+                  )}
+                </div>
                 
                 <div className="flex flex-col gap-1">
-                  <label className="text-[10px] font-bold text-gray-700">อีเมลล็อกอิน (Google Email) *</label>
+                  <label className="text-[10px] font-bold text-gray-700">อีเมลล็อกอิน Gmail *</label>
                   <input 
                     type="email" 
-                    value={adminForm.email} 
+                    required
+                    value={adminForm.email || ''} 
                     onChange={(e) => setAdminForm({ ...adminForm, email: e.target.value })}
                     placeholder="example@gmail.com"
-                    className="p-1.5 border border-stone-300 rounded text-xs focus:ring-1 focus:ring-stone-500 bg-white" 
+                    className="p-2 border border-stone-300 rounded text-sm sm:text-xs focus:ring-1 focus:ring-stone-500 bg-white" 
                   />
                 </div>
                 
@@ -57,10 +141,11 @@ export default function SettingsMgmtModal() {
                   <label className="text-[10px] font-bold text-gray-700">ชื่อแอดมิน/ชื่อเล่น *</label>
                   <input 
                     type="text" 
-                    value={adminForm.name} 
+                    required
+                    value={adminForm.name || ''} 
                     onChange={(e) => setAdminForm({ ...adminForm, name: e.target.value })}
                     placeholder="แอดมินกิ๊ก, แอดมินส้ม"
-                    className="p-1.5 border border-stone-300 rounded text-xs focus:ring-1 focus:ring-stone-500 bg-white" 
+                    className="p-2 border border-stone-300 rounded text-sm sm:text-xs focus:ring-1 focus:ring-stone-500 bg-white" 
                   />
                 </div>
                 
@@ -68,22 +153,23 @@ export default function SettingsMgmtModal() {
                   <div className="flex flex-col gap-1">
                     <label className="text-[10px] font-bold text-gray-700">บทบาท</label>
                     <select 
-                      value={adminForm.role} 
+                      value={adminForm.role || 'Admin'} 
                       onChange={(e) => setAdminForm({ ...adminForm, role: e.target.value })}
-                      className="p-1.5 border border-stone-300 rounded text-xs bg-white focus:outline-none"
+                      className="p-2 border border-stone-300 rounded text-sm sm:text-xs bg-white focus:outline-none"
                     >
-                      <option value="Admin">แอดมินใหญ่ (Admin)</option>
-                      <option value="Staff">พนักงาน (Staff)</option>
+                      <option value="Super Admin">ผู้ดูแลสูงสุด</option>
+                      <option value="Admin">ผู้ดูแลหลัก</option>
+                      <option value="Staff">พนักงาน</option>
                     </select>
                   </div>
                   <div className="flex flex-col gap-1">
                     <label className="text-[10px] font-bold text-gray-700">รหัสพนักงาน</label>
                     <input 
                       type="text" 
-                      value={adminForm.employee_id} 
+                      value={adminForm.employee_id || ''} 
                       onChange={(e) => setAdminForm({ ...adminForm, employee_id: e.target.value })}
                       placeholder="EMP01"
-                      className="p-1 border border-stone-300 rounded text-xs bg-white text-center" 
+                      className="p-2 border border-stone-300 rounded text-sm sm:text-xs bg-white text-center" 
                     />
                   </div>
                 </div>
@@ -91,20 +177,22 @@ export default function SettingsMgmtModal() {
                 <div className="flex flex-col gap-1">
                   <label className="text-[10px] font-bold text-gray-700">สถานะเปิดใช้งาน</label>
                   <select 
-                    value={adminForm.status} 
+                    value={adminForm.status || 'เปิด'} 
                     onChange={(e) => setAdminForm({ ...adminForm, status: e.target.value })}
-                    className="p-1.5 border border-stone-300 rounded text-xs bg-white focus:outline-none"
+                    className="p-2 border border-stone-300 rounded text-sm sm:text-xs bg-white focus:outline-none"
                   >
-                    <option value="เปิด">เปิดใช้งานปกติ (เปิด)</option>
-                    <option value="ปิด">ระงับสิทธิ์ชั่วคราว (ปิด)</option>
+                    <option value="เปิด">เปิดใช้งานปกติ</option>
+                    <option value="ปิด">ระงับสิทธิ์ชั่วคราว</option>
                   </select>
                 </div>
 
                 <button 
                   type="submit" 
-                  className="w-full mt-2 py-2 bg-stone-700 hover:bg-stone-800 text-white rounded text-xs font-bold transition-all shadow"
+                  disabled={savingRole || loadingSettings}
+                  className="w-full mt-2 py-2.5 bg-stone-700 hover:bg-stone-800 disabled:opacity-50 text-white rounded text-xs font-bold transition-all shadow cursor-pointer flex items-center justify-center gap-1.5"
                 >
-                  บันทึกข้อมูลและสิทธิ์
+                  {(savingRole || loadingSettings) && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>{savingRole ? 'กำลังบันทึก...' : (editingOriginalEmail ? 'อัปเดตข้อมูลและสิทธิ์' : 'บันทึกข้อมูลและสิทธิ์')}</span>
                 </button>
               </form>
 
@@ -134,10 +222,8 @@ export default function SettingsMgmtModal() {
                           <td className="p-2 font-bold text-stone-900">{item.name}</td>
                           <td className="p-2 font-semibold text-gray-500">{item.email}</td>
                           <td className="p-2">
-                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                              item.role === 'Admin' ? 'bg-red-50 text-red-800 border border-red-200' : 'bg-blue-50 text-blue-800 border border-blue-200'
-                            }`}>
-                              {item.role === 'Admin' ? 'ผู้ดูแลหลัก' : 'พนักงาน'}
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${getRoleBadgeClass(item.role)}`}>
+                              {getRoleLabel(item.role)}
                             </span>
                           </td>
                           <td className="p-2">
@@ -148,12 +234,34 @@ export default function SettingsMgmtModal() {
                             </span>
                           </td>
                           <td className="p-2 text-center">
-                            <button 
-                              onClick={() => setAdminForm(item)}
-                              className="px-2 py-1 bg-stone-100 text-stone-700 border border-stone-200 rounded text-[10px] font-bold hover:bg-stone-200"
-                            >
-                              แก้ไข
-                            </button>
+                            <div className="flex items-center justify-center gap-1">
+                              <button 
+                                type="button"
+                                onClick={() => {
+                                  setAdminForm({
+                                    email: item.email || '',
+                                    name: item.name || '',
+                                    role: item.role || 'Admin',
+                                    employee_id: item.employee_id || '',
+                                    status: item.status || 'เปิด'
+                                  });
+                                  setEditingOriginalEmail(item.email);
+                                }}
+                                className="px-2 py-1 bg-stone-100 text-stone-700 border border-stone-200 rounded text-[10px] font-bold hover:bg-stone-200 cursor-pointer"
+                              >
+                                แก้ไข
+                              </button>
+                              {item.email?.toLowerCase() !== adminUser?.email?.toLowerCase() && (
+                                <button
+                                  type="button"
+                                  onClick={() => onDeleteAdmin(item)}
+                                  className="px-1.5 py-1 bg-red-50 text-red-700 border border-red-200 rounded text-[10px] font-bold hover:bg-red-100 cursor-pointer"
+                                  title="ลบสิทธิ์บัญชีนี้"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       ))}

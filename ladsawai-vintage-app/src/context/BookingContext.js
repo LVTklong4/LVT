@@ -60,6 +60,8 @@ export function BookingProvider({ children }) {
     setAdminRolesList,
     loadingSettings,
     setLoadingSettings,
+    authError,
+    setAuthError,
     selectedAdminEmail,
     setSelectedAdminEmail,
     adminForm,
@@ -68,6 +70,7 @@ export function BookingProvider({ children }) {
     handleGoogleLogin,
     handleLogout: authLogout,
     handleSaveAdminRole,
+    handleDeleteAdminRole,
     verifyAndSetAdmin
   } = useAuthAdmin();
 
@@ -595,8 +598,12 @@ export function BookingProvider({ children }) {
   };
 
 
-  // Bypass Login handler for Testing
+  // Bypass Login handler for Testing (Local Dev only)
   const handleLogin = () => {
+    if (process.env.NODE_ENV !== 'development') {
+      showAlert("กรุณาเข้าสู่ระบบด้วยบัญชี Google ที่ได้รับสิทธิ์", "แจ้งเตือน", true);
+      return;
+    }
     const admin = adminList.find(a => a.email === selectedAdminEmail);
     if (admin) {
       if (admin.status !== 'เปิด') {
@@ -606,7 +613,7 @@ export function BookingProvider({ children }) {
       setAdminUser(admin);
       localStorage.setItem('lvt_admin_session', JSON.stringify(admin));
       setShowLoginModal(false);
-      showAlert(`ยินดีต้อนรับคุณ ${admin.name} (Bypass)`, "เข้าสู่ระบบสำเร็จ");
+      showAlert(`ยินดีต้อนรับคุณ ${admin.name}`, "เข้าสู่ระบบสำเร็จ");
     } else {
       showAlert("โปรดระบุอีเมลผู้เข้าใช้งาน", "แจ้งเตือน", true);
     }
@@ -1788,23 +1795,21 @@ export function BookingProvider({ children }) {
 
   // --- SETTINGS / ADMIN ROLES CRUD HANDLERS ---
   const fetchAdminRolesData = async () => {
-    setLoadingSettings(true);
-    try {
-      const { data, error } = await supabase.from('admin_roles').select('*').order('email');
-      if (error) throw error;
-      setAdminRolesList(data || []);
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setLoadingSettings(false);
-    }
+    await fetchAdminRoles();
   };
 
+  // Surface auth verification rejection / errors as toast alert
+  useEffect(() => {
+    if (authError) {
+      showAlert(authError, 'ไม่สามารถเข้าสู่ระบบได้', true);
+      setAuthError('');
+    }
+  }, [authError, setAuthError, showAlert]);
 
   // Trigger data load when settings modal opens
   useEffect(() => {
-    if (showSettingsMgmtModal) fetchAdminRolesData();
-  }, [showSettingsMgmtModal]);
+    if (showSettingsMgmtModal && adminUser) fetchAdminRolesData();
+  }, [showSettingsMgmtModal, adminUser]);
 
   useEffect(() => {
     function handleClickOutside(event) {
@@ -1966,6 +1971,7 @@ export function BookingProvider({ children }) {
       handleLogin,
       handleLogout,
       handleSaveAdminRole,
+      handleDeleteAdminRole,
       verifyAndSetAdmin,
       showLoginModal,
       setShowLoginModal,
