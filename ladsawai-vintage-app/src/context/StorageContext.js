@@ -146,8 +146,10 @@ export function StorageProvider({ children }) {
         const { error: txnError } = await supabase.from('transactions').insert(txnData);
         if (txnError) throw txnError;
 
-        // Open 80mm receipt preview modal (unified with Daily/Monthly)
+        // Open 80mm receipt preview modal for this installment
         handleShowStorageReceiptPreview(payload, {
+          txnId,
+          txnTimestamp: txnData.timestamp,
           startDate: payload.start_date,
           endDate: payload.end_date,
           fee: fee,
@@ -218,8 +220,10 @@ export function StorageProvider({ children }) {
       const { error: txnError } = await supabase.from('transactions').insert(txnData);
       if (txnError) throw txnError;
 
-      // Open 80mm receipt preview modal (unified with Daily/Monthly)
+      // Open 80mm receipt preview modal for this renewal installment
       handleShowStorageReceiptPreview(item, {
+        txnId,
+        txnTimestamp: txnData.timestamp,
         startDate: nextStartDate,
         endDate: calculatedEndDate,
         fee: fee,
@@ -363,38 +367,110 @@ export function StorageProvider({ children }) {
     }
   };
 
-  // 4.5 Open 80mm Receipt Preview Modal (Unified with Daily & Monthly)
-  const handleShowStorageReceiptPreview = (item = null, overrideSettings = {}) => {
+  // 4.5 Open 80mm Receipt Preview Modal (Per-installment from transactions)
+  const handleShowStorageReceiptPreview = async (item = null, overrideSettings = {}) => {
     const printItem = item || storagePrintItem;
     if (!printItem) return;
 
-    const startDate = overrideSettings.startDate || (item ? item.start_date : storagePrintStartDate) || printItem.start_date;
-    const endDate = overrideSettings.endDate || (item ? item.end_date : storagePrintEndDate) || printItem.end_date;
+    const addDaysStr = (dateStr, days) => {
+      if (!dateStr) return '';
+      const d = new Date(`${String(dateStr).split('T')[0]}T00:00:00`);
+      if (isNaN(d.getTime())) return '';
+      d.setDate(d.getDate() + days);
+      return d.toISOString().split('T')[0];
+    };
 
-    let feeVal = 160;
-    if (overrideSettings.fee !== undefined) {
-      feeVal = parseNumber(overrideSettings.fee);
-    } else if (!item && storagePrintFee) {
-      feeVal = parseNumber(storagePrintFee);
-    } else if (startDate && endDate) {
-      const diffTime = new Date(endDate) - new Date(startDate);
-      if (diffTime > 0) {
-        const weeks = Math.ceil(diffTime / (1000 * 60 * 60 * 24 * 7)) || 1;
-        feeVal = weeks * 160;
+    // Fetch installment history for this storage record so reprints show the exact renewal period & payment
+    let installments = [];
+    if (printItem.id) {
+      try {
+        const { data: txns } = await supabase
+          .from('transactions')
+          .select('id, date, total_amount, storage_amt, method, note, timestamp, bill_type, category')
+          .eq('booking_ref', printItem.id)
+          .order('timestamp', { ascending: false })
+          .limit(20);
+
+        const storageTxns = (txns || []).filter(
+          (t) => t.bill_type === 'Storage' || String(t.category || '').includes('ฝากของ')
+        );
+
+        if (storageTxns.length > 0) {
+          installments = storageTxns.map((t, idx) => {
+            const amt = parseNumber(t.storage_amt || t.total_amount);
+            const noteWeeksMatch = String(t.note || '').match(/\+?(\d+)\s*สัปดาห์/);
+            const weeks = noteWeeksMatch
+              ? parseInt(noteWeeksMatch[1], 10)
+              : (amt > 0 ? Math.max(1, Math.round(amt / 160)) : 1);
+            const instStart = t.date || printItem.start_date;
+            const instEnd = idx === 0 && printItem.end_date
+              ? printItem.end_date
+              : addDaysStr(instStart, weeks * 7);
+            return {
+              txnId: t.id,
+              txnTimestamp: t.timestamp,
+              startDate: instStart,
+              endDate: instEnd,
+              fee: amt,
+              weeks,
+              payment: t.method || 'เงินสด',
+              txnNote: t.note || ''
+            };
+          });
+        }
+      } catch (e) {
+        console.warn('Could not load storage installments:', e);
       }
     }
 
-    const paymentVal = overrideSettings.payment || (item ? 'เงินสด' : storagePrintPayment);
+    const hasExplicitOverride = overrideSettings.startDate !== undefined || overrideSettings.fee !== undefined;
+    const latestInst = installments[0] || null;
+
+    let startDate;
+    let endDate;
+    let feeVal;
+    let paymentVal;
+    let txnId = overrideSettings.txnId || latestInst?.txnId || null;
+    let txnTimestamp = overrideSettings.txnTimestamp || latestInst?.txnTimestamp || null;
+
+    if (hasExplicitOverride) {
+      startDate = overrideSettings.startDate || printItem.start_date;
+      endDate = overrideSettings.endDate || printItem.end_date;
+      feeVal = overrideSettings.fee !== undefined ? parseNumber(overrideSettings.fee) : 160;
+      paymentVal = overrideSettings.payment || 'เงินสด';
+    } else if (latestInst) {
+      startDate = latestInst.startDate;
+      endDate = latestInst.endDate;
+      feeVal = latestInst.fee;
+      paymentVal = latestInst.payment;
+    } else {
+      startDate = (!item ? storagePrintStartDate : printItem.start_date) || printItem.start_date;
+      endDate = (!item ? storagePrintEndDate : printItem.end_date) || printItem.end_date;
+      feeVal = 160;
+      if (!item && storagePrintFee) {
+        feeVal = parseNumber(storagePrintFee);
+      } else if (startDate && endDate) {
+        const diffTime = new Date(endDate) - new Date(startDate);
+        if (diffTime > 0) {
+          const weeks = Math.ceil(diffTime / (1000 * 60 * 60 * 24 * 7)) || 1;
+          feeVal = weeks * 160;
+        }
+      }
+      paymentVal = overrideSettings.payment || (!item ? storagePrintPayment : 'เงินสด');
+    }
 
     setStorageReceiptPreviewData({
       item: printItem,
+      txnId,
+      txnTimestamp,
       startDate,
       endDate,
       fee: feeVal,
       payment: paymentVal,
       ownerName: overrideSettings.ownerName || (!item ? storagePrintOwner : printItem.owner_name) || '',
       stallName: overrideSettings.stallName || (!item ? storagePrintStall : printItem.stall_name) || '',
-      note: overrideSettings.note !== undefined ? overrideSettings.note : (!item ? storagePrintNote : printItem.note)
+      note: overrideSettings.note !== undefined ? overrideSettings.note : (!item ? storagePrintNote : printItem.note),
+      installments
     });
   };
 

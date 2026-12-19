@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useRef, useState, useEffect } from 'react';
 import { useStorage } from '@/context/StorageContext';
 import { useBooking } from '@/context/BookingContext';
 import { useAuthAdmin } from '@/context/AuthAdminContext';
@@ -30,18 +30,34 @@ export default function StorageReceiptPreviewModal() {
   const [copying, setCopying] = useState(false);
   const [copied, setCopied] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [selectedInstIdx, setSelectedInstIdx] = useState(0);
+
+  useEffect(() => {
+    setSelectedInstIdx(0);
+  }, [storageReceiptPreviewData]);
 
   if (!storageReceiptPreviewData) return null;
 
-  const { item, startDate, endDate, fee, payment, ownerName, stallName, note } = storageReceiptPreviewData;
+  const installments = storageReceiptPreviewData.installments || [];
+  const activeInst = installments.length > 0 && installments[selectedInstIdx] ? installments[selectedInstIdx] : null;
+
+  const { item, ownerName, stallName, note } = storageReceiptPreviewData;
+  const startDate = activeInst ? activeInst.startDate : storageReceiptPreviewData.startDate;
+  const endDate = activeInst ? activeInst.endDate : storageReceiptPreviewData.endDate;
+  const fee = activeInst ? activeInst.fee : storageReceiptPreviewData.fee;
+  const payment = activeInst ? activeInst.payment : storageReceiptPreviewData.payment;
+  const txnId = activeInst ? activeInst.txnId : storageReceiptPreviewData.txnId;
+  const txnTimestamp = activeInst ? activeInst.txnTimestamp : storageReceiptPreviewData.txnTimestamp;
+
   const displayStall = cleanStallName(stallName || item?.stall_name || '-');
   const displayOwner = ownerName || item?.owner_name || '-';
   const displayNote = note !== undefined ? note : (item?.note || '');
   const paymentText = normalizePaymentMethodThai(payment || 'เงินสด');
   const empCode = adminUser?.employee_id || adminUser?.name || 'Admin';
 
-  const now = new Date();
-  const formattedTxn = `${now.getDate()}/${now.getMonth() + 1}/${now.getFullYear() + 543} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const txnDateObj = txnTimestamp ? new Date(txnTimestamp) : new Date();
+  const formattedTxn = `${txnDateObj.getDate()}/${txnDateObj.getMonth() + 1}/${txnDateObj.getFullYear() + 543} ${String(txnDateObj.getHours()).padStart(2, '0')}:${String(txnDateObj.getMinutes()).padStart(2, '0')}`;
+  const weeksCount = fee > 0 ? Math.max(1, Math.round(fee / 160)) : 0;
   const filename = `storage-receipt-${displayStall}-${Date.now()}.png`;
 
   const handleCopy = async () => {
@@ -120,7 +136,10 @@ export default function StorageReceiptPreviewModal() {
             </button>
             <button
               type="button"
-              onClick={() => setStorageReceiptPreviewData(null)}
+              onClick={() => {
+                setSelectedInstIdx(0);
+                setStorageReceiptPreviewData(null);
+              }}
               className="p-1 text-gray-500 hover:text-gray-800 cursor-pointer"
               title="ปิด"
             >
@@ -128,6 +147,24 @@ export default function StorageReceiptPreviewModal() {
             </button>
           </div>
         </div>
+
+        {/* Installment Selector (only shown when item has multiple renewal periods) */}
+        {installments.length > 1 && (
+          <div className="px-3 py-2 bg-amber-50 border-b border-amber-200 flex items-center justify-between gap-2 text-[11px]">
+            <span className="font-bold text-amber-900 shrink-0">เลือกงวด:</span>
+            <select
+              value={selectedInstIdx}
+              onChange={(e) => setSelectedInstIdx(Number(e.target.value))}
+              className="flex-1 px-2 py-1 rounded border border-amber-300 bg-white text-xs font-bold text-gray-800"
+            >
+              {installments.map((inst, idx) => (
+                <option key={inst.txnId || idx} value={idx}>
+                  {idx === 0 ? 'งวดล่าสุด' : `งวดก่อนหน้า #${installments.length - idx}`} ({inst.startDate} → {inst.endDate}) • {formatPrice(inst.fee)} บ.
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         {/* 80mm Receipt Paper Preview */}
         <div className="p-3 bg-stone-100/70 max-h-[80dvh] overflow-y-auto">
@@ -141,6 +178,9 @@ export default function StorageReceiptPreviewModal() {
             </div>
 
             <div className="border-t border-dashed border-gray-300 pt-2 space-y-1 text-[11px]">
+              {txnId && (
+                <div className="flex justify-between"><span className="text-gray-500">เลขที่ :</span><span className="font-mono font-bold">{txnId}</span></div>
+              )}
               <div className="flex justify-between"><span className="text-gray-500">วันที่ทำรายการ :</span><span className="font-bold">{formattedTxn}</span></div>
               <div className="flex justify-between"><span className="text-gray-500">รหัสพนักงาน :</span><span className="font-mono font-bold">{empCode}</span></div>
               <div className="flex justify-between"><span className="text-gray-500">ชื่อผู้ฝาก :</span><span className="font-extrabold text-amber-900">{displayOwner}</span></div>
@@ -148,8 +188,8 @@ export default function StorageReceiptPreviewModal() {
             </div>
 
             <div className="border-t border-dashed border-gray-300 pt-2 space-y-1 text-[11px]">
-              <div className="flex justify-between"><span className="text-gray-500">วันที่เริ่มฝาก :</span><span className="font-bold text-emerald-700">{formatDateWithDay(startDate)}</span></div>
-              <div className="flex justify-between"><span className="text-gray-500">วันสิ้นสุดการฝาก :</span><span className="font-bold text-rose-700">{formatDateWithDay(endDate)}</span></div>
+              <div className="flex justify-between"><span className="text-gray-500">วันเริ่มงวดฝาก :</span><span className="font-bold text-emerald-700">{formatDateWithDay(startDate)}</span></div>
+              <div className="flex justify-between"><span className="text-gray-500">วันสิ้นสุดงวด :</span><span className="font-bold text-rose-700">{formatDateWithDay(endDate)}</span></div>
               {displayNote && (
                 <div className="pt-1 text-[11px] bg-amber-50/70 rounded p-2 border border-amber-100">
                   <span className="text-gray-500 font-bold">รายการที่ฝาก : </span>
@@ -160,7 +200,7 @@ export default function StorageReceiptPreviewModal() {
 
             <div className="border-t border-dashed border-gray-300 pt-2 space-y-1 text-xs">
               <div className="flex justify-between font-extrabold text-amber-900">
-                <span>ค่าบริการฝากของ</span>
+                <span>ค่าบริการฝากของ{weeksCount > 0 ? ` (${weeksCount} สัปดาห์)` : ''}</span>
                 <span>{formatPrice(fee)}.00 บ.</span>
               </div>
               <div className="flex justify-between text-[11px]">
