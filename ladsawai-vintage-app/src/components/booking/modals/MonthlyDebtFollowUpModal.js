@@ -7,6 +7,7 @@ import {
   MessageSquare, Loader2, Send, CheckCircle, Info
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { authFetch } from '@/lib/authFetch';
 import { useMonthlyBooking } from '@/context/MonthlyBookingContext';
 import { useAuthAdmin } from '@/context/AuthAdminContext';
 import { monthNamesFull, formatBookingMonth, sortThaiMonthsDescending } from '@/utils/thaiDateHelper';
@@ -251,7 +252,7 @@ function MonthlyDebtFollowUpModalContent({ isOpen, onClose }) {
         bookingMonth: item.bookingMonth || selectedMonth
       })));
 
-      const res = await fetch('/api/line/notify-debt', {
+      const res = await authFetch('/api/line/notify-debt', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ targets })

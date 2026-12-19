@@ -65,8 +65,6 @@ export default function MonthlyManagerLayout() {
     handlePrintMonthlyReceiptDirect,
     handleShowMonthlyReceiptPreview,
     handleSaveEditedMonthlyBooking,
-    handleSyncFromLegacySheets,
-    syncingLegacy,
     handleSlipChange,
     handleSortToggle,
     handleToggleNonRenewal,

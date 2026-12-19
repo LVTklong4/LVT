@@ -12,8 +12,16 @@ export default function CopyStallMapModal({ isOpen, onClose, defaultTargetDate }
   const { adminUser } = useAuthAdmin();
   const { showAlert, fetchBookingsAndStorage, setSelectedDate } = useBooking();
 
-  const [sourceDate, setSourceDate] = useState('2026-10-30');
-  const [targetDate, setTargetDate] = useState(() => defaultTargetDate || '2026-11-06');
+  const getOffsetDateStr = (baseStr, deltaDays) => {
+    const d = baseStr ? new Date(`${baseStr}T00:00:00`) : new Date();
+    if (isNaN(d.getTime())) return new Date().toISOString().split('T')[0];
+    d.setDate(d.getDate() + deltaDays);
+    return d.toISOString().split('T')[0];
+  };
+  const todayStr = new Date().toISOString().split('T')[0];
+
+  const [targetDate, setTargetDate] = useState(() => defaultTargetDate || todayStr);
+  const [sourceDate, setSourceDate] = useState(() => getOffsetDateStr(defaultTargetDate || todayStr, -7));
   const [sourceCount, setSourceCount] = useState(null);
   const [loadingCheck, setLoadingCheck] = useState(false);
   const [loadingCopy, setLoadingCopy] = useState(false);
@@ -154,10 +162,10 @@ export default function CopyStallMapModal({ isOpen, onClose, defaultTargetDate }
                 />
                 <button
                   type="button"
-                  onClick={() => setSourceDate('2026-10-30')}
+                  onClick={() => setSourceDate(getOffsetDateStr(targetDate || todayStr, -7))}
                   className="px-2.5 py-2 rounded-lg text-[10px] bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 transition-colors cursor-pointer shrink-0"
                 >
-                  30 ต.ค.
+                  สัปดาห์ก่อน
                 </button>
               </div>
             </div>
@@ -180,10 +188,10 @@ export default function CopyStallMapModal({ isOpen, onClose, defaultTargetDate }
                 />
                 <button
                   type="button"
-                  onClick={() => setTargetDate('2026-11-06')}
+                  onClick={() => setTargetDate(defaultTargetDate || todayStr)}
                   className="px-2.5 py-2 rounded-lg text-[10px] bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 transition-colors cursor-pointer shrink-0"
                 >
-                  6 พ.ย.
+                  วันที่เลือก
                 </button>
               </div>
             </div>

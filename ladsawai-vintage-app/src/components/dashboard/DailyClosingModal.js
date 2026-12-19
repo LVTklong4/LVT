@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useFinance } from '@/context/FinanceContext';
 import { useAuthAdmin } from '@/context/AuthAdminContext';
+import { isAdminOrAbove } from '@/utils/rolePermissions';
 import { X, Lock, CheckCircle2, AlertTriangle, RefreshCw, DollarSign, Calendar, FileText, Check, ShieldCheck, Wallet, Printer, TrendingUp } from 'lucide-react';
 import DailyClosingRemittancePrint from './DailyClosingRemittancePrint';
 import { generateDailyClosingRemittanceHTML, printDailyRemittanceA4 } from '@/services/finance/dailyClosingPrintService';
@@ -16,11 +17,8 @@ export default function DailyClosingModal({ isOpen, onClose, defaultDate }) {
   const { fetchDailySummary, saveDailyClosing, loading } = useFinance();
   const { adminUser } = useAuthAdmin();
 
-  // Admin role check: Only admin can view and toggle advance cash inclusion
-  const isAdmin = !adminUser || 
-                  adminUser.role === 'Admin' || 
-                  adminUser.role === 'SuperAdmin' || 
-                  String(adminUser.role || '').toLowerCase().includes('admin');
+  // Admin role check: Only Admin / Super Admin can view and toggle post-closing cash inclusion
+  const isAdmin = isAdminOrAbove(adminUser);
 
   const [selectedDate, setSelectedDate] = useState(() => defaultDate || new Date().toISOString().split('T')[0]);
   const [summary, setSummary] = useState(null);

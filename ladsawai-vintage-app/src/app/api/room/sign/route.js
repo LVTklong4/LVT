@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { supabase } from '@/lib/supabase';
+import { requireStaffApiAuth } from '@/lib/serverAuth';
 
 function getClient() {
   return getSupabaseAdmin() || supabase;
@@ -13,6 +14,9 @@ function generateToken(prefix) {
 
 export async function POST(req) {
   try {
+    const auth = await requireStaffApiAuth(req);
+    if (auth.error) return auth.error;
+
     const { contractId, contractSnapshot } = await req.json();
     if (!contractId) {
       return NextResponse.json({ success: false, error: 'Missing contractId' }, { status: 400 });

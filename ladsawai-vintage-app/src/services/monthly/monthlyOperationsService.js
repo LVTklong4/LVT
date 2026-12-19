@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { authFetch } from '@/lib/authFetch';
 import { getModalDateFormat } from '@/utils/thaiDateHelper';
 import { parseNumber } from '@/utils/numberHelper';
 import { calculateStallDayPrice } from './monthlyPricingService';
@@ -553,7 +554,7 @@ export async function toggleMonthlyNonRenewal(item, adminUser) {
   }
 
   try {
-    const res = await fetch('/api/monthly/status', {
+    const res = await authFetch('/api/monthly/status', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: item.id, ...updateData })
@@ -635,7 +636,7 @@ export async function processMonthlyMoveOut({ item, moveOutDate, moveOutNote = '
 
   let savedViaApi = false;
   try {
-    const res = await fetch('/api/monthly/status', {
+    const res = await authFetch('/api/monthly/status', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: item.id, ...updatePayload })

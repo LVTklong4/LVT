@@ -5,6 +5,11 @@ import { useBooking } from '@/context/BookingContext';
 import { useStorage } from '@/context/StorageContext';
 import { useMonthlyBooking } from '@/context/MonthlyBookingContext';
 import {
+  canAccessExecutiveDashboard,
+  canViewActivityLogs,
+  canManageSettings
+} from '@/utils/rolePermissions';
+import {
   ChevronLeft,
   ChevronRight,
   CalendarDays,
@@ -246,15 +251,17 @@ export default function StandardBookingTopBar({
                         >
                           <FileText className="w-4 h-4 text-purple-700 shrink-0" /> คิวสำรองผู้ค้า
                         </button>
-                        <button 
-                          onClick={() => {
-                            setShowGearDropdown(false);
-                            setShowActivityLogsModal(true);
-                          }} 
-                          className="w-full text-left px-3.5 py-2.5 text-xs hover:bg-amber-50 text-gray-700 font-bold flex items-center gap-2 transition-colors cursor-pointer"
-                        >
-                          <Info className="w-4 h-4 text-emerald-700 shrink-0" /> ประวัติทีมงาน
-                        </button>
+                        {canViewActivityLogs(adminUser) && (
+                          <button 
+                            onClick={() => {
+                              setShowGearDropdown(false);
+                              setShowActivityLogsModal(true);
+                            }} 
+                            className="w-full text-left px-3.5 py-2.5 text-xs hover:bg-amber-50 text-gray-700 font-bold flex items-center gap-2 transition-colors cursor-pointer"
+                          >
+                            <Info className="w-4 h-4 text-emerald-700 shrink-0" /> ประวัติทีมงาน
+                          </button>
+                        )}
                         <button 
                           onClick={() => {
                             setShowGearDropdown(false);
@@ -322,15 +329,17 @@ export default function StandardBookingTopBar({
                       >
                         <Banknote className="w-4 h-4 text-emerald-600 shrink-0" /> บันทึกรายรับ-รายจ่าย
                       </a>
-                      <a 
-                        href="/dashboard" 
-                        target="_blank" 
-                        rel="noopener noreferrer" 
-                        onClick={() => setShowProfileDropdown(false)}
-                        className="w-full text-left px-4 py-2.5 hover:bg-amber-50 text-gray-700 font-bold flex items-center gap-2.5 transition-colors border-t border-amber-100/60"
-                      >
-                        <LayoutDashboard className="w-4 h-4 text-blue-600 shrink-0" /> สรุปยอด (Dashboard)
-                      </a>
+                      {canAccessExecutiveDashboard(adminUser) && (
+                        <a 
+                          href="/dashboard" 
+                          target="_blank" 
+                          rel="noopener noreferrer" 
+                          onClick={() => setShowProfileDropdown(false)}
+                          className="w-full text-left px-4 py-2.5 hover:bg-amber-50 text-gray-700 font-bold flex items-center gap-2.5 transition-colors border-t border-amber-100/60"
+                        >
+                          <LayoutDashboard className="w-4 h-4 text-blue-600 shrink-0" /> สรุปยอด (Dashboard)
+                        </a>
+                      )}
                       <button 
                         onClick={() => {
                           setShowProfileDropdown(false);
@@ -349,15 +358,17 @@ export default function StandardBookingTopBar({
                       >
                         <RefreshCw className="w-4 h-4 text-emerald-600 shrink-0" /> อัพเดทผังล่าสุด
                       </button>
-                      <button 
-                        onClick={() => {
-                          setShowProfileDropdown(false);
-                          setShowSettingsMgmtModal(true);
-                        }} 
-                        className="w-full text-left px-4 py-2.5 hover:bg-amber-50 text-gray-700 font-bold flex items-center gap-2.5 transition-colors cursor-pointer border-t border-amber-100/60"
-                      >
-                        <Settings className="w-4 h-4 text-amber-600 shrink-0" /> ตั้งค่าระบบ
-                      </button>
+                      {canManageSettings(adminUser) && (
+                        <button 
+                          onClick={() => {
+                            setShowProfileDropdown(false);
+                            setShowSettingsMgmtModal(true);
+                          }} 
+                          className="w-full text-left px-4 py-2.5 hover:bg-amber-50 text-gray-700 font-bold flex items-center gap-2.5 transition-colors cursor-pointer border-t border-amber-100/60"
+                        >
+                          <Settings className="w-4 h-4 text-amber-600 shrink-0" /> ตั้งค่าระบบ
+                        </button>
+                      )}
                       <button 
                         onClick={() => {
                           setShowProfileDropdown(false);

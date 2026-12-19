@@ -39,10 +39,10 @@ import {
   printReceiptInWindow,
   getDayOccurrences
 } from '@/services/monthly/monthlyPrintService';
-import { syncMonthlyAndFinanceFromSheets } from '@/services/monthly/monthlyArchiveService';
 import { calculateMonthlySummary } from '@/services/monthly/monthlyPricingService';
 import { broadcastBookingSync, SYNC_EVENT_TYPES } from '@/utils/broadcastSync';
 import { checkOrphanBookings, deleteOrphanBookings } from '@/services/monthly/monthlyCleanupService';
+import { authFetch } from '@/lib/authFetch';
 
 const MonthlyBookingContext = createContext();
 
@@ -79,7 +79,6 @@ export function MonthlyBookingProvider({ children }) {
   const [activeMonthlyTransactions, setActiveMonthlyTransactions] = useState([]);
   const [loadingMonthlyTxns, setLoadingMonthlyTxns] = useState(false);
   const [invoicePreviewItem, setInvoicePreviewItem] = useState(null);
-  const [syncingLegacy, setSyncingLegacy] = useState(false);
 
   // Alert & Confirm Dialog States
   const [alertInfo, setAlertInfo] = useState(null);
@@ -873,7 +872,7 @@ export function MonthlyBookingProvider({ children }) {
             const paidAmt = parseFloat(item.paid_amount) || 0;
             restoredStatus = paidAmt >= restoredTotalPrice ? 'ชำระแล้ว' : (paidAmt > 0 ? 'ชำระบางส่วน' : 'ค้างชำระ');
             try {
-              await fetch('/api/monthly/status', {
+              await authFetch('/api/monthly/status', {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -1191,35 +1190,6 @@ export function MonthlyBookingProvider({ children }) {
     setInvoicePreviewItem(item);
   }, []);
 
-  // Sync Legacy
-  const handleSyncFromLegacySheets = useCallback(async (isSilent = false) => {
-    if (!isSilent) {
-      const isConfirmed = await showConfirm({
-        title: 'ยืนยันการดึงข้อมูลสัญญารายเดือน & บัญชีทั้งหมด',
-        message: 'ระบบจะทำการดึงข้อมูลสัญญาและประวัติการชำระเงิน "ทั้งหมดทุกเดือน" จาก Google Sheet มาซิงค์เข้าสู่ระบบใหม่โดยอัตโนมัติ',
-        confirmText: 'เริ่มดึงข้อมูล',
-        cancelText: 'ยกเลิก'
-      });
-      if (!isConfirmed) return { success: false };
-    }
-
-    setSyncingLegacy(true);
-    try {
-      const res = await syncMonthlyAndFinanceFromSheets();
-      await fetchMonthlyBookings();
-      if (!isSilent) {
-        showAlert(`ดึงข้อมูลสัญญารายเดือนและบัญชีสำเร็จเรียบร้อยแล้ว!\n• สัญญารายเดือนทั้งหมด: ${res.monthlyCount} รายการ\n• รายการธุรกรรมการเงินทั้งหมด: ${res.txnCount} รายการ`, "ซิงค์สำเร็จ");
-      }
-      return { success: true, ...res };
-    } catch (e) {
-      console.error(e);
-      if (!isSilent) showAlert("เกิดข้อผิดพลาดในการดึงข้อมูล: " + e.message, "ข้อผิดพลาด", true);
-      return { success: false, error: e };
-    } finally {
-      setSyncingLegacy(false);
-    }
-  }, [showConfirm, showAlert, fetchMonthlyBookings]);
-
   return (
     <MonthlyBookingContext.Provider value={{
       // Core Data
@@ -1274,8 +1244,6 @@ export function MonthlyBookingProvider({ children }) {
       loadingMonthlyTxns,
       invoicePreviewItem,
       setInvoicePreviewItem,
-      syncingLegacy,
-      setSyncingLegacy,
 
       // Alert & Confirm Dialogs
       alertInfo,
@@ -1418,7 +1386,6 @@ export function MonthlyBookingProvider({ children }) {
       setShowMonthlyReceiptPreviewModal,
       monthlyReceiptPreviewData,
       handlePrintMonthlyInvoice,
-      handleSyncFromLegacySheets,
       fetchMonthlyTransactions,
       orphanBookingsCount,
       loadingCleanup,

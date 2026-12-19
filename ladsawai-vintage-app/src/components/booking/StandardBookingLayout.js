@@ -32,6 +32,7 @@ import MobileBottomNav from './mobile/MobileBottomNav';
 import { dayNamesShort, monthNamesFull, getModalDateFormat } from '@/utils/thaiDateHelper';
 import { formatPrice } from '@/utils/numberHelper';
 import { printMarketLayoutA4 } from '@/utils/marketLayoutPrinter';
+import { canViewActivityLogs, canManageSettings } from '@/utils/rolePermissions';
 
 const TopDownCar = ({ color = "#1E88E5", className = "h-[45px] w-auto drop-shadow-sm" }) => (
   <svg viewBox="0 0 40 80" className={className} fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -454,11 +455,13 @@ export default function StandardBookingLayout() {
             adminUser={adminUser}
           />
 
-          {/* Officer Activity Audit Logs Modal */}
-          <ActivityLogsModal 
-            show={showActivityLogsModal}
-            onClose={() => setShowActivityLogsModal(false)}
-          />
+          {/* Officer Activity Audit Logs Modal (Admin & Super Admin only) */}
+          {canViewActivityLogs(adminUser) && (
+            <ActivityLogsModal 
+              show={showActivityLogsModal}
+              onClose={() => setShowActivityLogsModal(false)}
+            />
+          )}
           {/* Receipt Preview Modal for Mobile Screenshots & 1-Click Copy */}
           <DailyReceiptPreviewModal />
 
@@ -466,7 +469,7 @@ export default function StandardBookingLayout() {
           <MonthlyMgmtModal />
           <MonthlyDebtFollowUpModal />
           <MarketInspectionModal />
-          <SettingsMgmtModal />
+          {canManageSettings(adminUser) && <SettingsMgmtModal />}
           <AddUtilityModal />
           <MoveLockModal />
           <SlipPreviewModal />
@@ -505,7 +508,7 @@ export default function StandardBookingLayout() {
           <CopyStallMapModal 
             isOpen={showCopyStallMapModal}
             onClose={() => setShowCopyStallMapModal(false)}
-            defaultTargetDate={selectedDate || '2026-11-06'}
+            defaultTargetDate={selectedDate || new Date().toISOString().split('T')[0]}
           />
         </>
       )}

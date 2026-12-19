@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { useRoom } from '@/context/RoomContext';
 import { useAuthAdmin } from '@/context/AuthAdminContext';
+import { authFetch } from '@/lib/authFetch';
 import { readThaiIdCard } from '@/services/smartcard/thaiIdCardService';
 import { BANK_ACCOUNTS } from '@/config/bankConfig';
 import { printRoomContractA4, generateRoomContractHTML } from '@/services/room/roomContractPrintService';
@@ -215,7 +216,7 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
     }
     setGeneratingLinks(true);
     try {
-      const res = await fetch('/api/room/sign', {
+      const res = await authFetch('/api/room/sign', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ contractId: existingContract.id, contractSnapshot: existingContract })

@@ -118,7 +118,7 @@ function DashboardContent() {
 export default function DashboardPage() {
   return (
     <AuthAdminProvider>
-      <DashboardAuthGuard>
+      <DashboardAuthGuard allowedRoles={['super_admin', 'admin']}>
         <MonthlyBookingProvider>
           <BookingProvider>
             <StorageProvider>

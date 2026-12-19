@@ -2,7 +2,8 @@
 
 import React, { useState } from 'react';
 import { useBooking } from '@/context/BookingContext';
-import { Settings, Loader2, X, RotateCcw, CloudUpload, ExternalLink, Trash2, CheckCircle2, ShieldAlert } from 'lucide-react';
+import { canManageSettings } from '@/utils/rolePermissions';
+import { Settings, Loader2, X, CloudUpload, ExternalLink, Trash2, CheckCircle2, ShieldAlert } from 'lucide-react';
 
 const EMPTY_FORM = { email: '', name: '', role: 'Admin', employee_id: '', status: 'เปิด' };
 
@@ -17,11 +18,6 @@ export default function SettingsMgmtModal() {
     setAdminForm,
     setShowSettingsMgmtModal,
     showSettingsMgmtModal,
-    handleSyncDailyFromLegacy,
-    handleSyncFromLegacySheets,
-    handleSyncAllFromLegacy,
-    syncingLegacy,
-    selectedDate,
     archiveWebhookUrl,
     setArchiveWebhookUrl,
     archivingMonth,
@@ -35,7 +31,7 @@ export default function SettingsMgmtModal() {
   const [editingOriginalEmail, setEditingOriginalEmail] = useState(null);
   const [savingRole, setSavingRole] = useState(false);
 
-  if (!showSettingsMgmtModal || !adminUser) return null;
+  if (!showSettingsMgmtModal || !canManageSettings(adminUser)) return null;
 
   const onSubmitAdminRole = async (e) => {
     e.preventDefault();
@@ -337,18 +333,18 @@ export default function SettingsMgmtModal() {
                       onChange={(e) => setArchiveSelectedMonth(e.target.value)}
                       className="p-1.5 px-2.5 border border-blue-300 rounded-lg bg-blue-50/60 text-xs font-bold text-blue-950 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
                     >
-                      <option value="2026-01">มกราคม 2569 (2026-01)</option>
-                      <option value="2026-02">กุมภาพันธ์ 2569 (2026-02)</option>
-                      <option value="2026-03">มีนาคม 2569 (2026-03)</option>
-                      <option value="2026-04">เมษายน 2569 (2026-04)</option>
-                      <option value="2026-05">พฤษภาคม 2569 (2026-05)</option>
-                      <option value="2026-06">มิถุนายน 2569 (2026-06)</option>
-                      <option value="2026-07">กรกฎาคม 2569 (2026-07)</option>
-                      <option value="2026-08">สิงหาคม 2569 (2026-08)</option>
-                      <option value="2026-09">กันยายน 2569 (2026-09)</option>
-                      <option value="2026-10">ตุลาคม 2569 (2026-10)</option>
-                      <option value="2026-11">พฤศจิกายน 2569 (2026-11)</option>
-                      <option value="2026-12">ธันวาคม 2569 (2026-12)</option>
+                      {(() => {
+                        const thaiMonths = ['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
+                        const endYear = new Date().getFullYear() + 1;
+                        const opts = [];
+                        for (let y = 2026; y <= endYear; y++) {
+                          for (let m = 0; m < 12; m++) {
+                            const val = `${y}-${String(m + 1).padStart(2, '0')}`;
+                            opts.push(<option key={val} value={val}>{thaiMonths[m]} {y + 543} ({val})</option>);
+                          }
+                        }
+                        return opts;
+                      })()}
                     </select>
                   </div>
 
@@ -378,31 +374,6 @@ export default function SettingsMgmtModal() {
                     </button>
                   </div>
                 </div>
-              </div>
-            </div>
-
-            {/* Transition Data Sync Tools (Bottom Section) */}
-            <div className="bg-amber-50/70 border-t-2 border-amber-300 p-4 shrink-0 flex flex-col sm:flex-row items-center justify-between gap-4">
-              <div className="flex flex-col gap-0.5 text-left w-full sm:w-auto">
-                <span className="font-black text-xs text-amber-950 flex items-center gap-1.5">
-                  🔄 เครื่องมือดึงและแปลงข้อมูลระบบเก่า (Legacy Data Migration)
-                </span>
-                <span className="text-[11px] text-amber-900 font-medium">
-                  ดึงข้อมูลจริงทั้งหมดจาก Google Sheets แปลงโครงสร้างและปรับสถานะผังตลาด/สัญญา/บัญชีเข้าสู่ระบบใหม่อัตโนมัติ
-                </span>
-              </div>
-              <div className="flex items-center gap-2 w-full sm:w-auto shrink-0 justify-end">
-                {/* Single Full Sync Button */}
-                <button
-                  type="button"
-                  onClick={handleSyncAllFromLegacy}
-                  disabled={syncingLegacy}
-                  className="w-full sm:w-auto px-4 py-2.5 bg-gradient-to-r from-emerald-700 via-teal-700 to-teal-800 hover:from-emerald-800 hover:to-teal-900 active:scale-95 text-white rounded-xl text-xs font-black transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                  title="ดึงข้อมูลทั้งหมดทั้งการจองรายวันทุกวัน สัญญารายเดือน และธุรกรรมการเงินในคลิกเดียว"
-                >
-                  <RotateCcw className={`w-4 h-4 ${syncingLegacy ? 'animate-spin' : ''}`} />
-                  <span>{syncingLegacy ? 'กำลังดึงและแปลงข้อมูลทั้งหมด...' : '🚀 ดึงข้อมูลระบบเก่าทั้งหมด (Full Sync)'}</span>
-                </button>
               </div>
             </div>
           </div>

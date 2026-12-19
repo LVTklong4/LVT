@@ -16,15 +16,7 @@ import {
   formatBookingMonth
 } from '@/utils/thaiDateHelper';
 import { generateReceiptHTML, printThermalReceipt } from '@/utils/receiptPrinter';
-import {
-  fetchGoogleSheetCsv,
-  parseCsvAdvancedSafely,
-  normalizePhoneValue,
-  normalizeDateIso,
-  parseMonthToIso,
-  syncDailyBookingsFromLegacy,
-  archiveMonthToGoogleDrive
-} from '@/services/booking/legacySyncService';
+import { archiveMonthToGoogleDrive } from '@/services/booking/googleDriveArchiveService';
 import { formatPrice, formatPriceInt, cleanStallName, parseNumber } from '@/utils/numberHelper';
 import { checkStallsAvailability } from '@/services/booking/concurrencyService';
 import {
@@ -127,8 +119,7 @@ export function BookingProvider({ children }) {
   
   // Storage Management Modal States
         
-  // Legacy Sync & Google Archive States
-  const [syncingLegacy, setSyncingLegacy] = useState(false);
+  // Google Archive States
   const [archiveWebhookUrl, setArchiveWebhookUrl] = useState(() => {
     if (typeof window !== 'undefined') {
       return localStorage.getItem('lvt_archive_webhook_url') || '';
@@ -136,7 +127,11 @@ export function BookingProvider({ children }) {
     return '';
   });
   const [archivingMonth, setArchivingMonth] = useState(false);
-  const [archiveSelectedMonth, setArchiveSelectedMonth] = useState('2026-07');
+  const [archiveSelectedMonth, setArchiveSelectedMonth] = useState(() => {
+    const d = new Date();
+    d.setMonth(d.getMonth() - 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  });
 
   // Multi-Stall Admin Booking States
   const [selectedStallsList, setSelectedStallsList] = useState([]);
@@ -187,38 +182,6 @@ export function BookingProvider({ children }) {
     // 2. Fetch Stallsผังตลาด
     fetchStalls();
   }, []);
-
-  // Self-heal split move bookings for 2026-11-15 (L15 & L16) when admin is active
-  useEffect(() => {
-    if (!adminUser) return;
-    const selfHealSplitBookings = async () => {
-      try {
-        const { data } = await supabase
-          .from('bookings')
-          .select('id, stall_name')
-          .in('id', ['B-1794650316244', 'B-move-1794650384479']);
-        if (data && data.length === 2) {
-          const { error: updErr } = await supabase.from('bookings').update({
-            stall_name: 'L15, L16',
-            stall_price: 240,
-            total_price: 240,
-            payment_method: 'โอนเงิน:240',
-            status: 'ชำระแล้ว',
-            note: '[ย้ายจาก L18/1, L18/2 วันที่ 15/11]'
-          }).eq('id', 'B-1794650316244');
-          if (!updErr) {
-            await supabase.from('bookings').delete().eq('id', 'B-move-1794650384479');
-            if (selectedDate === '2026-11-15') {
-              fetchBookingsAndStorage({ silent: true });
-            }
-          }
-        }
-      } catch (e) {
-        // Silent
-      }
-    };
-    selfHealSplitBookings();
-  }, [adminUser]);
 
   // Fetch bookings when date changes
   useEffect(() => {
@@ -431,7 +394,7 @@ export function BookingProvider({ children }) {
     const checkTodayMarketClosing = async () => {
       const todayStr = getLocalTodayStr();
       try {
-        const res = await fetch(`/api/finance/daily-closing?date=${todayStr}`);
+        const res = await fetch(`/api/finance/daily-closing?date=${todayStr}&statusOnly=1`);
         if (res.ok) {
           const json = await res.json();
           const rec = json?.data;
@@ -549,41 +512,6 @@ export function BookingProvider({ children }) {
           )
         );
         if (res?.error) throw res.error;
-
-        // Auto-consolidate split bookings for 2026-11-15 (L15 & L16) back into 1 bill if detected
-        if (selectedDate === '2026-11-15' && adminUser && res?.data) {
-          const bOrig = res.data.find(b => b.id === 'B-1794650316244');
-          const bMove = res.data.find(b => b.id === 'B-move-1794650384479');
-          if (bOrig && bMove) {
-            try {
-              await supabase.from('bookings').update({
-                stall_name: 'L15, L16',
-                stall_price: 240,
-                total_price: 240,
-                payment_method: 'โอนเงิน:240',
-                status: 'ชำระแล้ว',
-                note: '[ย้ายจาก L18/1, L18/2 วันที่ 15/11]'
-              }).eq('id', 'B-1794650316244');
-              await supabase.from('bookings').delete().eq('id', 'B-move-1794650384479');
-
-              const healedList = res.data
-                .filter(b => b.id !== 'B-move-1794650384479')
-                .map(b => b.id === 'B-1794650316244' ? {
-                  ...b,
-                  stall_name: 'L15, L16',
-                  stall_price: 240,
-                  total_price: 240,
-                  payment_method: 'โอนเงิน:240',
-                  status: 'ชำระแล้ว',
-                  note: '[ย้ายจาก L18/1, L18/2 วันที่ 15/11]'
-                } : b);
-              setBookings(healedList);
-              return;
-            } catch (err) {
-              console.warn('[Auto-consolidate] Error:', err);
-            }
-          }
-        }
 
         setBookings(res?.data || []);
       }
@@ -1633,101 +1561,7 @@ export function BookingProvider({ children }) {
   // --- STORAGE CRUD HANDLERS ---
   ;
 
-  ;
-
-  ;
-
-
-  // 🔄 1. Smart Sync Monthly Contracts & Finance Transactions (delegated to MonthlyBookingContext)
-  const handleSyncFromLegacySheets = async (isSilent = false) => {
-    return await monthlyBooking.handleSyncFromLegacySheets(isSilent);
-  };
-
-  // 🔄 2. Smart Sync Daily Bookings for ALL DATES from Google Sheets
-  const handleSyncDailyFromLegacy = async (isSilent = false) => {
-    if (!isSilent) {
-      const isConfirmed = await showConfirm({
-        title: 'ยืนยันการดึงข้อมูลการจองรายวันทั้งหมด (All Dates)',
-        message: 'ระบบจะทำการดึงข้อมูลการจองรายวัน "ทั้งหมดทุกวัน" จาก Google Sheet มาแปลงและบันทึกเข้าสู่ระบบใหม่ โดยจะปรับสถานะผังตลาดและยอดเงินให้ตรงกับหน้างานจริง',
-        confirmText: 'เริ่มดึงข้อมูลทั้งหมด',
-        cancelText: 'ยกเลิก'
-      });
-      if (!isConfirmed) return { success: false, dailyCount: 0, dateCount: 0 };
-    }
-
-    setSyncingLegacy(true);
-    try {
-      const result = await syncDailyBookingsFromLegacy();
-      await fetchBookingsAndStorage();
-
-      if (!isSilent) {
-        showAlert(
-          `ซิงค์ข้อมูลการจองรายวันทั้งหมดสำเร็จเรียบร้อยแล้ว!\n` +
-          `• นำเข้าการจองที่ถูกต้อง: ${result.dailyCount} รายการ\n` +
-          `• กรองรายการกำพร้า/ซ้ำซ้อนทิ้ง: ${result.skippedOrphanCount} รายการ\n` +
-          `• ครอบคลุม: ${result.dateCount} วัน`, 
-          "ซิงค์สำเร็จ"
-        );
-      }
-      return { 
-        success: true, 
-        ...result
-      };
-    } catch (e) {
-      console.error('Error syncing all daily legacy:', e);
-      if (!isSilent) {
-        showAlert("เกิดข้อผิดพลาดในการซิงค์ข้อมูลรายวันทั้งหมด: " + e.message, "ข้อผิดพลาด", true);
-      }
-      return { success: false, error: e };
-    } finally {
-      setSyncingLegacy(false);
-    }
-  };
-
-  // 🚀 3. ONE-CLICK FULL SYNC: Import ALL Legacy Data (Daily + Monthly + Finance)
-  const handleSyncAllFromLegacy = async () => {
-    const isConfirmed = await showConfirm({
-      title: '🚀 ยืนยันการดึงและแปลงข้อมูลระบบเก่าทั้งหมด',
-      message: 'ระบบจะทำการดึงข้อมูล "ทั้งหมดทุกส่วน" จาก Google Sheets ได้แก่:\n1. ข้อมูลการจองรายวันทั้งหมดทุกวัน\n2. ข้อมูลสัญญารายเดือนทั้งหมด\n3. ประวัติธุรกรรมและการเงินทั้งหมด\n\nพร้อมแปลงโครงสร้างเข้าสู่ระบบใหม่อัตโนมัติในคลิกเดียว',
-      confirmText: 'เริ่มดึงข้อมูลทั้งหมดทันที',
-      cancelText: 'ยกเลิก'
-    });
-    if (!isConfirmed) return;
-
-    setSyncingLegacy(true);
-    try {
-      // 1. Sync Monthly & Finance
-      const monthlyRes = await handleSyncFromLegacySheets(true);
-      if (!monthlyRes.success && monthlyRes.error) {
-        throw new Error('การดึงสัญญารายเดือนล้มเหลว: ' + (monthlyRes.error.message || monthlyRes.error));
-      }
-      // 2. Sync All Daily Bookings
-      const dailyRes = await handleSyncDailyFromLegacy(true);
-      if (!dailyRes.success && dailyRes.error) {
-        throw new Error('การดึงการจองรายวันล้มเหลว: ' + (dailyRes.error.message || dailyRes.error));
-      }
-
-      // Refresh all state
-      await monthlyBooking.fetchAllMonthly();
-      await fetchBookingsAndStorage();
-
-      showAlert(
-        `🎉 ดึงและแปลงข้อมูลระบบเก่าทั้งหมดสำเร็จเรียบร้อยแล้ว!\n\n` +
-        `• 📅 การจองรายวันทั้งหมด: ${dailyRes.dailyCount || 0} แผง (${dailyRes.dateCount || 0} วัน)\n` +
-        `• 🧹 กรองรายการกำพร้า/ซ้ำซ้อนทิ้ง: ${dailyRes.skippedOrphanCount || 0} รายการ\n` +
-        `• 🏢 สัญญารายเดือนทั้งหมด: ${monthlyRes.monthlyCount || 0} สัญญา\n` +
-        `• 💳 รายการธุรกรรมการเงิน: ${monthlyRes.txnCount || 0} ธุรกรรม`,
-        "ดึงข้อมูลสำเร็จครบถ้วน"
-      );
-    } catch (e) {
-      console.error('Error in full legacy sync:', e);
-      showAlert("เกิดข้อผิดพลาดในการดึงข้อมูลทั้งหมด: " + e.message, "ข้อผิดพลาด", true);
-    } finally {
-      setSyncingLegacy(false);
-    }
-  };
-
-  // 📦 4. GOOGLE DRIVE / SHEETS ARCHIVING ENGINE
+  // 📦 GOOGLE DRIVE / SHEETS ARCHIVING ENGINE
   const handleArchiveMonthToGoogleSheets = async (targetMonth, purgeAfterArchive = false) => {
     if (!targetMonth) {
       showAlert("กรุณาเลือกรอบเดือนที่ต้องการจัดเก็บประวัติ", "แจ้งเตือน", true);
@@ -1982,16 +1816,12 @@ export function BookingProvider({ children }) {
       showInspectionModal,
       setShowInspectionModal,
       fetchAdminRolesData,
-      syncingLegacy,
       archiveWebhookUrl,
       setArchiveWebhookUrl,
       archivingMonth,
       archiveSelectedMonth,
       setArchiveSelectedMonth,
       handleArchiveMonthToGoogleSheets,
-      handleSyncDailyFromLegacy,
-      handleSyncAllFromLegacy,
-      handleSyncFromLegacySheets,
 
       // Alert & Confirm Dialogs
       alertInfo,

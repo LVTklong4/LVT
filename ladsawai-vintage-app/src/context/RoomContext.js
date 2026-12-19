@@ -25,30 +25,6 @@ const generateSafeId = () => {
   });
 };
 
-// ข้อมูลห้องเช่าเริ่มต้น 15 ห้อง (52/34-01 ถึง 52/34-15)
-export const DEFAULT_CONTAINER_ROOMS = Array.from({ length: 15 }, (_, i) => {
-  const num = String(i + 1).padStart(2, '0');
-  const is6Meter = (i + 1) >= 9; // 01-08: 3 เมตร, 09-15: 6 เมตร
-  const size = is6Meter ? '6 เมตร' : '3 เมตร';
-  const price = is6Meter ? 5000 : 3500;
-  
-  return {
-    id: `room-container-52-34-${num}`,
-    room_no: `52/34-${num}`,
-    floor: 1,
-    building: 'ตลาดนัดลาดสวายวินเทจ',
-    container_size: size,
-    room_type: `ห้องเช่าขนาด ${size}`,
-    rent_price: price,
-    water_rate: 18,
-    elec_rate: 8,
-    status: 'available',
-    note: `ห้องเช่าเพื่อทำการค้า ขนาด ${size}`,
-    created_at: new Date('2026-11-01T00:00:00Z').toISOString(),
-    updated_at: new Date().toISOString()
-  };
-});
-
 export function RoomProvider({ children }) {
   const [rooms, setRooms] = useState([]);
   const [contracts, setContracts] = useState([]);
@@ -83,79 +59,26 @@ export function RoomProvider({ children }) {
     }
   };
 
-  // --- Fetch All Data ---
+  // --- Fetch All Data (Supabase Single Source of Truth — No Mock Fallback) ---
   const fetchAllRoomData = useCallback(async () => {
     setLoading(true);
     try {
-      // 1. Fetch Rooms
-      let roomsData = [];
-      const { data: dbRooms, error: roomsErr } = await supabase
-        .from('rooms')
-        .select('*')
-        .order('room_no', { ascending: true });
+      const [roomsRes, contractsRes, metersRes, invoicesRes] = await Promise.all([
+        supabase.from('rooms').select('*').order('room_no', { ascending: true }),
+        supabase.from('room_contracts').select('*').order('created_at', { ascending: false }),
+        supabase.from('room_meter_readings').select('*').order('reading_date', { ascending: false }),
+        supabase.from('room_invoices').select('*').order('created_at', { ascending: false })
+      ]);
 
-      if (roomsErr) {
-        console.warn('Supabase rooms table not ready, using local state:', roomsErr.message);
-        roomsData = getLocal(STORAGE_KEYS.ROOMS);
-      } else {
-        roomsData = dbRooms || [];
-      }
+      if (roomsRes.error) console.error('Error fetching rooms:', roomsRes.error.message);
+      if (contractsRes.error) console.error('Error fetching room_contracts:', contractsRes.error.message);
+      if (metersRes.error) console.error('Error fetching room_meter_readings:', metersRes.error.message);
+      if (invoicesRes.error) console.error('Error fetching room_invoices:', invoicesRes.error.message);
 
-      // If no rooms yet, seed the 15 standard container units (52/34-01 ถึง 52/34-15)
-      if (roomsData.length === 0) {
-        roomsData = DEFAULT_CONTAINER_ROOMS;
-        setLocal(STORAGE_KEYS.ROOMS, roomsData);
-      } else {
-        setLocal(STORAGE_KEYS.ROOMS, roomsData);
-      }
-      setRooms(roomsData);
-
-      // 2. Fetch Contracts
-      let contractsData = [];
-      const { data: dbContracts, error: contractsErr } = await supabase
-        .from('room_contracts')
-        .select('*')
-        .order('created_at', { ascending: false });
-
-      if (contractsErr) {
-        contractsData = getLocal(STORAGE_KEYS.CONTRACTS);
-      } else {
-        contractsData = dbContracts || [];
-      }
-
-      setLocal(STORAGE_KEYS.CONTRACTS, contractsData);
-      setContracts(contractsData);
-
-      // 3. Fetch Meter Readings
-      let meterData = [];
-      const { data: dbMeters, error: meterErr } = await supabase
-        .from('room_meter_readings')
-        .select('*')
-        .order('reading_date', { ascending: false });
-
-      if (meterErr) {
-        meterData = getLocal(STORAGE_KEYS.METER_READINGS);
-      } else {
-        meterData = dbMeters || [];
-        setLocal(STORAGE_KEYS.METER_READINGS, meterData);
-      }
-      setMeterReadings(meterData);
-
-      // 4. Fetch Invoices
-      let invData = [];
-      const { data: dbInvoices, error: invErr } = await supabase
-        .from('room_invoices')
-        .select('*')
-        .order('created_at', { ascending: false });
-
-      if (invErr) {
-        invData = getLocal(STORAGE_KEYS.INVOICES);
-      } else {
-        invData = dbInvoices || [];
-        setLocal(STORAGE_KEYS.INVOICES, invData);
-      }
-      setInvoices(invData);
-
+      setRooms(roomsRes.data || []);
+      setContracts(contractsRes.data || []);
+      setMeterReadings(metersRes.data || []);
+      setInvoices(invoicesRes.data || []);
     } catch (err) {
       console.error('Error fetching room PMS data:', err);
     } finally {

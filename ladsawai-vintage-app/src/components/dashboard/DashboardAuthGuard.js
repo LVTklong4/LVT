@@ -3,9 +3,10 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useAuthAdmin } from "@/context/AuthAdminContext";
+import { normalizeUserRole } from "@/utils/rolePermissions";
 import { ShieldAlert, Lock, ArrowLeft, RefreshCw } from "lucide-react";
 
-export default function DashboardAuthGuard({ children }) {
+export default function DashboardAuthGuard({ children, allowedRoles = null }) {
   const { adminUser, loadingAuth, authError, handleGoogleLogin } = useAuthAdmin();
   const [loggingIn, setLoggingIn] = useState(false);
 
@@ -94,6 +95,40 @@ export default function DashboardAuthGuard({ children }) {
     );
   }
 
-  // 3. Authorized admin user
+  // 3. Role-level check when allowedRoles is specified
+  if (Array.isArray(allowedRoles) && allowedRoles.length > 0) {
+    const userRole = normalizeUserRole(adminUser);
+    if (!allowedRoles.includes(userRole)) {
+      return (
+        <div className="min-h-screen bg-[#FDF5E6] flex flex-col items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl border border-stone-200 max-w-md w-full overflow-hidden text-center animate-pop-in">
+            <div className="bg-stone-900 text-white p-6 flex flex-col items-center gap-2">
+              <div className="w-14 h-14 bg-red-500/20 border border-red-400/40 rounded-full flex items-center justify-center">
+                <Lock className="w-8 h-8 text-red-400" />
+              </div>
+              <h2 className="text-lg font-extrabold tracking-tight">สิทธิ์การเข้าถึงไม่เพียงพอ</h2>
+              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/30">
+                บัญชีปัจจุบัน: {adminUser.name} ({adminUser.role || 'Staff'})
+              </span>
+            </div>
+            <div className="p-6 flex flex-col gap-4">
+              <p className="text-xs text-gray-600 font-medium leading-relaxed">
+                หน้านี้สงวนสิทธิ์เฉพาะผู้ดูแลหลักและผู้ดูแลสูงสุดเท่านั้น บัญชีระดับพนักงานไม่สามารถเข้าถึงส่วนนี้ได้
+              </p>
+              <Link
+                href="/"
+                className="w-full py-2.5 px-4 bg-[#8B4513] hover:bg-[#5D4037] text-white rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shadow-sm"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>กลับสู่หน้าผังตลาด</span>
+              </Link>
+            </div>
+          </div>
+        </div>
+      );
+    }
+  }
+
+  // 4. Authorized admin user
   return <>{children}</>;
 }

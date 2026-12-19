@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useCallback } from 'react';
 import { supabase } from '@/lib/supabase';
+import { authFetch } from '@/lib/authFetch';
 
 const FinanceContext = createContext();
 
@@ -334,7 +335,7 @@ export function FinanceProvider({ children }) {
       try {
         // Try server API first (bypasses RLS)
         try {
-          const apiRes = await fetch(`/api/finance/daily-closing?prevToDate=${selectedDate}`);
+          const apiRes = await authFetch(`/api/finance/daily-closing?prevToDate=${selectedDate}`);
           if (apiRes.ok) {
             const json = await apiRes.json();
             if (json.success && json.data) {
@@ -408,7 +409,7 @@ export function FinanceProvider({ children }) {
       // Check existing closing for selectedDate (API first to bypass RLS, then client fallback)
       let existingClosing = null;
       try {
-        const curClosingApi = await fetch(`/api/finance/daily-closing?date=${selectedDate}`);
+        const curClosingApi = await authFetch(`/api/finance/daily-closing?date=${selectedDate}`);
         if (curClosingApi.ok) {
           const curJson = await curClosingApi.json();
           if (curJson.success && curJson.data) existingClosing = curJson.data;
@@ -848,7 +849,7 @@ export function FinanceProvider({ children }) {
       // 1. Insert/Update daily_closings table via server API (bypassing RLS) with local fallback
       let apiSaved = false;
       try {
-        const res = await fetch('/api/finance/daily-closing', {
+        const res = await authFetch('/api/finance/daily-closing', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ closingObj })

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { supabase } from '@/lib/supabase';
+import { requireStaffApiAuth } from '@/lib/serverAuth';
 
 function getClient() {
   return getSupabaseAdmin() || supabase;
@@ -8,6 +9,9 @@ function getClient() {
 
 export async function PATCH(req) {
   try {
+    const auth = await requireStaffApiAuth(req);
+    if (auth.error) return auth.error;
+
     const body = await req.json();
     const { id, renewal_status, move_out_date, move_out_note, note, total_price, storage_fee, status } = body;
     if (!id) {

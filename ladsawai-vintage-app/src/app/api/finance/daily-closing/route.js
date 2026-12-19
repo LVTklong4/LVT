@@ -1,14 +1,32 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { supabase } from '@/lib/supabase';
+import { requireStaffApiAuth } from '@/lib/serverAuth';
 
 export async function GET(req) {
   try {
     const { searchParams } = new URL(req.url);
     const date = searchParams.get('date');
     const prevToDate = searchParams.get('prevToDate');
+    const statusOnly = searchParams.get('statusOnly') === '1';
 
     const client = getSupabaseAdmin() || supabase;
+
+    // Public lightweight check for market day rollover (returns date & status only, no financial totals)
+    if (statusOnly && date) {
+      const { data, error } = await client
+        .from('daily_closings')
+        .select('date, status')
+        .eq('date', date)
+        .maybeSingle();
+
+      if (error) throw error;
+      return NextResponse.json({ success: true, data });
+    }
+
+    // All full financial daily closing reads require verified staff auth
+    const auth = await requireStaffApiAuth(req);
+    if (auth.error) return auth.error;
 
     if (date) {
       const { data, error } = await client
@@ -48,6 +66,9 @@ export async function GET(req) {
 
 export async function POST(req) {
   try {
+    const auth = await requireStaffApiAuth(req);
+    if (auth.error) return auth.error;
+
     const body = await req.json();
     const { closingObj } = body;
 

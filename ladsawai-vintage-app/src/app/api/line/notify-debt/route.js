@@ -1,9 +1,13 @@
 import { NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { pushLineMessage, buildFlexDebtReminder } from '@/services/line/lineService';
+import { requireStaffApiAuth } from '@/lib/serverAuth';
 
 export async function POST(req) {
   try {
+    const auth = await requireStaffApiAuth(req);
+    if (auth.error) return auth.error;
+
     const body = await req.json();
     const { targets = [], customNote = '' } = body;
 

@@ -5,6 +5,7 @@ import { useBooking } from '@/context/BookingContext';
 import { useStorage } from '@/context/StorageContext';
 import { useAuthAdmin } from '@/context/AuthAdminContext';
 import { useMonthlyBooking } from '@/context/MonthlyBookingContext';
+import { canViewActivityLogs, canManageSettings } from '@/utils/rolePermissions';
 import {
   MapPin, CalendarDays, Package, Banknote, Menu,
   Store, FileText, Settings, Info, LogOut, LogIn,
@@ -120,39 +121,75 @@ export default function MobileBottomNav({
                 </div>
               </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setShowMoreMenu(false);
-                  setShowActivityLogsModal(true);
-                }}
-                className="p-3 bg-white hover:bg-amber-50 active:scale-95 border border-[#8B4513]/15 rounded-xl flex items-center gap-2.5 shadow-2xs transition-all cursor-pointer text-left"
-              >
-                <div className="w-8 h-8 rounded-lg bg-emerald-100 flex items-center justify-center text-emerald-700 shrink-0">
-                  <Info className="w-4 h-4" />
-                </div>
-                <div>
-                  <div className="text-emerald-900 font-black">ประวัติทีมงาน</div>
-                  <div className="text-[10px] text-gray-500 font-medium">Audit Activity Logs</div>
-                </div>
-              </button>
+              {canViewActivityLogs(adminUser) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    setShowActivityLogsModal(true);
+                  }}
+                  className="p-3 bg-white hover:bg-amber-50 active:scale-95 border border-[#8B4513]/15 rounded-xl flex items-center gap-2.5 shadow-2xs transition-all cursor-pointer text-left"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-emerald-100 flex items-center justify-center text-emerald-700 shrink-0">
+                    <Info className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <div className="text-emerald-900 font-black">ประวัติทีมงาน</div>
+                    <div className="text-[10px] text-gray-500 font-medium">บันทึกการทำงาน</div>
+                  </div>
+                </button>
+              )}
 
-              <button
-                type="button"
-                onClick={() => {
-                  setShowMoreMenu(false);
-                  setShowSettingsMgmtModal(true);
-                }}
-                className="p-3 bg-white hover:bg-amber-50 active:scale-95 border border-[#8B4513]/15 rounded-xl flex items-center gap-2.5 shadow-2xs transition-all cursor-pointer text-left"
+              {canManageSettings(adminUser) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    setShowSettingsMgmtModal(true);
+                  }}
+                  className="p-3 bg-white hover:bg-amber-50 active:scale-95 border border-[#8B4513]/15 rounded-xl flex items-center gap-2.5 shadow-2xs transition-all cursor-pointer text-left"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-blue-100 flex items-center justify-center text-blue-700 shrink-0">
+                    <Settings className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <div className="text-blue-900 font-black">ตั้งค่าระบบ</div>
+                    <div className="text-[10px] text-gray-500 font-medium">จัดการสิทธิ์และสำรอง</div>
+                  </div>
+                </button>
+              )}
+
+              <a
+                href="/room-management"
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setShowMoreMenu(false)}
+                className="p-3 bg-purple-50/70 hover:bg-purple-100 active:scale-95 border border-purple-200 rounded-xl flex items-center gap-2.5 shadow-2xs transition-all cursor-pointer text-left"
               >
-                <div className="w-8 h-8 rounded-lg bg-blue-100 flex items-center justify-center text-blue-700 shrink-0">
-                  <Settings className="w-4 h-4" />
+                <div className="w-8 h-8 rounded-lg bg-purple-200 flex items-center justify-center text-purple-800 shrink-0 font-bold text-sm">
+                  🏠
                 </div>
                 <div>
-                  <div className="text-blue-900 font-black">ตั้งค่าระบบ</div>
-                  <div className="text-[10px] text-gray-500 font-medium">ราคาแผงและสิทธิ์</div>
+                  <div className="text-purple-950 font-black">จัดการห้องเช่า</div>
+                  <div className="text-[10px] text-purple-700 font-medium">สัญญาและค่าเช่าห้อง</div>
                 </div>
-              </button>
+              </a>
+
+              <a
+                href="/dashboard/finance"
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setShowMoreMenu(false)}
+                className="p-3 bg-emerald-50/70 hover:bg-emerald-100 active:scale-95 border border-emerald-200 rounded-xl flex items-center gap-2.5 shadow-2xs transition-all cursor-pointer text-left"
+              >
+                <div className="w-8 h-8 rounded-lg bg-emerald-200 flex items-center justify-center text-emerald-800 shrink-0">
+                  <Banknote className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="text-emerald-950 font-black">รายรับ-รายจ่าย</div>
+                  <div className="text-[10px] text-emerald-700 font-medium">บันทึกบัญชีประจำวัน</div>
+                </div>
+              </a>
 
               <button
                 type="button"

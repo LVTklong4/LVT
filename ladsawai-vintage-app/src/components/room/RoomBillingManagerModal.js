@@ -323,10 +323,21 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
                 onChange={(e) => setSelectedMonth(e.target.value)}
                 className="px-3 py-1.5 text-xs font-bold bg-white border border-gray-300 rounded-lg text-purple-900"
               >
-                <option value="2026-10">ตุลาคม 2569</option>
-                <option value="2026-11">พฤศจิกายน 2569</option>
-                <option value="2026-12">ธันวาคม 2569</option>
-                <option value="2027-01">มกราคม 2570</option>
+                {(() => {
+                  const thaiMonths = ['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
+                  const now = new Date();
+                  const opts = [];
+                  for (let offset = -6; offset <= 12; offset++) {
+                    const d = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+                    const val = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+                    opts.push({ val, label: `${thaiMonths[d.getMonth()]} ${d.getFullYear() + 543}` });
+                  }
+                  if (billingMonth && !opts.some(o => o.val === billingMonth)) {
+                    const [by, bm] = billingMonth.split('-').map(Number);
+                    opts.unshift({ val: billingMonth, label: bm ? `${thaiMonths[bm - 1]} ${by + 543}` : billingMonth });
+                  }
+                  return opts.map(o => <option key={o.val} value={o.val}>{o.label}</option>);
+                })()}
               </select>
             </div>
 
