@@ -7,6 +7,7 @@ import { authFetch } from '@/lib/authFetch';
 import { readThaiIdCard } from '@/services/smartcard/thaiIdCardService';
 import { BANK_ACCOUNTS } from '@/config/bankConfig';
 import { printRoomContractA4, generateRoomContractHTML } from '@/services/room/roomContractPrintService';
+import { copyTextReliable } from '@/services/room/roomContractExpiryService';
 import { validateThaiId, validateThaiMobile } from '@/utils/thaiValidation';
 import ThaiAddressPicker from './ThaiAddressPicker';
 import {
@@ -26,17 +27,19 @@ import {
   Sparkles,
   Info,
   Package,
-  Store
+  Store,
+  RefreshCw
 } from 'lucide-react';
 
 export default function RoomContractModal({ isOpen, onClose, room, existingContract = null, autoRenew = false }) {
-  const { createContract, terminateContract, showToast, showConfirm } = useRoom();
+  const { createContract, terminateContract, meterReadings, fetchAllRoomData, showToast, showConfirm } = useRoom();
   const { adminUser } = useAuthAdmin();
 
   const [activeTab, setActiveTab] = useState('form'); // 'form' or 'print'
   const [smartCardLoading, setSmartCardLoading] = useState(false);
   const [smartCardStatus, setSmartCardStatus] = useState('');
   const [saving, setSaving] = useState(false);
+  const [refreshingSigns, setRefreshingSigns] = useState(false);
   const [error, setError] = useState('');
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [isEditing, setIsEditing] = useState(!existingContract);
@@ -74,6 +77,8 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
       if (existingContract) {
         let nextStartDate = existingContract.start_date || new Date().toISOString().split('T')[0];
         let nextEndDate = existingContract.end_date || '';
+        let initWater = existingContract.init_water_meter || 0;
+        let initElec = existingContract.init_elec_meter || 0;
         if (autoRenew) {
           const baseEnd = existingContract.end_date
             ? new Date(`${String(existingContract.end_date).split('T')[0]}T00:00:00`)
@@ -85,6 +90,14 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
           nextEnd.setDate(nextEnd.getDate() - 1);
           nextStartDate = nextStart.toISOString().split('T')[0];
           nextEndDate = nextEnd.toISOString().split('T')[0];
+
+          const latestReading = (meterReadings || [])
+            .filter((r) => r.room_id === room.id)
+            .sort((a, b) => String(b.billing_month || '').localeCompare(String(a.billing_month || '')))[0];
+          if (latestReading) {
+            initWater = Number(latestReading.curr_water ?? initWater);
+            initElec = Number(latestReading.curr_elec ?? initElec);
+          }
         }
         setFormData({
           room_id: room.id,
@@ -107,8 +120,8 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
           witness2_name: existingContract.witness2_name || '',
           water_rate: existingContract.water_rate || room.water_rate || 18,
           elec_rate: existingContract.elec_rate || room.elec_rate || 8,
-          init_water_meter: existingContract.init_water_meter || 0,
-          init_elec_meter: existingContract.init_elec_meter || 0,
+          init_water_meter: initWater,
+          init_elec_meter: initElec,
           special_terms: existingContract.special_terms || 'ใช้สำหรับประกอบกิจการค้าขาย/เก็บสินค้าเพื่อการค้าเท่านั้น ห้ามใช้เป็นที่พักอาศัยหลับนอน และห้ามดัดแปลงโครงสร้างห้องเช่าโดยมิได้รับอนุญาต'
         });
       } else {
@@ -265,9 +278,23 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
     }
   };
 
-  const handleCopyLink = (url, label) => {
-    navigator.clipboard?.writeText(url);
-    showToast(`คัดลอกลิงก์สำหรับ ${label} เรียบร้อยแล้ว`, 'คัดลอกสำเร็จ');
+  const handleCopyLink = async (url, label) => {
+    const ok = await copyTextReliable(url);
+    if (ok) {
+      showToast(`คัดลอกลิงก์สำหรับ ${label} เรียบร้อยแล้ว`, 'คัดลอกสำเร็จ');
+    } else {
+      showToast('ไม่สามารถคัดลอกลิงก์ได้', 'ข้อผิดพลาด', true);
+    }
+  };
+
+  const handleRefreshSignatureStatus = async () => {
+    setRefreshingSigns(true);
+    try {
+      await fetchAllRoomData?.();
+      showToast('อัปเดตสถานะการลงนามล่าสุดแล้ว', 'สำเร็จ');
+    } finally {
+      setRefreshingSigns(false);
+    }
   };
 
   const handlePrint = () => {
@@ -304,10 +331,17 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
     const nextEnd = new Date(nextStart);
     nextEnd.setFullYear(nextEnd.getFullYear() + 1);
     nextEnd.setDate(nextEnd.getDate() - 1);
+
+    const latestReading = (meterReadings || [])
+      .filter((r) => r.room_id === room?.id)
+      .sort((a, b) => String(b.billing_month || '').localeCompare(String(a.billing_month || '')))[0];
+
     setFormData(prev => ({
       ...prev,
       start_date: nextStart.toISOString().split('T')[0],
-      end_date: nextEnd.toISOString().split('T')[0]
+      end_date: nextEnd.toISOString().split('T')[0],
+      init_water_meter: latestReading ? Number(latestReading.curr_water ?? prev.init_water_meter) : prev.init_water_meter,
+      init_elec_meter: latestReading ? Number(latestReading.curr_elec ?? prev.init_elec_meter) : prev.init_elec_meter
     }));
     setIsRenewing(true);
     setIsEditing(true);
@@ -749,8 +783,8 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
                       <span>✍️ ทำสัญญา</span>
                     </button>
                   )}
-                  {!hasAnySignature && (
-                    (existingContract?.id || saveSuccess) && !isEditing ? (
+                  {(!hasAnySignature || isRenewing) && (
+                    (existingContract?.id || saveSuccess) && !isEditing && !isRenewing ? (
                       <button
                         type="button"
                         onClick={() => setIsEditing(true)}
@@ -765,7 +799,7 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
                         className="px-5 py-2 bg-purple-700 hover:bg-purple-800 text-white font-bold rounded-lg transition-all flex items-center gap-1.5 shadow-md cursor-pointer disabled:opacity-50"
                       >
                         <CheckCircle className="w-4 h-4" />
-                        {saving ? 'กำลังบันทึก...' : (existingContract?.id || saveSuccess ? 'บันทึกการแก้ไข' : 'บันทึกข้อมูล')}
+                        {saving ? 'กำลังบันทึก...' : isRenewing ? 'บันทึกสัญญาฉบับใหม่' : (existingContract?.id || saveSuccess ? 'บันทึกการแก้ไข' : 'บันทึกข้อมูล')}
                       </button>
                     )
                   )}
@@ -851,26 +885,50 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
               ) : signLinks ? (
                 <>
                   <div className="flex items-center justify-between gap-2 bg-emerald-50 p-2.5 rounded-lg border border-emerald-200">
-                    <div className="truncate"><span className="font-bold text-purple-800">ผู้ให้เช่า:</span> <span className="text-gray-600">{signLinks.lessorUrl}</span></div>
-                    <button type="button" onClick={() => handleCopyLink(signLinks.lessorUrl, 'ผู้ให้เช่า')} className="px-3 py-1 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-md shrink-0 cursor-pointer">คัดลอก</button>
+                    <div className="truncate">
+                      <span className="font-bold text-purple-800">ผู้ให้เช่า:</span>{' '}
+                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold mr-1 ${existingContract?.lessor_signature ? 'bg-emerald-600 text-white' : 'bg-amber-100 text-amber-800'}`}>
+                        {existingContract?.lessor_signature ? 'เซ็นแล้ว ✓' : 'รอลงนาม'}
+                      </span>
+                      <span className="text-gray-600">{signLinks.lessorUrl}</span>
+                    </div>
+                    <button type="button" onClick={() => handleCopyLink(signLinks.lessorUrl, 'ผู้ให้เช่า')} className="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-md shrink-0 cursor-pointer">คัดลอก</button>
                   </div>
                   <div className="flex items-center justify-between gap-2 bg-emerald-50 p-2.5 rounded-lg border border-emerald-200">
-                    <div className="truncate"><span className="font-bold text-emerald-800">ผู้เช่า:</span> <span className="text-gray-600">{signLinks.tenantUrl}</span></div>
-                    <button type="button" onClick={() => handleCopyLink(signLinks.tenantUrl, 'ผู้เช่า')} className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-md shrink-0 cursor-pointer">คัดลอก</button>
+                    <div className="truncate">
+                      <span className="font-bold text-emerald-800">ผู้เช่า:</span>{' '}
+                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold mr-1 ${existingContract?.tenant_signature ? 'bg-emerald-600 text-white' : 'bg-amber-100 text-amber-800'}`}>
+                        {existingContract?.tenant_signature ? 'เซ็นแล้ว ✓' : 'รอลงนาม'}
+                      </span>
+                      <span className="text-gray-600">{signLinks.tenantUrl}</span>
+                    </div>
+                    <button type="button" onClick={() => handleCopyLink(signLinks.tenantUrl, 'ผู้เช่า')} className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-md shrink-0 cursor-pointer">คัดลอก</button>
                   </div>
                   {!noWitnessConfirmed && formData.witness1_name?.trim() && (
                     <div className="flex items-center justify-between gap-2 bg-amber-50 p-2.5 rounded-lg border border-amber-200">
-                      <div className="truncate"><span className="font-bold text-amber-800">พยาน 1 ({formData.witness1_name}):</span> <span className="text-gray-600">{signLinks.witness1Url}</span></div>
-                      <button type="button" onClick={() => handleCopyLink(signLinks.witness1Url, 'พยาน 1')} className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-md shrink-0 cursor-pointer">คัดลอก</button>
+                      <div className="truncate">
+                        <span className="font-bold text-amber-800">พยาน 1 ({formData.witness1_name}):</span>{' '}
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold mr-1 ${existingContract?.witness1_signature ? 'bg-emerald-600 text-white' : 'bg-amber-100 text-amber-800'}`}>
+                          {existingContract?.witness1_signature ? 'เซ็นแล้ว ✓' : 'รอลงนาม'}
+                        </span>
+                        <span className="text-gray-600">{signLinks.witness1Url}</span>
+                      </div>
+                      <button type="button" onClick={() => handleCopyLink(signLinks.witness1Url, 'พยาน 1')} className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-md shrink-0 cursor-pointer">คัดลอก</button>
                     </div>
                   )}
                   {!noWitnessConfirmed && formData.witness2_name?.trim() && (
                     <div className="flex items-center justify-between gap-2 bg-amber-50 p-2.5 rounded-lg border border-amber-200">
-                      <div className="truncate"><span className="font-bold text-amber-800">พยาน 2 ({formData.witness2_name}):</span> <span className="text-gray-600">{signLinks.witness2Url}</span></div>
-                      <button type="button" onClick={() => handleCopyLink(signLinks.witness2Url, 'พยาน 2')} className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-md shrink-0 cursor-pointer">คัดลอก</button>
+                      <div className="truncate">
+                        <span className="font-bold text-amber-800">พยาน 2 ({formData.witness2_name}):</span>{' '}
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold mr-1 ${existingContract?.witness2_signature ? 'bg-emerald-600 text-white' : 'bg-amber-100 text-amber-800'}`}>
+                          {existingContract?.witness2_signature ? 'เซ็นแล้ว ✓' : 'รอลงนาม'}
+                        </span>
+                        <span className="text-gray-600">{signLinks.witness2Url}</span>
+                      </div>
+                      <button type="button" onClick={() => handleCopyLink(signLinks.witness2Url, 'พยาน 2')} className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-md shrink-0 cursor-pointer">คัดลอก</button>
                     </div>
                   )}
-                  <div className="pt-2 flex items-center justify-between">
+                  <div className="pt-2 flex flex-wrap items-center justify-between gap-2">
                     <button
                       type="button"
                       onClick={() => setNoWitnessConfirmed(prev => !prev)}
@@ -878,13 +936,24 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
                     >
                       {noWitnessConfirmed ? '✓ ยืนยันไม่มีพยานลงนามแล้ว' : 'ยืนยันไม่มีพยานลงนาม'}
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowSignLinksModal(false)}
-                      className="px-4 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold rounded-lg cursor-pointer"
-                    >
-                      ปิด
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={refreshingSigns}
+                        onClick={handleRefreshSignatureStatus}
+                        className="px-3 py-1.5 bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 font-bold rounded-lg inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${refreshingSigns ? 'animate-spin' : ''}`} />
+                        <span>เช็กสถานะลงนาม</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowSignLinksModal(false)}
+                        className="px-4 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold rounded-lg cursor-pointer"
+                      >
+                        ปิด
+                      </button>
+                    </div>
                   </div>
                 </>
               ) : (

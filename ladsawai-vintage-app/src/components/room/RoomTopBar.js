@@ -20,7 +20,10 @@ import {
 } from 'lucide-react';
 
 export default function RoomTopBar({ onOpenAddRoom }) {
-  const { fetchAllRoomData, loading, rooms, contracts, contractAlertLogs, setAlertsExpanded, showToast } = useRoom();
+  const {
+    fetchAllRoomData, loading, rooms, contracts, contractAlertLogs,
+    selectedMonth, setSelectedMonth, setAlertsExpanded, showToast
+  } = useRoom();
   const [showBillingManager, setShowBillingManager] = useState(false);
   const [invoiceModal, setInvoiceModal] = useState({ isOpen: false, invoice: null, room: null, contract: null, reading: null });
   const { adminUser } = useAuthAdmin();
@@ -42,20 +45,28 @@ export default function RoomTopBar({ onOpenAddRoom }) {
     }, 60);
   };
 
-  // Generate recent 12 months for dropdown
-  const monthOptions = [];
-  const now = new Date();
-  for (let i = -2; i < 10; i++) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const val = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-    const thaiYear = d.getFullYear() + 543;
+  // Generate dynamic Thai month options (-6 months to +12 months, supports 2570+)
+  const monthOptions = useMemo(() => {
     const thaiMonthNames = [
       'มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน',
       'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'
     ];
-    const label = `${thaiMonthNames[d.getMonth()]} ${thaiYear}`;
-    monthOptions.push({ val, label });
-  }
+    const now = new Date();
+    const opts = [];
+    for (let offset = -6; offset <= 12; offset++) {
+      const d = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+      const val = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      opts.push({ val, label: `${thaiMonthNames[d.getMonth()]} ${d.getFullYear() + 543}` });
+    }
+    if (selectedMonth && !opts.some((o) => o.val === selectedMonth)) {
+      const [sy, sm] = selectedMonth.split('-').map(Number);
+      opts.unshift({
+        val: selectedMonth,
+        label: sm ? `${thaiMonthNames[sm - 1]} ${sy + 543}` : selectedMonth
+      });
+    }
+    return opts;
+  }, [selectedMonth]);
 
   const occupiedCount = rooms.filter(r => r.status === 'occupied').length;
   const availableCount = rooms.filter(r => r.status === 'available').length;
@@ -94,13 +105,30 @@ export default function RoomTopBar({ onOpenAddRoom }) {
           <div className="text-left">
             <div className="text-[10px] text-purple-300 font-medium leading-none">บัญชีรับโอนห้องเช่า:</div>
             <div className="font-bold text-amber-200 text-xs mt-0.5 tracking-wide">
-              {BANK_ACCOUNTS.ROOM.bankName} {BANK_ACCOUNTS.ROOM.accountNo} ({BANK_ACCOUNTS.ROOM.accountName})
+              {BANK_ACCOUNTS.ROOM.bankName} {BANK_ACCOUNTS.ROOM.accountNumber} ({BANK_ACCOUNTS.ROOM.accountName})
             </div>
           </div>
         </div>
 
         {/* Actions & Filters */}
-        <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap justify-between md:justify-end">
+        <div className="flex items-center gap-2 flex-wrap justify-between md:justify-end">
+          {/* Global Billing Month Selector */}
+          <div className="flex items-center gap-1.5 bg-purple-900/90 border border-purple-700 rounded-lg px-2 py-1 min-h-[38px]">
+            <Calendar className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+            <select
+              aria-label="เลือกรอบเดือน"
+              value={selectedMonth}
+              onChange={(e) => setSelectedMonth(e.target.value)}
+              className="bg-transparent text-white text-xs font-bold focus:outline-none cursor-pointer pr-1"
+            >
+              {monthOptions.map((o) => (
+                <option key={o.val} value={o.val} className="text-gray-900 bg-white">
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
           {/* Contract Expiry Alert Bell Button */}
           <button
             type="button"

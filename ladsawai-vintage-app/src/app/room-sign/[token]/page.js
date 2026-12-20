@@ -11,6 +11,7 @@ export default function RoomSignPage() {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [submitError, setSubmitError] = useState('');
   const [role, setRole] = useState(''); // 'lessor' | 'tenant' | 'witness1' | 'witness2'
   const [contract, setContract] = useState(null);
   const [witnessNameInput, setWitnessNameInput] = useState('');
@@ -99,8 +100,9 @@ export default function RoomSignPage() {
   const isWitness = role === 'witness1' || role === 'witness2';
 
   const handleSubmitSignature = async () => {
+    setSubmitError('');
     if (!hasDrawn) {
-      alert('กรุณาเซ็นชื่อในช่องด้านบนก่อนกดยืนยันครับ');
+      setSubmitError('กรุณาเซ็นชื่อในช่องด้านบนก่อนกดยืนยันครับ');
       return;
     }
     setSubmitting(true);
@@ -117,13 +119,13 @@ export default function RoomSignPage() {
       });
       const data = await res.json();
       if (!data.success) {
-        alert(data.error || 'บันทึกลายเซ็นไม่สำเร็จ');
+        setSubmitError(data.error || 'บันทึกลายเซ็นไม่สำเร็จ');
         return;
       }
       setContract(data.contract);
       setSignedSuccess(true);
     } catch (e) {
-      alert('เกิดข้อผิดพลาดในการเชื่อมต่อ');
+      setSubmitError('เกิดข้อผิดพลาดในการเชื่อมต่อ กรุณาลองใหม่อีกครั้ง');
     } finally {
       setSubmitting(false);
     }
@@ -150,10 +152,10 @@ export default function RoomSignPage() {
   }
 
   const roleLabel =
-    role === 'lessor' ? 'ผู้ให้เช่า (Lessor)'
-    : role === 'tenant' ? 'ผู้เช่า (Tenant)'
-    : role === 'witness1' ? 'พยาน 1 (Witness 1)'
-    : 'พยาน 2 (Witness 2)';
+    role === 'lessor' ? 'ผู้ให้เช่า'
+    : role === 'tenant' ? 'ผู้เช่า'
+    : role === 'witness1' ? 'พยาน 1'
+    : 'พยาน 2';
   const signerName =
     role === 'lessor' ? 'นางสาวปณตพร ขอจุลซ้วน'
     : role === 'tenant' ? contract.tenant_name
@@ -250,11 +252,18 @@ export default function RoomSignPage() {
                 />
               </div>
 
+              {submitError && (
+                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-bold flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{submitError}</span>
+                </div>
+              )}
+
               <button
                 type="button"
                 disabled={submitting}
                 onClick={handleSubmitSignature}
-                className="w-full py-3.5 bg-red-600 hover:bg-red-700 text-white rounded-xl font-black text-sm shadow-md transition-all cursor-pointer disabled:opacity-50"
+                className="w-full min-h-[48px] py-3.5 bg-red-600 hover:bg-red-700 text-white rounded-xl font-black text-sm shadow-md transition-all cursor-pointer disabled:opacity-50"
               >
                 {submitting ? 'กำลังบันทึกลายเซ็น...' : 'ยืนยันลงลายมือชื่อในสัญญา'}
               </button>

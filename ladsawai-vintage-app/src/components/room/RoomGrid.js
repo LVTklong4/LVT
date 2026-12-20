@@ -28,7 +28,7 @@ import {
 import RoomContractModal from './RoomContractModal';
 import RoomInvoiceModal from './RoomInvoiceModal';
 import RoomAddEditModal from './RoomAddEditModal';
-import RoomPaymentHistoryModal from './RoomPaymentHistoryModal';
+import RoomBillingManagerModal from './RoomBillingManagerModal';
 import RoomExpiryAlertsPanel from './RoomExpiryAlertsPanel';
 import RoomQuickMeterModal from './RoomQuickMeterModal';
 import RoomMeterPhotoLightbox from './RoomMeterPhotoLightbox';
@@ -40,7 +40,7 @@ export default function RoomGrid() {
 
   const [contractModal, setContractModal] = useState({ isOpen: false, room: null, contract: null, autoRenew: false });
   const [invoiceModal, setInvoiceModal] = useState({ isOpen: false, invoice: null, room: null, contract: null, reading: null });
-  const [historyModal, setHistoryModal] = useState({ isOpen: false, room: null, contract: null });
+  const [billingModal, setBillingModal] = useState({ isOpen: false, roomId: null });
   const [editRoomModal, setEditRoomModal] = useState({ isOpen: false, room: null });
   const [quickMeterModal, setQuickMeterModal] = useState({ isOpen: false, room: null, contract: null, reading: null, invoice: null });
   const [lightboxState, setLightboxState] = useState({ isOpen: false, room: null, reading: null, contract: null, invoice: null });
@@ -473,7 +473,7 @@ export default function RoomGrid() {
                       {/* Unified Payment & Invoice Modal */}
                       <button
                         type="button"
-                        onClick={() => setHistoryModal({ isOpen: true, room, contract })}
+                        onClick={() => setBillingModal({ isOpen: true, roomId: room.id })}
                         className="flex-1 min-h-[40px] py-2 px-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1 shadow-sm cursor-pointer active:scale-95"
                       >
                         <CreditCard className="w-3.5 h-3.5 shrink-0" />
@@ -521,20 +521,16 @@ export default function RoomGrid() {
         editRoom={editRoomModal.room}
       />
 
-      <RoomPaymentHistoryModal
-        isOpen={historyModal.isOpen}
-        onClose={() => setHistoryModal({ isOpen: false, room: null, contract: null })}
-        room={historyModal.room}
-        contract={historyModal.contract}
-        onSelectInvoice={(inv) => {
-          const invReading = meterReadings.find(
-            (m) => m.room_id === historyModal.room?.id && m.billing_month === inv.billing_month
-          ) || null;
+      <RoomBillingManagerModal
+        isOpen={billingModal.isOpen}
+        onClose={() => setBillingModal({ isOpen: false, roomId: null })}
+        initialRoomId={billingModal.roomId}
+        onOpenInvoice={(inv, invRoom, invContract, invReading) => {
           setInvoiceModal({
             isOpen: true,
             invoice: inv,
-            room: historyModal.room,
-            contract: historyModal.contract,
+            room: invRoom,
+            contract: invContract,
             reading: invReading
           });
         }}

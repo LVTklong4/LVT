@@ -142,7 +142,7 @@ export default function RoomInvoiceModal({ isOpen, onClose, invoice, room, contr
     <div class="center" style="font-size:11px;">
       <div class="bold">ชำระเงินผ่านบัญชี SCB (เฉพาะห้องเช่า)</div>
       <div>${BANK_ACCOUNTS.ROOM.accountName}</div>
-      <div class="bold" style="font-size:13px;">${BANK_ACCOUNTS.ROOM.accountNumber || BANK_ACCOUNTS.ROOM.accountNo || '204-1-25235-1'}</div>
+      <div class="bold" style="font-size:13px;">${BANK_ACCOUNTS.ROOM.accountNumber || '429-233518-4'}</div>
       <img src="/scb-qr.jpg" alt="SCB QR" style="width:58mm; height:auto; margin:6px auto 4px; display:block;" />
       <div style="display:inline-block; border:1px solid #003d6b; padding:1px 8px; border-radius:3px; font-weight:800; font-size:11px; color:#003d6b; margin-bottom:4px;">
         PromptPay พร้อมเพย์
@@ -332,24 +332,35 @@ export default function RoomInvoiceModal({ isOpen, onClose, invoice, room, contr
                   </td>
                 </tr>
 
-                {invoice.common_fee > 0 && (
+                {Number(invoice.common_fee || 0) > 0 && (
                   <tr>
                     <td className="py-2 px-3">ค่าส่วนกลาง / ค่าบริการ</td>
                     <td className="py-2 px-3 text-center">-</td>
                     <td className="py-2 px-3 text-right">-</td>
                     <td className="py-2 px-3 text-right font-mono font-bold">
-                      {invoice.common_fee.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                      {Number(invoice.common_fee).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                     </td>
                   </tr>
                 )}
 
-                {invoice.discount > 0 && (
+                {Number(invoice.other_fees || 0) > 0 && (
+                  <tr>
+                    <td className="py-2 px-3">ค่าใช้จ่ายอื่นๆ</td>
+                    <td className="py-2 px-3 text-center">-</td>
+                    <td className="py-2 px-3 text-right">-</td>
+                    <td className="py-2 px-3 text-right font-mono font-bold">
+                      {Number(invoice.other_fees).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                    </td>
+                  </tr>
+                )}
+
+                {Number(invoice.discount || 0) > 0 && (
                   <tr className="text-emerald-700">
                     <td className="py-2 px-3">ส่วนลดพิเศษ</td>
                     <td className="py-2 px-3 text-center">-</td>
                     <td className="py-2 px-3 text-right">-</td>
                     <td className="py-2 px-3 text-right font-mono font-bold">
-                      -{invoice.discount.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                      -{Number(invoice.discount).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                     </td>
                   </tr>
                 )}
@@ -381,7 +392,7 @@ export default function RoomInvoiceModal({ isOpen, onClose, invoice, room, contr
               <div className="bg-white/10 px-3 py-2.5 rounded-lg backdrop-blur-xs text-center text-[11px] font-bold text-white">
                 {BANK_ACCOUNTS.ROOM.bankName} เลขที่บัญชี{' '}
                 <span className="font-mono font-black text-amber-300">
-                  {BANK_ACCOUNTS.ROOM.accountNumber || BANK_ACCOUNTS.ROOM.accountNo || '204-1-25235-1'}
+                  {BANK_ACCOUNTS.ROOM.accountNumber || '429-233518-4'}
                 </span>{' '}
                 ชื่อบัญชี <span className="text-amber-200">{BANK_ACCOUNTS.ROOM.accountName}</span>
               </div>
@@ -396,6 +407,12 @@ export default function RoomInvoiceModal({ isOpen, onClose, invoice, room, contr
                   PromptPay พร้อมเพย์
                 </span>
               </div>
+
+              {invoice.note && (
+                <div className="bg-amber-50/15 border border-amber-200/30 rounded-lg px-3 py-1.5 text-[11px] text-amber-100 text-center font-medium">
+                  หมายเหตุ: {invoice.note}
+                </div>
+              )}
 
               <p className="text-[10px] text-purple-200 italic text-center">
                 * กรุณาแจ้งหลักฐานการโอนเงิน (สลิป) ทาง LINE หรือแจ้งเจ้าหน้าที่ดูแลห้องเช่าทุกครั้งหลังชำระ

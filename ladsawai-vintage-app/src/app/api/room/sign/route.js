@@ -124,12 +124,36 @@ export async function POST(req) {
   }
 }
 
+const SIGN_TOKEN_REGEX = /^[A-Za-z0-9_-]{4,100}$/;
+
+function maskCitizenId(raw) {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (digits.length < 4) return 'x-xxxx-xxxxx-xx-x';
+  return `x-xxxx-xxxxx-${digits.slice(-3, -1)}-${digits.slice(-1)}`;
+}
+
+function sanitizeContractForSigner(contract, role) {
+  if (!contract) return null;
+  const {
+    sign_token_lessor,
+    sign_token_tenant,
+    sign_token_witness1,
+    sign_token_witness2,
+    id_card_photo_url,
+    ...safeContract
+  } = contract;
+  if (role === 'witness1' || role === 'witness2') {
+    safeContract.citizen_id = maskCitizenId(safeContract.citizen_id);
+  }
+  return safeContract;
+}
+
 export async function GET(req) {
   try {
     const { searchParams } = new URL(req.url);
-    const token = searchParams.get('token');
-    if (!token) {
-      return NextResponse.json({ success: false, error: 'Missing token' }, { status: 400 });
+    const token = String(searchParams.get('token') || '').trim();
+    if (!token || !SIGN_TOKEN_REGEX.test(token)) {
+      return NextResponse.json({ success: false, error: 'รูปแบบลิงก์เซ็นสัญญาไม่ถูกต้อง' }, { status: 400 });
     }
 
     const client = getClient();
@@ -153,7 +177,7 @@ export async function GET(req) {
     return NextResponse.json({
       success: true,
       role,
-      contract
+      contract: sanitizeContractForSigner(contract, role)
     });
   } catch (err) {
     console.error('[Room Sign GET]', err);
@@ -163,15 +187,16 @@ export async function GET(req) {
 
 export async function PATCH(req) {
   try {
-    const { token, signatureDataUrl, signerName } = await req.json();
-    if (!token || !signatureDataUrl) {
-      return NextResponse.json({ success: false, error: 'Missing token or signature' }, { status: 400 });
+    const { token: rawToken, signatureDataUrl, signerName } = await req.json();
+    const token = String(rawToken || '').trim();
+    if (!token || !SIGN_TOKEN_REGEX.test(token) || !signatureDataUrl) {
+      return NextResponse.json({ success: false, error: 'ข้อมูลลิงก์หรือลายเซ็นไม่ถูกต้อง' }, { status: 400 });
     }
 
     const client = getClient();
     const { data: contracts, error } = await client
       .from('room_contracts')
-      .select('id, sign_token_lessor, sign_token_tenant, sign_token_witness1, sign_token_witness2')
+      .select('id, sign_token_lessor, sign_token_tenant, sign_token_witness1, sign_token_witness2, lessor_signature, tenant_signature, witness1_signature, witness2_signature')
       .or(`sign_token_lessor.eq.${token},sign_token_tenant.eq.${token},sign_token_witness1.eq.${token},sign_token_witness2.eq.${token}`)
       .limit(1);
 
@@ -185,6 +210,19 @@ export async function PATCH(req) {
     if (contract.sign_token_lessor === token) role = 'lessor';
     else if (contract.sign_token_witness1 === token) role = 'witness1';
     else if (contract.sign_token_witness2 === token) role = 'witness2';
+
+    // Prevent overwriting an already-submitted signature
+    const alreadySigned =
+      (role === 'lessor' && Boolean(contract.lessor_signature)) ||
+      (role === 'tenant' && Boolean(contract.tenant_signature)) ||
+      (role === 'witness1' && Boolean(contract.witness1_signature)) ||
+      (role === 'witness2' && Boolean(contract.witness2_signature));
+    if (alreadySigned) {
+      return NextResponse.json(
+        { success: false, error: 'ฝ่ายนี้ได้ลงนามในสัญญาเรียบร้อยแล้ว ไม่สามารถลงนามทับซ้ำได้' },
+        { status: 409 }
+      );
+    }
 
     const nowIso = new Date().toISOString();
     let updatePayload = {};
@@ -218,7 +256,7 @@ export async function PATCH(req) {
     return NextResponse.json({
       success: true,
       role,
-      contract: updated
+      contract: sanitizeContractForSigner(updated, role)
     });
   } catch (err) {
     console.error('[Room Sign PATCH]', err);

@@ -5,10 +5,10 @@ import { toBlob, toPng } from 'html-to-image';
 import { copyReceiptImage, shareReceiptImage } from '@/utils/receiptImageHelper';
 import { useRoom } from '@/context/RoomContext';
 import { supabase } from '@/lib/supabase';
-import { scanSlipFile } from '@/services/monthly/monthlyPaymentService';
+import { scanRoomSlipFile, uploadRoomSlipPhoto } from '@/services/room/roomSlipService';
 import {
   X, Search, CreditCard, Banknote, Printer, Droplet, Zap,
-  Plus, Upload, Sparkles, AlertCircle, Check, Loader2, FileText, Trash2, Copy, Share2, Camera
+  Plus, Upload, Sparkles, AlertCircle, Check, Loader2, FileText, Trash2, Copy, Share2, Camera, Image as ImageIcon
 } from 'lucide-react';
 import RoomQuickMeterModal from './RoomQuickMeterModal';
 import RoomMeterPhotoLightbox from './RoomMeterPhotoLightbox';
@@ -23,18 +23,30 @@ function formatShortThaiMonth(billingMonth) {
   return `${shortMonths[mIdx] || mStr} ${String(thaiYr).padStart(2, '0')}`;
 }
 
-export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice }) {
+export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice, initialRoomId = null }) {
   const {
     rooms, contracts, invoices, meterReadings,
     selectedMonth, setSelectedMonth,
-    saveMeterReading, generateInvoice, markInvoicePaid, fetchAllRoomData,
+    markInvoicePaid, fetchAllRoomData,
     showToast, showConfirm
   } = useRoom();
 
   const [search, setSearch] = useState('');
-  const [selectedRoomId, setSelectedRoomId] = useState(null);
+  const [selectedRoomId, setSelectedRoomId] = useState(initialRoomId);
+  const [mobilePanel, setMobilePanel] = useState(initialRoomId ? 'detail' : 'list');
+  const [slipLightboxUrl, setSlipLightboxUrl] = useState(null);
   const [txns, setTxns] = useState([]);
   const [loadingTxns, setLoadingTxns] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (initialRoomId) {
+      setSelectedRoomId(initialRoomId);
+      setMobilePanel('detail');
+    } else {
+      setMobilePanel('list');
+    }
+  }, [isOpen, initialRoomId]);
 
   const handleDeletePayment = async (txn) => {
     const ok = await showConfirm({
@@ -146,7 +158,7 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
     try {
       const { data, error } = await supabase
         .from('room_payments')
-        .select('id, invoice_id, amount, payment_method, payment_date, created_at, note')
+        .select('id, invoice_id, amount, payment_method, payment_date, created_at, slip_url, note')
         .eq('room_id', roomId)
         .order('payment_date', { ascending: false });
       if (!error && data) {
@@ -156,6 +168,7 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
           amount: Number(p.amount || 0),
           payment_method: p.payment_method || 'cash',
           created_at: p.payment_date || p.created_at,
+          slip_url: p.slip_url || null,
           note: p.note || ''
         })));
       } else {
@@ -202,8 +215,11 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
     setSlipPreview(URL.createObjectURL(file));
     setScanningSlip(true);
     try {
-      const ocr = await scanSlipFile(file);
-      if (ocr?.amount && Number(ocr.amount) > 0) setPayAmount(String(ocr.amount));
+      const ocr = await scanRoomSlipFile(file);
+      const detected = ocr?.amount || ocr?.detectedAmount;
+      if (detected && Number(detected) > 0) setPayAmount(String(detected));
+    } catch (err) {
+      console.warn('Room slip OCR warning:', err?.message);
     } finally {
       setScanningSlip(false);
     }
@@ -229,14 +245,26 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
     setPaying(true);
     setPayErr('');
     try {
+      let uploadedSlipUrl = null;
+      if (payMethod === 'transfer_scb' && slipFile) {
+        const uploaded = await uploadRoomSlipPhoto({
+          roomNo: selectedRow?.room?.room_no || 'room',
+          billingMonth: inv.billing_month || billingMonth,
+          file: slipFile
+        });
+        uploadedSlipUrl = uploaded.url;
+      }
+
       await markInvoicePaid(inv.id, {
         payment_method: payMethod,
         paid_amount: amt,
         paid_at: payDate ? `${payDate}T12:00:00` : new Date().toISOString(),
+        slip_url: uploadedSlipUrl,
         note: payNote
       });
       setPayModal({ isOpen: false, invoice: null });
       await fetchTxnsForRoom(selectedRow?.room?.id);
+      showToast(`บันทึกการรับชำระห้อง ${selectedRow?.room?.room_no || ''} จำนวน ${amt.toLocaleString()} บาท เรียบร้อยแล้ว`, 'สำเร็จ');
     } catch (err) {
       setPayErr(err.message || 'บันทึกชำระเงินไม่สำเร็จ');
     } finally {
@@ -258,10 +286,32 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
           </button>
         </div>
 
+        {/* Mobile Panel Switcher */}
+        <div className="md:hidden grid grid-cols-2 border-b border-gray-200 bg-purple-50/70 p-1.5 gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setMobilePanel('list')}
+            className={`min-h-[40px] rounded-xl text-xs font-black cursor-pointer transition-all ${
+              mobilePanel === 'list' ? 'bg-purple-800 text-white shadow-xs' : 'bg-white text-purple-900 border border-purple-200'
+            }`}
+          >
+            รายการห้องทั้งหมด ({rows.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobilePanel('detail')}
+            className={`min-h-[40px] rounded-xl text-xs font-black cursor-pointer transition-all ${
+              mobilePanel === 'detail' ? 'bg-amber-600 text-white shadow-xs' : 'bg-white text-amber-900 border border-amber-200'
+            }`}
+          >
+            รับชำระ {selectedRow ? `· ห้อง ${selectedRow.room.room_no}` : ''}
+          </button>
+        </div>
+
         {/* Body: Left Table + Right History */}
         <div className="flex-1 overflow-hidden flex flex-col md:flex-row divide-y md:divide-y-0 md:divide-x divide-gray-200">
           {/* Left Panel */}
-          <div className="w-full md:w-[62%] p-4 flex flex-col overflow-hidden bg-gray-50/40">
+          <div className={`${mobilePanel === 'list' ? 'flex' : 'hidden'} md:flex flex-1 md:flex-none w-full md:w-[62%] p-3 sm:p-4 flex-col overflow-hidden bg-gray-50/40`}>
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
               <div className="relative flex-1 min-w-[180px]">
                 <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -325,7 +375,10 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
                     return (
                       <tr
                         key={room.id}
-                        onClick={() => setSelectedRoomId(room.id)}
+                        onClick={() => {
+                          setSelectedRoomId(room.id);
+                          setMobilePanel('detail');
+                        }}
                         className={`cursor-pointer transition-colors ${isSelected ? 'bg-amber-50/90' : 'hover:bg-purple-50/40'}`}
                       >
                         <td className="p-2.5 font-bold text-purple-900 whitespace-nowrap">{formatShortThaiMonth(billingMonth)}</td>
@@ -395,15 +448,35 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
           </div>
 
           {/* Right Panel: Selected Room Payment History */}
-          <div className="w-full md:w-[38%] p-4 flex flex-col overflow-hidden bg-white text-xs">
+          <div className={`${mobilePanel === 'detail' ? 'flex' : 'hidden'} md:flex flex-1 md:flex-none w-full md:w-[38%] p-3 sm:p-4 flex-col overflow-hidden bg-white text-xs`}>
             {selectedRow ? (
               <>
-                <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 mb-3 flex items-center justify-between">
-                  <div>
-                    <div className="font-black text-amber-950">กำลังเลือก ห้อง {selectedRow.room.room_no} : {selectedRow.contract.tenant_name}</div>
+                <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 mb-3 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-black text-amber-950 truncate">ห้อง {selectedRow.room.room_no} : {selectedRow.contract.tenant_name}</div>
                     <div className="text-[11px] text-amber-800">
-                      งวด {formatShortThaiMonth(billingMonth)} · ยอดรวม {Number(selectedRow.invoice?.total_amount ?? selectedRow.contract.rent_amount ?? 0).toLocaleString()}.-
+                      งวด {formatShortThaiMonth(billingMonth)} · ยอดรวม {Number(selectedRow.invoice?.total_amount ?? selectedRow.contract.rent_amount ?? 0).toLocaleString()} บาท
                     </div>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openMeterModal(selectedRow.room, selectedRow.contract, selectedRow.reading, selectedRow.invoice)}
+                      className="min-h-[36px] px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Camera className="w-3.5 h-3.5" />
+                      <span>{selectedRow.reading ? 'มิเตอร์/รูป' : 'จดมิเตอร์'}</span>
+                    </button>
+                    {selectedRow.invoice && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenInvoice?.(selectedRow.invoice, selectedRow.room, selectedRow.contract, selectedRow.reading)}
+                        className="min-h-[36px] px-2.5 py-1 rounded-lg bg-purple-700 hover:bg-purple-800 text-white font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <FileText className="w-3.5 h-3.5" />
+                        <span>แจ้งหนี้</span>
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -465,11 +538,23 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
                             )}
                           </div>
                         </div>
-                        <div className="flex items-center justify-between text-[11px]">
-                          <span className="px-2 py-0.5 rounded-full font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                            {t.payment_method === 'cash' ? 'เงินสด' : 'โอนจ่าย SCB'}
-                          </span>
-                          <span className="text-gray-500">{t.note}</span>
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="px-2 py-0.5 rounded-full font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                              {t.payment_method === 'cash' ? 'เงินสด' : 'โอนจ่าย SCB'}
+                            </span>
+                            {t.slip_url && (
+                              <button
+                                type="button"
+                                onClick={() => setSlipLightboxUrl(t.slip_url)}
+                                className="px-2 py-0.5 rounded-full font-bold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 inline-flex items-center gap-1 cursor-pointer"
+                              >
+                                <ImageIcon className="w-3 h-3" />
+                                <span>ดูสลิป</span>
+                              </button>
+                            )}
+                          </div>
+                          <span className="text-gray-500 truncate">{t.note}</span>
                         </div>
                       </div>
                     );
@@ -687,6 +772,24 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
                     <span>ค่าไฟฟ้า ({eUnits} หน่วย × {eRate} บ.)</span>
                     <span>{eAmt.toLocaleString()}.00</span>
                   </div>
+                  {Number(inv.common_fee || 0) > 0 && (
+                    <div className="flex justify-between font-bold text-gray-700">
+                      <span>ค่าส่วนกลาง / บริการ</span>
+                      <span>{Number(inv.common_fee).toLocaleString()}.00</span>
+                    </div>
+                  )}
+                  {Number(inv.other_fees || 0) > 0 && (
+                    <div className="flex justify-between font-bold text-gray-700">
+                      <span>ค่าใช้จ่ายอื่นๆ</span>
+                      <span>{Number(inv.other_fees).toLocaleString()}.00</span>
+                    </div>
+                  )}
+                  {Number(inv.discount || 0) > 0 && (
+                    <div className="flex justify-between font-bold text-emerald-700">
+                      <span>ส่วนลด</span>
+                      <span>-{Number(inv.discount).toLocaleString()}.00</span>
+                    </div>
+                  )}
                 </div>
 
                 {txns.length > 0 && (
@@ -719,6 +822,45 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
           </div>
         );
       })()}
+      {/* Slip Image Lightbox */}
+      {slipLightboxUrl && (
+        <div
+          className="fixed inset-0 z-[85] flex items-center justify-center bg-black/80 backdrop-blur-xs p-4"
+          onClick={() => setSlipLightboxUrl(null)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-md w-full overflow-hidden shadow-2xl border border-blue-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 bg-purple-950 text-white flex items-center justify-between">
+              <span className="font-extrabold text-sm">หลักฐานสลิปโอนเงิน (SCB)</span>
+              <button type="button" onClick={() => setSlipLightboxUrl(null)} className="p-1 hover:bg-white/15 rounded-lg cursor-pointer">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-4 bg-slate-950 flex justify-center">
+              <img src={slipLightboxUrl} alt="สลิปโอนเงิน" className="max-h-[70dvh] object-contain rounded-lg" />
+            </div>
+            <div className="p-3 bg-gray-50 flex justify-end gap-2">
+              <a
+                href={slipLightboxUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold"
+              >
+                เปิดภาพเต็ม
+              </a>
+              <button
+                type="button"
+                onClick={() => setSlipLightboxUrl(null)}
+                className="px-4 py-2 rounded-lg bg-gray-200 hover:bg-gray-300 text-gray-800 text-xs font-bold cursor-pointer"
+              >
+                ปิด
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

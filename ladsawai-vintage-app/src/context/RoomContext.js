@@ -244,8 +244,10 @@ export function RoomProvider({ children }) {
       contract_no: contractNo,
       room_id: uuidRegex.test(String(contractData.room_id || '')) ? contractData.room_id : null,
       room_no: contractData.room_no || '',
+      container_size: contractData.container_size || '3 เมตร',
       citizen_id: contractData.citizen_id.replace(/\D/g, ''),
       tenant_name: contractData.tenant_name.trim(),
+      business_type: contractData.business_type || 'ค้าขายทั่วไป',
       phone: contractData.phone.trim(),
       address: contractData.address || '',
       id_card_photo_url: contractData.id_card_photo_url || null,
@@ -253,17 +255,50 @@ export function RoomProvider({ children }) {
       end_date: contractData.end_date || null,
       rent_amount: parseFloat(contractData.rent_amount) || 0,
       deposit_amount: parseFloat(contractData.deposit_amount) || 0,
+      advance_rent: parseFloat(contractData.advance_rent) || 0,
+      water_rate: parseFloat(contractData.water_rate) || 18,
+      elec_rate: parseFloat(contractData.elec_rate) || 8,
+      init_water_meter: parseFloat(contractData.init_water_meter) || 0,
+      init_elec_meter: parseFloat(contractData.init_elec_meter) || 0,
+      special_terms: contractData.special_terms || '',
       witness1_name: contractData.witness1_name || null,
       witness2_name: contractData.witness2_name || null,
+      created_by: contractData.created_by || 'Admin',
       status: 'active'
     };
 
-    // Save or update contract in Supabase
-    const { data: insertedRow, error } = await supabase
+    // Save or update contract in Supabase (with fallback if optional columns differ)
+    let { data: insertedRow, error } = await supabase
       .from('room_contracts')
       .upsert([dbContractPayload], { onConflict: 'contract_no' })
       .select()
       .single();
+    if (error && /column|does not exist|42703/i.test(String(error.message || ''))) {
+      const minimalPayload = {
+        contract_no: contractNo,
+        room_id: dbContractPayload.room_id,
+        room_no: dbContractPayload.room_no,
+        citizen_id: dbContractPayload.citizen_id,
+        tenant_name: dbContractPayload.tenant_name,
+        phone: dbContractPayload.phone,
+        address: dbContractPayload.address,
+        id_card_photo_url: dbContractPayload.id_card_photo_url,
+        start_date: dbContractPayload.start_date,
+        end_date: dbContractPayload.end_date,
+        rent_amount: dbContractPayload.rent_amount,
+        deposit_amount: dbContractPayload.deposit_amount,
+        witness1_name: dbContractPayload.witness1_name,
+        witness2_name: dbContractPayload.witness2_name,
+        status: 'active'
+      };
+      const retry = await supabase
+        .from('room_contracts')
+        .upsert([minimalPayload], { onConflict: 'contract_no' })
+        .select()
+        .single();
+      insertedRow = retry.data;
+      error = retry.error;
+    }
     if (error) {
       throw new Error(`บันทึกสัญญาลงฐานข้อมูลไม่สำเร็จ: ${error.message}`);
     }
@@ -522,7 +557,7 @@ export function RoomProvider({ children }) {
       total_amount: totalAmount,
       paid_amount: existingInv?.paid_amount || 0,
       payment_status: existingInv?.payment_status || 'unpaid',
-      bank_account: `${BANK_ACCOUNTS.ROOM.bankName} ${BANK_ACCOUNTS.ROOM.accountNo} ${BANK_ACCOUNTS.ROOM.accountName}`,
+      bank_account: `${BANK_ACCOUNTS.ROOM.bankName} ${BANK_ACCOUNTS.ROOM.accountNumber} ${BANK_ACCOUNTS.ROOM.accountName}`,
       note: invoiceData.note || existingInv?.note || '',
       created_at: existingInv?.created_at || new Date().toISOString(),
       updated_at: new Date().toISOString()
@@ -572,7 +607,7 @@ export function RoomProvider({ children }) {
       const { error } = await supabase.from('room_invoices').update(updatePayload).eq('id', invoiceId);
       if (error) throw error;
       if (addAmt > 0) {
-        await supabase.from('room_payments').insert([{
+        const { error: payErr } = await supabase.from('room_payments').insert([{
           invoice_id: invoiceId,
           room_id: existingInv?.room_id || null,
           amount: addAmt,
@@ -581,9 +616,11 @@ export function RoomProvider({ children }) {
           slip_url: updatePayload.slip_url,
           note: updatePayload.note
         }]);
+        if (payErr) throw payErr;
       }
     } catch (e) {
-      console.warn('Falling back to local storage for invoice paid:', e.message);
+      console.warn('Error saving room payment:', e.message);
+      throw new Error(`บันทึกการรับชำระลงฐานข้อมูลไม่สำเร็จ: ${e.message}`);
     }
 
     setInvoices(prev => {

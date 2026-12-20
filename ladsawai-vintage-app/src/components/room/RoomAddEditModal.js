@@ -185,10 +185,10 @@ export default function RoomAddEditModal({ isOpen, onClose, editRoom = null }) {
                 onChange={(e) => setFormData({ ...formData, status: e.target.value })}
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:outline-none text-gray-900 bg-white font-medium"
               >
-                <option value="available">ว่าง (Available)</option>
-                <option value="occupied">มีผู้เช่า (Occupied)</option>
-                <option value="maintenance">ปิดซ่อมบำรุง (Maintenance)</option>
-                <option value="reserved">ติดจอง (Reserved)</option>
+                <option value="available">ว่าง</option>
+                <option value="occupied">มีผู้เช่า</option>
+                <option value="maintenance">ปิดซ่อมบำรุง</option>
+                <option value="reserved">ติดจอง</option>
               </select>
             </div>
           </div>
@@ -202,9 +202,10 @@ export default function RoomAddEditModal({ isOpen, onClose, editRoom = null }) {
               min="0"
               step="100"
               required
+              onFocus={(e) => e.target.select()}
               value={formData.rent_price}
               onChange={(e) => setFormData({ ...formData, rent_price: e.target.value })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:outline-none font-bold text-purple-900 text-sm"
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:outline-none font-bold text-purple-900 text-base"
             />
           </div>
 
@@ -215,9 +216,10 @@ export default function RoomAddEditModal({ isOpen, onClose, editRoom = null }) {
                 type="number"
                 min="0"
                 step="1"
+                onFocus={(e) => e.target.select()}
                 value={formData.water_rate}
                 onChange={(e) => setFormData({ ...formData, water_rate: e.target.value })}
-                className="w-full px-3 py-1.5 border border-purple-200 rounded-lg bg-white font-semibold text-gray-900"
+                className="w-full px-3 py-1.5 border border-purple-200 rounded-lg bg-white font-semibold text-gray-900 text-base"
               />
               <span className="text-[10px] text-gray-500">มาตรฐาน 18 บาท</span>
             </div>
@@ -227,9 +229,10 @@ export default function RoomAddEditModal({ isOpen, onClose, editRoom = null }) {
                 type="number"
                 min="0"
                 step="0.5"
+                onFocus={(e) => e.target.select()}
                 value={formData.elec_rate}
                 onChange={(e) => setFormData({ ...formData, elec_rate: e.target.value })}
-                className="w-full px-3 py-1.5 border border-purple-200 rounded-lg bg-white font-semibold text-gray-900"
+                className="w-full px-3 py-1.5 border border-purple-200 rounded-lg bg-white font-semibold text-gray-900 text-base"
               />
               <span className="text-[10px] text-gray-500">มาตรฐาน 8 บาท</span>
             </div>
