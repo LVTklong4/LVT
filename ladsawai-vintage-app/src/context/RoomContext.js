@@ -671,6 +671,21 @@ export function RoomProvider({ children }) {
     return { success: true, payment: saved };
   };
 
+  const updateContractDeposits = async (contractId, { advance_rent, deposit_amount }) => {
+    if (!contractId) return;
+    const upd = {
+      advance_rent: parseFloat(advance_rent) || 0,
+      deposit_amount: parseFloat(deposit_amount) || 0,
+      updated_at: new Date().toISOString()
+    };
+    try {
+      await supabase.from('room_contracts').update(upd).eq('id', contractId);
+    } catch (e) {
+      console.warn('Could not sync contract deposits:', e?.message);
+    }
+    setContracts(prev => prev.map(c => (c.id === contractId ? { ...c, ...upd } : c)));
+  };
+
   // --- Room Reservation Actions ---
   const createReservation = async (resvData) => {
     const saved = await createRoomReservationRecord(resvData);
@@ -780,6 +795,7 @@ export function RoomProvider({ children }) {
         showConfirm,
         markInvoicePaid,
         recordRoomPayment,
+        updateContractDeposits,
         createReservation,
         cancelReservation,
         completeMoveOutSettlement

@@ -156,6 +156,8 @@ export default function RoomReservationModal({
   const handlePrint80mm = () => {
     if (!savedReservation) return;
     const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const logoUrl = `${origin}/logo.png`;
     const amtFmt = Number(savedReservation.deposit_amount || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const methodLabel = savedReservation.payment_method === 'cash' ? 'เงินสด' : 'โอนจ่าย SCB';
     const html = `<!DOCTYPE html>
@@ -170,6 +172,7 @@ export default function RoomReservationModal({
     body { font-family: 'Sarabun', sans-serif; width: 74mm; margin: 0 auto; padding: 2mm 0; font-size: 13px; font-weight: 700; line-height: 1.45; color: #000; background: #fff; }
     .center { text-align: center; }
     .bold { font-weight: 800; }
+    .logo { width: 18mm; height: 18mm; object-fit: contain; display: block; margin: 0 auto 4px; filter: grayscale(100%) contrast(1.4); }
     .divider { border-top: 1.5px dashed #000; margin: 7px 0; }
     .solid-divider { border-top: 2px solid #000; margin: 7px 0; }
     table { width: 100%; border-collapse: collapse; }
@@ -181,6 +184,7 @@ export default function RoomReservationModal({
 </head>
 <body>
   <div class="center">
+    <img id="rcpt-logo" src="${esc(logoUrl)}" alt="โลโก้" class="logo" />
     <div class="bold" style="font-size:17px;">ตลาดนัดลาดสวายวินเทจ</div>
     <div style="font-size:11.5px;">52/34 หมู่ 5 ต.ลาดสวาย อ.ลำลูกกา จ.ปทุมธานี 12150</div>
     <div style="font-size:11.5px;">โทร. 092-869-7774</div>
@@ -208,6 +212,25 @@ export default function RoomReservationModal({
   ${savedReservation.note ? `<div style="font-size:11.5px; margin-top:4px;">หมายเหตุ: ${esc(savedReservation.note)}</div>` : ''}
   <div class="divider"></div>
   <div class="center" style="font-size:11.5px;">กรุณานำใบรับเงินมาแสดงในวันทำสัญญาเช่า</div>
+  <script>
+    (function () {
+      var printed = false;
+      function doPrint() {
+        if (printed) return;
+        printed = true;
+        window.focus();
+        window.print();
+      }
+      var img = document.getElementById('rcpt-logo');
+      if (img && !img.complete) {
+        img.onload = function () { setTimeout(doPrint, 200); };
+        img.onerror = function () { setTimeout(doPrint, 200); };
+        setTimeout(doPrint, 1800);
+      } else {
+        setTimeout(doPrint, 300);
+      }
+    })();
+  </script>
 </body>
 </html>`;
     const w = window.open('', '_blank', 'width=390,height=680');
@@ -218,12 +241,6 @@ export default function RoomReservationModal({
     w.document.open();
     w.document.write(html);
     w.document.close();
-    w.onload = () => {
-      setTimeout(() => {
-        w.focus();
-        w.print();
-      }, 300);
-    };
   };
 
   return (

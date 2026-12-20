@@ -20,8 +20,17 @@ function fmtMoney(n) {
   return Number(n || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+function parseAmountFromNote(note, label) {
+  if (!note) return null;
+  const re = new RegExp(`${label}\\s+([0-9,]+(?:\\.[0-9]+)?)`);
+  const m = String(note).match(re);
+  if (!m) return null;
+  const val = parseFloat(m[1].replace(/,/g, ''));
+  return Number.isNaN(val) ? null : val;
+}
+
 export default function RoomMoveInReceiptModal({ isOpen, onClose, room, contract }) {
-  const { roomPayments, reservations, recordRoomPayment, showToast } = useRoom();
+  const { roomPayments, reservations, recordRoomPayment, updateContractDeposits, showToast } = useRoom();
   const { adminUser } = useAuthAdmin();
   const receiptRef = useRef(null);
 
@@ -58,8 +67,11 @@ export default function RoomMoveInReceiptModal({ isOpen, onClose, room, contract
 
   useEffect(() => {
     if (!isOpen || !contract) return;
-    const defaultContractDep = Number(contract.advance_rent ?? contract.rent_amount ?? 0);
-    const defaultDamageDep = Number(contract.deposit_amount ?? contract.rent_amount ?? 0);
+    const rawDamageDep = Number(contract.deposit_amount || 0);
+    const rawContractDep = Number(contract.advance_rent || 0);
+    const fallbackUnit = rawDamageDep || Number(contract.rent_amount || room?.rent_price || 0);
+    const defaultDamageDep = rawDamageDep > 0 ? rawDamageDep : fallbackUnit;
+    const defaultContractDep = rawContractDep > 0 ? rawContractDep : fallbackUnit;
     setPayDate(getBangkokTodayIso());
     setContractDepositAmt(String(defaultContractDep));
     setDamageDepositAmt(String(defaultDamageDep));
@@ -70,7 +82,7 @@ export default function RoomMoveInReceiptModal({ isOpen, onClose, room, contract
     setNote('');
     setError('');
     setSavedPayment(existingMoveInPayment || null);
-  }, [isOpen, contract, existingMoveInPayment, linkedBookingDeposit]);
+  }, [isOpen, contract, room?.rent_price, existingMoveInPayment, linkedBookingDeposit]);
 
   if (!isOpen || !room || !contract) return null;
 
@@ -80,9 +92,24 @@ export default function RoomMoveInReceiptModal({ isOpen, onClose, room, contract
   const totalDeposit = numContractDep + numDamageDep;
   const netPayable = Math.max(0, totalDeposit - numDeduct);
 
-  const displayContractDep = Number(contract.advance_rent ?? numContractDep);
-  const displayDamageDep = Number(contract.deposit_amount ?? numDamageDep);
+  // Resolve exact breakdown for already-saved receipts (handles legacy contracts where advance_rent was 0 in DB)
+  const noteContractDep = parseAmountFromNote(savedPayment?.note, 'เงินประกันสัญญา');
+  const noteDamageDep = parseAmountFromNote(savedPayment?.note, 'เงินประกันความเสียหาย');
+  const noteBookingDed = parseAmountFromNote(savedPayment?.note, 'หักมัดจำจอง');
   const displayNetAmount = Number(savedPayment?.amount ?? netPayable);
+  const displayDeduct = savedPayment ? (noteBookingDed ?? 0) : numDeduct;
+
+  let displayDamageDep = savedPayment
+    ? (noteDamageDep ?? (Number(contract.deposit_amount || 0) || numDamageDep))
+    : numDamageDep;
+  let displayContractDep = savedPayment
+    ? (noteContractDep ?? Number(contract.advance_rent || 0))
+    : numContractDep;
+
+  if (savedPayment && displayContractDep === 0 && displayNetAmount + displayDeduct > displayDamageDep) {
+    displayContractDep = Math.max(0, displayNetAmount + displayDeduct - displayDamageDep);
+  }
+
   const displayDateStr = formatThaiDate(savedPayment?.payment_date || payDate);
   const displayMethodStr = (savedPayment?.payment_method || payMethod) === 'cash' ? 'เงินสด' : 'โอนจ่าย SCB';
 
@@ -149,6 +176,17 @@ export default function RoomMoveInReceiptModal({ isOpen, onClose, room, contract
         recorded_by: adminUser?.name || adminUser?.email || 'Admin'
       });
 
+      // Keep contract advance_rent & deposit_amount synced in DB so reports & move-out match 100%
+      if (
+        Number(contract.advance_rent || 0) !== numContractDep ||
+        Number(contract.deposit_amount || 0) !== numDamageDep
+      ) {
+        await updateContractDeposits?.(contract.id, {
+          advance_rent: numContractDep,
+          deposit_amount: numDamageDep
+        });
+      }
+
       setSavedPayment(res.payment);
       showToast(`บันทึกใบเสร็จรับเงินประกันห้อง ${room.room_no} เรียบร้อยแล้ว`, 'สำเร็จ');
     } catch (err) {
@@ -158,8 +196,10 @@ export default function RoomMoveInReceiptModal({ isOpen, onClose, room, contract
     }
   };
 
-  // Crisp pure-black (#000000) native HTML for 80mm thermal receipt printers
+  // Crisp pure-black (#000000) native HTML with absolute logo URL for 80mm thermal receipt printers
   const handlePrint80mm = () => {
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const logoUrl = `${origin}/logo.png`;
     const html = `<!DOCTYPE html>
 <html lang="th">
 <head>
@@ -182,6 +222,14 @@ export default function RoomMoveInReceiptModal({ isOpen, onClose, room, contract
     }
     .center { text-align: center; }
     .bold { font-weight: 800; }
+    .logo {
+      width: 18mm;
+      height: 18mm;
+      object-fit: contain;
+      display: block;
+      margin: 0 auto 4px;
+      filter: grayscale(100%) contrast(1.4);
+    }
     .divider { border-top: 1.5px dashed #000; margin: 7px 0; }
     .solid-divider { border-top: 2px solid #000; margin: 7px 0; }
     table { width: 100%; border-collapse: collapse; }
@@ -204,6 +252,7 @@ export default function RoomMoveInReceiptModal({ isOpen, onClose, room, contract
 </head>
 <body>
   <div class="center">
+    <img id="rcpt-logo" src="${escapeHtml(logoUrl)}" alt="โลโก้" class="logo" />
     <div class="bold" style="font-size:17px;">ตลาดนัดลาดสวายวินเทจ</div>
     <div style="font-size:11.5px;">52/34 หมู่ 5 ต.ลาดสวาย อ.ลำลูกกา จ.ปทุมธานี 12150</div>
     <div style="font-size:11.5px;">โทร. 092-869-7774</div>
@@ -226,7 +275,7 @@ export default function RoomMoveInReceiptModal({ isOpen, onClose, room, contract
       <td>2. เงินประกันความเสียหาย</td>
       <td class="right bold">${fmtMoney(displayDamageDep)}</td>
     </tr>
-    ${numDeduct > 0 ? `<tr><td>หัก เงินมัดจำจองห้องเดิม</td><td class="right bold">-${fmtMoney(numDeduct)}</td></tr>` : ''}
+    ${displayDeduct > 0 ? `<tr><td>หัก เงินมัดจำจองห้องเดิม</td><td class="right bold">-${fmtMoney(displayDeduct)}</td></tr>` : ''}
   </table>
   <div class="solid-divider"></div>
   <table>
@@ -246,6 +295,25 @@ export default function RoomMoveInReceiptModal({ isOpen, onClose, room, contract
     <div class="bold">* เฉพาะเงินประกันตามสัญญา (ไม่รวมค่าเช่ารายเดือน)</div>
     <div>กรุณาเก็บใบเสร็จไว้เป็นหลักฐานวันคืนเงินประกัน</div>
   </div>
+  <script>
+    (function () {
+      var printed = false;
+      function doPrint() {
+        if (printed) return;
+        printed = true;
+        window.focus();
+        window.print();
+      }
+      var img = document.getElementById('rcpt-logo');
+      if (img && !img.complete) {
+        img.onload = function () { setTimeout(doPrint, 200); };
+        img.onerror = function () { setTimeout(doPrint, 200); };
+        setTimeout(doPrint, 1800);
+      } else {
+        setTimeout(doPrint, 300);
+      }
+    })();
+  </script>
 </body>
 </html>`;
 
@@ -257,12 +325,6 @@ export default function RoomMoveInReceiptModal({ isOpen, onClose, room, contract
     w.document.open();
     w.document.write(html);
     w.document.close();
-    w.onload = () => {
-      setTimeout(() => {
-        w.focus();
-        w.print();
-      }, 300);
-    };
   };
 
   return (
@@ -314,10 +376,10 @@ export default function RoomMoveInReceiptModal({ isOpen, onClose, room, contract
                     <span>2. เงินประกันความเสียหาย</span>
                     <span className="font-mono font-black">{fmtMoney(displayDamageDep)}</span>
                   </div>
-                  {numDeduct > 0 && (
+                  {displayDeduct > 0 && (
                     <div className="flex justify-between">
                       <span>หัก เงินมัดจำจองห้องเดิม</span>
-                      <span className="font-mono font-black">-{fmtMoney(numDeduct)}</span>
+                      <span className="font-mono font-black">-{fmtMoney(displayDeduct)}</span>
                     </div>
                   )}
                 </div>
