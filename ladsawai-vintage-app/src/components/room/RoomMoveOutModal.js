@@ -40,7 +40,9 @@ export default function RoomMoveOutModal({ isOpen, onClose, room, contract, onCo
   const prevElec = Number(latestReading?.curr_elec ?? contract?.init_elec_meter ?? 0);
   const waterRate = Number(contract?.water_rate ?? room?.water_rate ?? 18);
   const elecRate = Number(contract?.elec_rate ?? room?.elec_rate ?? 8);
-  const depositHeld = Number(contract?.deposit_amount ?? 0);
+  const contractDepositHeld = Number(contract?.advance_rent ?? 0);
+  const damageDepositHeld = Number(contract?.deposit_amount ?? 0);
+  const depositHeld = contractDepositHeld + damageDepositHeld;
 
   const roomUnpaidBalance = useMemo(() => {
     if (!room?.id) return 0;
@@ -192,7 +194,9 @@ export default function RoomMoveOutModal({ isOpen, onClose, room, contract, onCo
                   <input type="date" required value={moveOutDate} onChange={(e) => setMoveOutDate(e.target.value)} className="w-full px-3 py-2 text-base border border-gray-300 rounded-xl font-bold" />
                 </div>
                 <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 flex flex-col justify-center">
-                  <span className="text-[10px] font-bold text-emerald-700">เงินประกันที่ผู้เช่าวางไว้</span>
+                  <span className="text-[10px] font-bold text-emerald-700">
+                    รวมเงินประกันที่วางไว้ (สัญญา {contractDepositHeld.toLocaleString()} + ความเสียหาย {damageDepositHeld.toLocaleString()})
+                  </span>
                   <span className="text-lg font-black text-emerald-900 font-mono">{depositHeld.toLocaleString()} บาท</span>
                 </div>
               </div>

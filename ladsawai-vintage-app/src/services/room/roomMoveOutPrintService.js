@@ -15,7 +15,9 @@ function escapeHtml(str) {
 
 export function generateMoveOutSettlementHTML(settlement, contract = null) {
   const moveOutThai = formatThaiDate(settlement?.move_out_date, { fullMonth: true });
-  const depositHeld = Number(settlement?.deposit_held || 0);
+  const contractDepositHeld = Number(contract?.advance_rent || 0);
+  const damageDepositHeld = Number(contract?.deposit_amount || 0);
+  const depositHeld = Number(settlement?.deposit_held || (contractDepositHeld + damageDepositHeld));
   const waterAmt = Number(settlement?.water_amount || 0);
   const elecAmt = Number(settlement?.elec_amount || 0);
   const unpaidRent = Number(settlement?.unpaid_rent_amount || 0);
@@ -80,7 +82,12 @@ export function generateMoveOutSettlementHTML(settlement, contract = null) {
     </thead>
     <tbody>
       <tr style="background:#f0fdf4; font-weight:700;">
-        <td>เงินประกันความเสียหายที่ผู้เช่าวางไว้ตามสัญญา</td>
+        <td>
+          รวมเงินประกันที่ผู้เช่าวางไว้ตามสัญญา
+          ${contractDepositHeld > 0 || damageDepositHeld > 0
+            ? `<div style="font-size:12px; font-weight:600; color:#065f46;">(เงินประกันสัญญา ${fmtBaht(contractDepositHeld)} บ. + เงินประกันความเสียหาย ${fmtBaht(damageDepositHeld)} บ.)</div>`
+            : ''}
+        </td>
         <td class="right">+ ${fmtBaht(depositHeld)}</td>
       </tr>
       <tr>

@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { toPng } from 'html-to-image';
 import { X, Banknote, CreditCard, Upload, Printer, Copy, Share2, CheckCircle2, AlertCircle, Sparkles } from 'lucide-react';
 import { useRoom } from '@/context/RoomContext';
 import { useAuthAdmin } from '@/context/AuthAdminContext';
@@ -9,14 +8,26 @@ import { copyReceiptImage, shareReceiptImage } from '@/utils/receiptImageHelper'
 import { scanRoomSlipFile, uploadRoomSlipPhoto } from '@/services/room/roomSlipService';
 import { formatThaiDate, getBangkokTodayIso } from '@/services/room/roomContractExpiryService';
 
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function fmtMoney(n) {
+  return Number(n || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
 export default function RoomMoveInReceiptModal({ isOpen, onClose, room, contract }) {
   const { roomPayments, reservations, recordRoomPayment, showToast } = useRoom();
   const { adminUser } = useAuthAdmin();
   const receiptRef = useRef(null);
 
   const [payDate, setPayDate] = useState(getBangkokTodayIso);
-  const [depositAmt, setDepositAmt] = useState('0');
-  const [advanceAmt, setAdvanceAmt] = useState('0');
+  const [contractDepositAmt, setContractDepositAmt] = useState('0');
+  const [damageDepositAmt, setDamageDepositAmt] = useState('0');
   const [bookingDeduction, setBookingDeduction] = useState('0');
   const [payMethod, setPayMethod] = useState('');
   const [slipFile, setSlipFile] = useState(null);
@@ -47,9 +58,11 @@ export default function RoomMoveInReceiptModal({ isOpen, onClose, room, contract
 
   useEffect(() => {
     if (!isOpen || !contract) return;
+    const defaultContractDep = Number(contract.advance_rent ?? contract.rent_amount ?? 0);
+    const defaultDamageDep = Number(contract.deposit_amount ?? contract.rent_amount ?? 0);
     setPayDate(getBangkokTodayIso());
-    setDepositAmt(String(Number(contract.deposit_amount || 0)));
-    setAdvanceAmt(String(Number(contract.advance_rent || contract.rent_amount || 0)));
+    setContractDepositAmt(String(defaultContractDep));
+    setDamageDepositAmt(String(defaultDamageDep));
     setBookingDeduction(String(linkedBookingDeposit));
     setPayMethod('');
     setSlipFile(null);
@@ -61,10 +74,17 @@ export default function RoomMoveInReceiptModal({ isOpen, onClose, room, contract
 
   if (!isOpen || !room || !contract) return null;
 
-  const numDeposit = Math.max(0, parseFloat(depositAmt) || 0);
-  const numAdvance = Math.max(0, parseFloat(advanceAmt) || 0);
+  const numContractDep = Math.max(0, parseFloat(contractDepositAmt) || 0);
+  const numDamageDep = Math.max(0, parseFloat(damageDepositAmt) || 0);
   const numDeduct = Math.max(0, parseFloat(bookingDeduction) || 0);
-  const netPayable = Math.max(0, numDeposit + numAdvance - numDeduct);
+  const totalDeposit = numContractDep + numDamageDep;
+  const netPayable = Math.max(0, totalDeposit - numDeduct);
+
+  const displayContractDep = Number(contract.advance_rent ?? numContractDep);
+  const displayDamageDep = Number(contract.deposit_amount ?? numDamageDep);
+  const displayNetAmount = Number(savedPayment?.amount ?? netPayable);
+  const displayDateStr = formatThaiDate(savedPayment?.payment_date || payDate);
+  const displayMethodStr = (savedPayment?.payment_method || payMethod) === 'cash' ? 'เงินสด' : 'โอนจ่าย SCB';
 
   const handleSlipChange = async (e) => {
     const file = e.target.files?.[0];
@@ -84,7 +104,7 @@ export default function RoomMoveInReceiptModal({ isOpen, onClose, room, contract
   const handleRecordPayment = async (e) => {
     e.preventDefault();
     if (netPayable <= 0) {
-      setError('ยอดรับเงินแรกเข้าต้องมากกว่า 0 บาท');
+      setError('ยอดรับเงินประกันต้องมากกว่า 0 บาท');
       return;
     }
     if (!payMethod) {
@@ -110,8 +130,8 @@ export default function RoomMoveInReceiptModal({ isOpen, onClose, room, contract
       }
 
       const detailParts = [
-        `เงินประกัน ${numDeposit.toLocaleString()} บ.`,
-        `ค่าเช่าล่วงหน้า ${numAdvance.toLocaleString()} บ.`
+        `เงินประกันสัญญา ${numContractDep.toLocaleString()} บ.`,
+        `เงินประกันความเสียหาย ${numDamageDep.toLocaleString()} บ.`
       ];
       if (numDeduct > 0) detailParts.push(`หักมัดจำจอง ${numDeduct.toLocaleString()} บ.`);
       if (note.trim()) detailParts.push(note.trim());
@@ -130,29 +150,119 @@ export default function RoomMoveInReceiptModal({ isOpen, onClose, room, contract
       });
 
       setSavedPayment(res.payment);
-      showToast(`บันทึกใบเสร็จเงินแรกเข้าห้อง ${room.room_no} เรียบร้อยแล้ว`, 'สำเร็จ');
+      showToast(`บันทึกใบเสร็จรับเงินประกันห้อง ${room.room_no} เรียบร้อยแล้ว`, 'สำเร็จ');
     } catch (err) {
-      setError(err?.message || 'บันทึกรับเงินแรกเข้าไม่สำเร็จ');
+      setError(err?.message || 'บันทึกรับเงินประกันไม่สำเร็จ');
     } finally {
       setSaving(false);
     }
   };
 
-  const handlePrint80mm = async () => {
-    if (!receiptRef.current) return;
-    const w = window.open('', '_blank', 'width=400,height=700');
-    if (!w) return;
-    try {
-      const dataUrl = await toPng(receiptRef.current, { pixelRatio: 2, backgroundColor: '#ffffff' });
-      w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>ใบเสร็จเงินแรกเข้า</title>
-        <style>@page{size:80mm auto;margin:3mm;}body{margin:0;padding:0;background:#fff;display:flex;justify-content:center;}
-        img{width:74mm;max-width:100%;height:auto;display:block;}</style></head><body>
-        <img src="${dataUrl}" onload="window.print()" /></body></html>`);
-      w.document.close();
-    } catch (err) {
-      w.close();
-      showToast('ไม่สามารถพิมพ์ใบเสร็จได้', 'ข้อผิดพลาด', true);
+  // Crisp pure-black (#000000) native HTML for 80mm thermal receipt printers
+  const handlePrint80mm = () => {
+    const html = `<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <title>ใบเสร็จรับเงินประกัน - ห้อง ${escapeHtml(room.room_no)}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    @page { size: 80mm auto; margin: 2mm; }
+    * { box-sizing: border-box; color: #000 !important; }
+    body {
+      font-family: 'Sarabun', sans-serif;
+      width: 74mm;
+      margin: 0 auto;
+      padding: 2mm 0;
+      font-size: 13px;
+      font-weight: 700;
+      line-height: 1.45;
+      color: #000;
+      background: #fff;
     }
+    .center { text-align: center; }
+    .bold { font-weight: 800; }
+    .divider { border-top: 1.5px dashed #000; margin: 7px 0; }
+    .solid-divider { border-top: 2px solid #000; margin: 7px 0; }
+    table { width: 100%; border-collapse: collapse; }
+    td { padding: 2.5px 0; vertical-align: top; }
+    .right { text-align: right; white-space: nowrap; }
+    .badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border: 2px solid #000;
+      border-radius: 4px;
+      font-weight: 800;
+      font-size: 14px;
+      margin: 5px 0 2px;
+    }
+    .total-row { font-size: 16px; font-weight: 800; }
+    @media print {
+      body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    }
+  </style>
+</head>
+<body>
+  <div class="center">
+    <div class="bold" style="font-size:17px;">ตลาดนัดลาดสวายวินเทจ</div>
+    <div style="font-size:11.5px;">52/34 หมู่ 5 ต.ลาดสวาย อ.ลำลูกกา จ.ปทุมธานี 12150</div>
+    <div style="font-size:11.5px;">โทร. 092-869-7774</div>
+    <div class="badge">ใบเสร็จรับเงินประกันห้องเช่า</div>
+  </div>
+  <div class="divider"></div>
+  <table style="font-size:12.5px;">
+    <tr><td>เลขที่สัญญา:</td><td class="right bold">${escapeHtml(contract.contract_no || '-')}</td></tr>
+    <tr><td>วันที่รับเงิน:</td><td class="right bold">${escapeHtml(displayDateStr)}</td></tr>
+    <tr><td>ห้องเช่า:</td><td class="right bold">${escapeHtml(room.room_no)}</td></tr>
+    <tr><td>ผู้เช่า:</td><td class="right bold">${escapeHtml(contract.tenant_name)}</td></tr>
+  </table>
+  <div class="divider"></div>
+  <table style="font-size:13px;">
+    <tr>
+      <td>1. เงินประกันสัญญา</td>
+      <td class="right bold">${fmtMoney(displayContractDep)}</td>
+    </tr>
+    <tr>
+      <td>2. เงินประกันความเสียหาย</td>
+      <td class="right bold">${fmtMoney(displayDamageDep)}</td>
+    </tr>
+    ${numDeduct > 0 ? `<tr><td>หัก เงินมัดจำจองห้องเดิม</td><td class="right bold">-${fmtMoney(numDeduct)}</td></tr>` : ''}
+  </table>
+  <div class="solid-divider"></div>
+  <table>
+    <tr class="total-row">
+      <td>ยอดรับชำระสุทธิ</td>
+      <td class="right">${fmtMoney(displayNetAmount)} บ.</td>
+    </tr>
+  </table>
+  <div class="divider"></div>
+  <table style="font-size:12.5px;">
+    <tr><td>ช่องทางรับชำระ:</td><td class="right bold">${escapeHtml(displayMethodStr)}</td></tr>
+    ${savedPayment?.recorded_by ? `<tr><td>ผู้รับเงิน:</td><td class="right bold">${escapeHtml(savedPayment.recorded_by)}</td></tr>` : ''}
+  </table>
+  ${savedPayment?.note ? `<div style="font-size:11.5px; margin-top:4px;">หมายเหตุ: ${escapeHtml(savedPayment.note)}</div>` : ''}
+  <div class="divider"></div>
+  <div class="center" style="font-size:11.5px;">
+    <div class="bold">* เฉพาะเงินประกันตามสัญญา (ไม่รวมค่าเช่ารายเดือน)</div>
+    <div>กรุณาเก็บใบเสร็จไว้เป็นหลักฐานวันคืนเงินประกัน</div>
+  </div>
+</body>
+</html>`;
+
+    const w = window.open('', '_blank', 'width=390,height=680');
+    if (!w) {
+      showToast('กรุณาอนุญาตป๊อปอัพเพื่อพิมพ์ใบเสร็จ 80mm', 'แจ้งเตือน', true);
+      return;
+    }
+    w.document.open();
+    w.document.write(html);
+    w.document.close();
+    w.onload = () => {
+      setTimeout(() => {
+        w.focus();
+        w.print();
+      }, 300);
+    };
   };
 
   return (
@@ -160,7 +270,7 @@ export default function RoomMoveInReceiptModal({ isOpen, onClose, room, contract
       <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-purple-200 overflow-hidden flex flex-col max-h-[92dvh] text-gray-900 text-xs">
         <div className="bg-gradient-to-r from-purple-950 via-purple-900 to-indigo-950 px-4 py-3.5 text-white flex items-center justify-between shrink-0">
           <div>
-            <h3 className="font-black text-sm">ใบเสร็จรับเงินแรกเข้า (ประกัน + ล่วงหน้า)</h3>
+            <h3 className="font-black text-sm">ใบเสร็จรับเงินประกันห้องเช่า</h3>
             <p className="text-[11px] text-purple-200">ห้อง {room.room_no} · {contract.tenant_name}</p>
           </div>
           <button type="button" onClick={onClose} className="p-1.5 rounded-lg hover:bg-white/15 cursor-pointer">
@@ -171,57 +281,64 @@ export default function RoomMoveInReceiptModal({ isOpen, onClose, room, contract
         <div className="flex-1 overflow-y-auto p-4 space-y-3">
           {savedPayment ? (
             <>
-              <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold flex items-center gap-2">
+              <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 font-bold flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
-                <span>บันทึกการรับเงินแรกเข้าลงระบบบัญชีห้องเช่าแล้ว</span>
+                <span>บันทึกใบเสร็จรับเงินประกันลงระบบบัญชีห้องเช่าแล้ว</span>
               </div>
 
-              {/* 80mm Receipt Card */}
-              <div ref={receiptRef} className="border border-gray-200 rounded-xl p-4 bg-white space-y-2.5">
+              {/* High-Contrast Black 80mm Receipt Preview (for LINE PNG copy & preview) */}
+              <div ref={receiptRef} className="border-2 border-black rounded-xl p-4 bg-white text-black space-y-2.5">
                 <div className="text-center space-y-0.5">
                   <img src="/logo.png" alt="โลโก้" className="w-12 h-12 mx-auto object-contain" />
-                  <div className="font-black text-sm">ตลาดนัดลาดสวายวินเทจ</div>
-                  <div className="text-[10px] text-gray-500">52/34 หมู่ 5 ต.ลาดสวาย อ.ลำลูกกา จ.ปทุมธานี 12150</div>
-                  <div className="text-[10px] text-gray-500">โทร. 092-869-7774</div>
-                  <div className="font-black text-xs pt-1 text-purple-950">ใบเสร็จรับเงินประกันและค่าเช่าแรกเข้า</div>
+                  <div className="font-black text-base text-black">ตลาดนัดลาดสวายวินเทจ</div>
+                  <div className="text-[11px] font-bold text-black">52/34 หมู่ 5 ต.ลาดสวาย อ.ลำลูกกา จ.ปทุมธานี 12150</div>
+                  <div className="text-[11px] font-bold text-black">โทร. 092-869-7774</div>
+                  <div className="inline-block mt-1 px-3 py-0.5 border-2 border-black rounded font-black text-xs text-black">
+                    ใบเสร็จรับเงินประกันห้องเช่า
+                  </div>
                 </div>
 
-                <div className="border-t border-dashed border-gray-300 pt-2 space-y-1 text-[11px]">
-                  <div className="flex justify-between"><span className="text-gray-500">เลขที่สัญญา:</span><span className="font-mono font-bold">{contract.contract_no || '-'}</span></div>
-                  <div className="flex justify-between"><span className="text-gray-500">วันที่รับเงิน:</span><span className="font-bold">{formatThaiDate(savedPayment.payment_date || payDate)}</span></div>
-                  <div className="flex justify-between"><span className="text-gray-500">ห้องเช่า:</span><span className="font-bold">{room.room_no}</span></div>
-                  <div className="flex justify-between"><span className="text-gray-500">ผู้เช่า:</span><span className="font-bold">{contract.tenant_name}</span></div>
+                <div className="border-t-2 border-dashed border-black pt-2 space-y-1 text-xs font-bold text-black">
+                  <div className="flex justify-between"><span>เลขที่สัญญา:</span><span className="font-mono font-black">{contract.contract_no || '-'}</span></div>
+                  <div className="flex justify-between"><span>วันที่รับเงิน:</span><span className="font-black">{displayDateStr}</span></div>
+                  <div className="flex justify-between"><span>ห้องเช่า:</span><span className="font-black">{room.room_no}</span></div>
+                  <div className="flex justify-between"><span>ผู้เช่า:</span><span className="font-black">{contract.tenant_name}</span></div>
                 </div>
 
-                <div className="border-t border-dashed border-gray-300 pt-2 space-y-1 text-[11px]">
+                <div className="border-t-2 border-dashed border-black pt-2 space-y-1.5 text-xs font-bold text-black">
                   <div className="flex justify-between">
-                    <span>เงินประกันความเสียหาย</span>
-                    <span className="font-bold">{Number(contract.deposit_amount || numDeposit).toLocaleString()}.00</span>
+                    <span>1. เงินประกันสัญญา</span>
+                    <span className="font-mono font-black">{fmtMoney(displayContractDep)}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span>ค่าเช่าล่วงหน้าแรกเข้า</span>
-                    <span className="font-bold">{Number(contract.advance_rent || numAdvance).toLocaleString()}.00</span>
+                    <span>2. เงินประกันความเสียหาย</span>
+                    <span className="font-mono font-black">{fmtMoney(displayDamageDep)}</span>
                   </div>
                   {numDeduct > 0 && (
-                    <div className="flex justify-between text-emerald-700">
-                      <span>หัก เงินมัดจำจองห้องที่ชำระไว้</span>
-                      <span className="font-bold">-{numDeduct.toLocaleString()}.00</span>
+                    <div className="flex justify-between">
+                      <span>หัก เงินมัดจำจองห้องเดิม</span>
+                      <span className="font-mono font-black">-{fmtMoney(numDeduct)}</span>
                     </div>
                   )}
                 </div>
 
-                <div className="border-t border-dashed border-gray-300 pt-2 space-y-1 text-xs">
-                  <div className="flex justify-between font-black text-purple-950">
+                <div className="border-t-2 border-black pt-2 space-y-1 text-black">
+                  <div className="flex justify-between font-black text-sm">
                     <span>ยอดรับชำระสุทธิ:</span>
-                    <span>{Number(savedPayment.amount || netPayable).toLocaleString()}.00 บาท</span>
+                    <span className="font-mono">{fmtMoney(displayNetAmount)} บาท</span>
                   </div>
-                  <div className="flex justify-between text-[11px] text-gray-600">
+                  <div className="flex justify-between text-xs font-bold">
                     <span>ช่องทางรับชำระ:</span>
-                    <span className="font-bold">{savedPayment.payment_method === 'cash' ? 'เงินสด' : 'โอนจ่าย SCB'}</span>
+                    <span className="font-black">{displayMethodStr}</span>
                   </div>
                   {savedPayment.note && (
-                    <div className="text-[10px] text-gray-500 pt-1">หมายเหตุ: {savedPayment.note}</div>
+                    <div className="text-[11px] font-bold pt-1">หมายเหตุ: {savedPayment.note}</div>
                   )}
+                </div>
+
+                <div className="border-t-2 border-dashed border-black pt-2 text-center text-[11px] font-bold text-black">
+                  <div>* เฉพาะเงินประกันตามสัญญา (ไม่รวมค่าเช่ารายเดือน)</div>
+                  <div>กรุณาเก็บใบเสร็จไว้เป็นหลักฐานวันคืนเงินประกัน</div>
                 </div>
               </div>
 
@@ -231,7 +348,7 @@ export default function RoomMoveInReceiptModal({ isOpen, onClose, room, contract
                   onClick={async () => {
                     if (!receiptRef.current) return;
                     try {
-                      const summaryText = `ใบเสร็จรับเงินแรกเข้า ห้อง ${room.room_no} ผู้เช่า ${contract.tenant_name} ยอดสุทธิ ${Number(savedPayment.amount || netPayable).toLocaleString()} บาท`;
+                      const summaryText = `ใบเสร็จรับเงินประกันห้อง ${room.room_no} ผู้เช่า ${contract.tenant_name} ยอดสุทธิ ${displayNetAmount.toLocaleString()} บาท`;
                       const res = await copyReceiptImage(receiptRef.current, { summaryText, category: 'room' });
                       showToast(res.message, 'สำเร็จ');
                     } catch (err) {
@@ -247,8 +364,8 @@ export default function RoomMoveInReceiptModal({ isOpen, onClose, room, contract
                   onClick={async () => {
                     if (!receiptRef.current) return;
                     try {
-                      const res = await shareReceiptImage(receiptRef.current, `movein-${room.room_no}.png`, {
-                        title: `ใบเสร็จรับเงินแรกเข้า ห้อง ${room.room_no}`
+                      const res = await shareReceiptImage(receiptRef.current, `deposit-${room.room_no}.png`, {
+                        title: `ใบเสร็จรับเงินประกัน ห้อง ${room.room_no}`
                       });
                       if (res?.type !== 'cancelled' && res?.message) showToast(res.message, 'สำเร็จ');
                     } catch (err) {
@@ -264,12 +381,16 @@ export default function RoomMoveInReceiptModal({ isOpen, onClose, room, contract
                   onClick={handlePrint80mm}
                   className="min-h-[44px] px-2 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
                 >
-                  <Printer className="w-3.5 h-3.5" /> พิมพ์
+                  <Printer className="w-3.5 h-3.5" /> พิมพ์ 80mm
                 </button>
               </div>
             </>
           ) : (
             <form onSubmit={handleRecordPayment} className="space-y-3">
+              <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 font-bold text-[11px]">
+                ใบเสร็จนี้ใช้บันทึกเฉพาะเงินประกันตามสัญญา (เงินประกันสัญญา + เงินประกันความเสียหาย) ส่วนค่าเช่ารายเดือนให้รับชำระแยกในเมนู &quot;ค่าเช่า &amp; ชำระเงิน&quot;
+              </div>
+
               <div>
                 <label className="block font-bold text-gray-700 mb-1">วันที่รับเงิน</label>
                 <input
@@ -282,24 +403,24 @@ export default function RoomMoveInReceiptModal({ isOpen, onClose, room, contract
 
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block font-bold text-gray-700 mb-1">เงินประกันความเสียหาย</label>
+                  <label className="block font-bold text-gray-700 mb-1">เงินประกันสัญญา (บาท)</label>
                   <input
                     type="number"
                     min="0"
                     onFocus={(e) => e.target.select()}
-                    value={depositAmt}
-                    onChange={(e) => setDepositAmt(e.target.value)}
+                    value={contractDepositAmt}
+                    onChange={(e) => setContractDepositAmt(e.target.value)}
                     className="w-full px-3 py-2 text-base border border-purple-300 rounded-xl font-bold text-purple-950"
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-gray-700 mb-1">ค่าเช่าล่วงหน้า</label>
+                  <label className="block font-bold text-gray-700 mb-1">เงินประกันความเสียหาย (บาท)</label>
                   <input
                     type="number"
                     min="0"
                     onFocus={(e) => e.target.select()}
-                    value={advanceAmt}
-                    onChange={(e) => setAdvanceAmt(e.target.value)}
+                    value={damageDepositAmt}
+                    onChange={(e) => setDamageDepositAmt(e.target.value)}
                     className="w-full px-3 py-2 text-base border border-purple-300 rounded-xl font-bold text-purple-950"
                   />
                 </div>
@@ -318,7 +439,12 @@ export default function RoomMoveInReceiptModal({ isOpen, onClose, room, contract
               </div>
 
               <div className="p-3 rounded-xl bg-purple-50 border border-purple-200 flex items-center justify-between">
-                <span className="font-extrabold text-purple-900">ยอดรับชำระสุทธิวันทำสัญญา</span>
+                <div>
+                  <div className="font-extrabold text-purple-900">ยอดรับเงินประกันสุทธิ</div>
+                  <div className="text-[10px] text-purple-700">
+                    ประกันสัญญา {numContractDep.toLocaleString()} + ประกันความเสียหาย {numDamageDep.toLocaleString()}
+                  </div>
+                </div>
                 <span className="text-lg font-black text-purple-950 font-mono">{netPayable.toLocaleString()} บาท</span>
               </div>
 
@@ -336,7 +462,7 @@ export default function RoomMoveInReceiptModal({ isOpen, onClose, room, contract
               {payMethod === 'transfer_scb' && (
                 <div className="bg-blue-50/60 border border-blue-200 rounded-xl p-3 space-y-2">
                   <div className="font-bold text-blue-900 flex justify-between">
-                    <span>แนบสลิปโอนเงินแรกเข้า</span>
+                    <span>แนบสลิปโอนเงินประกัน</span>
                     {scanning && <span className="text-[10px] text-blue-600 flex items-center gap-1 animate-pulse"><Sparkles className="w-3 h-3" /> กำลังตรวจสอบ...</span>}
                   </div>
                   <label className="min-h-[44px] flex flex-col items-center justify-center p-2.5 border-2 border-dashed border-blue-300 rounded-xl bg-white cursor-pointer">
@@ -352,7 +478,7 @@ export default function RoomMoveInReceiptModal({ isOpen, onClose, room, contract
                 type="text"
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                placeholder="หมายเหตุเพิ่มเติม (ถ้ามี)..."
+                placeholder="หมายเหตุเพิ่มเติม (เช่น โอนรวมค่าเช่าเดือนแรก)..."
                 className="w-full px-3 py-2 text-base border border-gray-300 rounded-xl"
               />
 

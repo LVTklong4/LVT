@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { toPng } from 'html-to-image';
 import {
   X, CalendarCheck, Banknote, CreditCard, Upload, Printer, Copy, Share2,
   AlertCircle, CheckCircle2, FileText, Trash2
@@ -154,21 +153,77 @@ export default function RoomReservationModal({
     }
   };
 
-  const handlePrint80mm = async () => {
-    if (!receiptRef.current) return;
-    const w = window.open('', '_blank', 'width=400,height=700');
-    if (!w) return;
-    try {
-      const dataUrl = await toPng(receiptRef.current, { pixelRatio: 2, backgroundColor: '#ffffff' });
-      w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>ใบรับเงินมัดจำจองห้อง</title>
-        <style>@page{size:80mm auto;margin:3mm;}body{margin:0;padding:0;background:#fff;display:flex;justify-content:center;}
-        img{width:74mm;max-width:100%;height:auto;display:block;}</style></head><body>
-        <img src="${dataUrl}" onload="window.print()" /></body></html>`);
-      w.document.close();
-    } catch {
-      w.close();
-      showToast('ไม่สามารถพิมพ์ใบรับเงินจองได้', 'ข้อผิดพลาด', true);
+  const handlePrint80mm = () => {
+    if (!savedReservation) return;
+    const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const amtFmt = Number(savedReservation.deposit_amount || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const methodLabel = savedReservation.payment_method === 'cash' ? 'เงินสด' : 'โอนจ่าย SCB';
+    const html = `<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <title>ใบรับเงินมัดจำจองห้อง ${esc(savedReservation.room_no)}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    @page { size: 80mm auto; margin: 2mm; }
+    * { box-sizing: border-box; color: #000 !important; }
+    body { font-family: 'Sarabun', sans-serif; width: 74mm; margin: 0 auto; padding: 2mm 0; font-size: 13px; font-weight: 700; line-height: 1.45; color: #000; background: #fff; }
+    .center { text-align: center; }
+    .bold { font-weight: 800; }
+    .divider { border-top: 1.5px dashed #000; margin: 7px 0; }
+    .solid-divider { border-top: 2px solid #000; margin: 7px 0; }
+    table { width: 100%; border-collapse: collapse; }
+    td { padding: 2.5px 0; vertical-align: top; }
+    .right { text-align: right; white-space: nowrap; }
+    .badge { display: inline-block; padding: 3px 10px; border: 2px solid #000; border-radius: 4px; font-weight: 800; font-size: 14px; margin: 5px 0 2px; }
+    @media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+  </style>
+</head>
+<body>
+  <div class="center">
+    <div class="bold" style="font-size:17px;">ตลาดนัดลาดสวายวินเทจ</div>
+    <div style="font-size:11.5px;">52/34 หมู่ 5 ต.ลาดสวาย อ.ลำลูกกา จ.ปทุมธานี 12150</div>
+    <div style="font-size:11.5px;">โทร. 092-869-7774</div>
+    <div class="badge">ใบรับเงินมัดจำจองห้องเช่า</div>
+  </div>
+  <div class="divider"></div>
+  <table style="font-size:12.5px;">
+    <tr><td>วันที่จอง:</td><td class="right bold">${esc(formatThaiDate(savedReservation.booking_date))}</td></tr>
+    <tr><td>ห้องเช่า:</td><td class="right bold">${esc(savedReservation.room_no)}</td></tr>
+    <tr><td>ผู้จอง:</td><td class="right bold">${esc(savedReservation.customer_name)}</td></tr>
+    <tr><td>เบอร์โทร:</td><td class="right bold">${esc(savedReservation.phone)}</td></tr>
+    ${savedReservation.expected_move_in_date ? `<tr><td>กำหนดเข้าอยู่:</td><td class="right bold">${esc(formatThaiDate(savedReservation.expected_move_in_date))}</td></tr>` : ''}
+  </table>
+  <div class="solid-divider"></div>
+  <table>
+    <tr style="font-size:16px; font-weight:800;">
+      <td>เงินมัดจำจองห้อง</td>
+      <td class="right">${amtFmt} บ.</td>
+    </tr>
+  </table>
+  <div class="divider"></div>
+  <table style="font-size:12.5px;">
+    <tr><td>ช่องทางรับชำระ:</td><td class="right bold">${esc(methodLabel)}</td></tr>
+  </table>
+  ${savedReservation.note ? `<div style="font-size:11.5px; margin-top:4px;">หมายเหตุ: ${esc(savedReservation.note)}</div>` : ''}
+  <div class="divider"></div>
+  <div class="center" style="font-size:11.5px;">กรุณานำใบรับเงินมาแสดงในวันทำสัญญาเช่า</div>
+</body>
+</html>`;
+    const w = window.open('', '_blank', 'width=390,height=680');
+    if (!w) {
+      showToast('กรุณาอนุญาตป๊อปอัพเพื่อพิมพ์ใบรับเงินจอง 80mm', 'แจ้งเตือน', true);
+      return;
     }
+    w.document.open();
+    w.document.write(html);
+    w.document.close();
+    w.onload = () => {
+      setTimeout(() => {
+        w.focus();
+        w.print();
+      }, 300);
+    };
   };
 
   return (
@@ -197,32 +252,32 @@ export default function RoomReservationModal({
                 <span>ห้องเช่านี้ติดจองเรียบร้อยแล้ว พร้อมแปลงเป็นสัญญาเมื่อวันเข้าอยู่</span>
               </div>
 
-              <div ref={receiptRef} className="border border-gray-200 rounded-xl p-4 bg-white space-y-2.5">
+              <div ref={receiptRef} className="border-2 border-black rounded-xl p-4 bg-white text-black space-y-2.5">
                 <div className="text-center space-y-0.5">
                   <img src="/logo.png" alt="โลโก้" className="w-12 h-12 mx-auto object-contain" />
-                  <div className="font-black text-sm">ตลาดนัดลาดสวายวินเทจ</div>
-                  <div className="text-[10px] text-gray-500">52/34 หมู่ 5 ต.ลาดสวาย อ.ลำลูกกา จ.ปทุมธานี 12150</div>
-                  <div className="font-black text-xs pt-1 text-sky-900">ใบรับเงินมัดจำจองห้องเช่า</div>
+                  <div className="font-black text-base text-black">ตลาดนัดลาดสวายวินเทจ</div>
+                  <div className="text-[11px] font-bold text-black">52/34 หมู่ 5 ต.ลาดสวาย อ.ลำลูกกา จ.ปทุมธานี 12150</div>
+                  <div className="inline-block mt-1 px-3 py-0.5 border-2 border-black rounded font-black text-xs text-black">ใบรับเงินมัดจำจองห้องเช่า</div>
                 </div>
-                <div className="border-t border-dashed border-gray-300 pt-2 space-y-1 text-[11px]">
-                  <div className="flex justify-between"><span className="text-gray-500">วันที่จอง:</span><span className="font-bold">{formatThaiDate(savedReservation.booking_date)}</span></div>
-                  <div className="flex justify-between"><span className="text-gray-500">ห้องเช่า:</span><span className="font-bold font-mono">{savedReservation.room_no}</span></div>
-                  <div className="flex justify-between"><span className="text-gray-500">ผู้จอง:</span><span className="font-bold">{savedReservation.customer_name}</span></div>
-                  <div className="flex justify-between"><span className="text-gray-500">เบอร์โทร:</span><span className="font-mono font-bold">{savedReservation.phone}</span></div>
+                <div className="border-t-2 border-dashed border-black pt-2 space-y-1 text-xs font-bold text-black">
+                  <div className="flex justify-between"><span>วันที่จอง:</span><span className="font-black">{formatThaiDate(savedReservation.booking_date)}</span></div>
+                  <div className="flex justify-between"><span>ห้องเช่า:</span><span className="font-black font-mono">{savedReservation.room_no}</span></div>
+                  <div className="flex justify-between"><span>ผู้จอง:</span><span className="font-black">{savedReservation.customer_name}</span></div>
+                  <div className="flex justify-between"><span>เบอร์โทร:</span><span className="font-mono font-black">{savedReservation.phone}</span></div>
                   {savedReservation.expected_move_in_date && (
-                    <div className="flex justify-between"><span className="text-gray-500">กำหนดเข้าอยู่:</span><span className="font-bold text-purple-800">{formatThaiDate(savedReservation.expected_move_in_date)}</span></div>
+                    <div className="flex justify-between"><span>กำหนดเข้าอยู่:</span><span className="font-black">{formatThaiDate(savedReservation.expected_move_in_date)}</span></div>
                   )}
                 </div>
-                <div className="border-t border-dashed border-gray-300 pt-2 space-y-1">
-                  <div className="flex justify-between font-black text-sky-950 text-sm">
+                <div className="border-t-2 border-black pt-2 space-y-1 text-black">
+                  <div className="flex justify-between font-black text-sm">
                     <span>ยอดเงินมัดจำจองห้อง:</span>
-                    <span>{Number(savedReservation.deposit_amount || 0).toLocaleString()}.00 บาท</span>
+                    <span className="font-mono">{Number(savedReservation.deposit_amount || 0).toLocaleString('th-TH', { minimumFractionDigits: 2 }) } บาท</span>
                   </div>
-                  <div className="flex justify-between text-[11px] text-gray-600">
+                  <div className="flex justify-between text-xs font-bold">
                     <span>ช่องทางรับชำระ:</span>
-                    <span className="font-bold">{savedReservation.payment_method === 'cash' ? 'เงินสด' : 'โอนจ่าย SCB'}</span>
+                    <span className="font-black">{savedReservation.payment_method === 'cash' ? 'เงินสด' : 'โอนจ่าย SCB'}</span>
                   </div>
-                  {savedReservation.note && <div className="text-[10px] text-gray-500">หมายเหตุ: {savedReservation.note}</div>}
+                  {savedReservation.note && <div className="text-[11px] font-bold">หมายเหตุ: {savedReservation.note}</div>}
                 </div>
               </div>
 

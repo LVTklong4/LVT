@@ -240,7 +240,7 @@ export default function RoomFinanceSummaryModal({
                   {[
                     { key: 'all', label: 'ทั้งหมด' },
                     { key: 'monthly_rent', label: 'ค่าเช่ารายเดือน' },
-                    { key: 'move_in_deposit', label: 'เงินแรกเข้า' },
+                    { key: 'move_in_deposit', label: 'เงินประกันแรกเข้า' },
                     { key: 'booking_deposit', label: 'มัดจำจอง' },
                     { key: 'deposit_refund', label: 'คืนเงินประกัน' }
                   ].map((f) => (
@@ -378,7 +378,7 @@ export default function RoomFinanceSummaryModal({
                           </span>
                         </div>
                         <div className="text-[11px] text-gray-600">
-                          ระยะเวลา: <strong>{formatThaiDate(c.start_date)}</strong> ถึง <strong>{formatThaiDate(c.end_date)}</strong> · ค่าเช่า {Number(c.rent_amount || 0).toLocaleString()} บ. · ประกัน {Number(c.deposit_amount || 0).toLocaleString()} บ.
+                          ระยะเวลา: <strong>{formatThaiDate(c.start_date)}</strong> ถึง <strong>{formatThaiDate(c.end_date)}</strong> · ค่าเช่า {Number(c.rent_amount || 0).toLocaleString()} บ. · เงินประกันรวม {(Number(c.advance_rent || 0) + Number(c.deposit_amount || 0)).toLocaleString()} บ.
                         </div>
                         <div className="flex items-center gap-2 pt-1 flex-wrap">
                           <button

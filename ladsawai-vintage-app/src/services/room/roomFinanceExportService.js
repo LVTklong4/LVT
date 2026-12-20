@@ -1,6 +1,6 @@
 export const ROOM_PAYMENT_TYPE_LABELS = {
   monthly_rent: 'ค่าเช่าและน้ำ-ไฟรายเดือน',
-  move_in_deposit: 'เงินประกัน + ล่วงหน้าแรกเข้า',
+  move_in_deposit: 'เงินประกันแรกเข้า (สัญญา+ความเสียหาย)',
   booking_deposit: 'เงินมัดจำจองห้อง',
   deposit_refund: 'คืนเงินประกันวันย้ายออก'
 };
@@ -115,7 +115,7 @@ export function computeRoomFinanceSummary({
     const key = c.room_id || c.room_no || c.id;
     if (seenActiveRooms.has(key)) continue;
     seenActiveRooms.add(key);
-    totalDepositsHeld += Number(c.deposit_amount || 0);
+    totalDepositsHeld += Number(c.advance_rent || 0) + Number(c.deposit_amount || 0);
   }
 
   const activeReservations = (reservations || []).filter((r) => r.status === 'reserved');

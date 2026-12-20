@@ -672,25 +672,25 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
                   </div>
 
                   <div>
-                    <label className="block font-bold text-indigo-950 mb-1">ประกันสัญญา</label>
+                    <label className="block font-bold text-indigo-950 mb-1">เงินประกันสัญญา</label>
                     <input
                       type="number"
                       min="0"
                       onFocus={(e) => e.target.select()}
-                      value={formData.deposit_amount}
-                      onChange={(e) => setFormData({ ...formData, deposit_amount: e.target.value })}
+                      value={formData.advance_rent}
+                      onChange={(e) => setFormData({ ...formData, advance_rent: e.target.value })}
                       className="w-full px-2.5 py-1.5 border border-indigo-200 rounded-lg text-indigo-950 font-bold bg-indigo-50/30"
                     />
                   </div>
 
                   <div>
-                    <label className="block font-bold text-indigo-950 mb-1">ประกันความเสียหาย</label>
+                    <label className="block font-bold text-indigo-950 mb-1">เงินประกันความเสียหาย</label>
                     <input
                       type="number"
                       min="0"
                       onFocus={(e) => e.target.select()}
-                      value={formData.damage_deposit ?? formData.deposit_amount}
-                      onChange={(e) => setFormData({ ...formData, damage_deposit: e.target.value })}
+                      value={formData.deposit_amount}
+                      onChange={(e) => setFormData({ ...formData, deposit_amount: e.target.value, damage_deposit: e.target.value })}
                       className="w-full px-2.5 py-1.5 border border-indigo-200 rounded-lg text-indigo-950 font-bold bg-indigo-50/30"
                     />
                   </div>
@@ -778,7 +778,7 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
                       className="min-h-[40px] px-3.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold rounded-lg transition-all cursor-pointer border border-amber-300 inline-flex items-center gap-1.5"
                     >
                       <Receipt className="w-4 h-4 text-amber-700" />
-                      <span>ใบเสร็จเงินแรกเข้า</span>
+                      <span>ใบเสร็จเงินประกัน</span>
                     </button>
                   )}
                 </div>
