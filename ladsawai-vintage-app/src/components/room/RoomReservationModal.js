@@ -11,6 +11,7 @@ import { validateThaiId, validateThaiMobile } from '@/utils/thaiValidation';
 import { copyReceiptImage, shareReceiptImage } from '@/utils/receiptImageHelper';
 import { scanRoomSlipFile, uploadRoomSlipPhoto } from '@/services/room/roomSlipService';
 import { formatThaiDate, getBangkokTodayIso } from '@/services/room/roomContractExpiryService';
+import { printRoomReservationReceipt80mm } from '@/services/room/roomThermalPrintService';
 
 export default function RoomReservationModal({
   isOpen,
@@ -155,92 +156,10 @@ export default function RoomReservationModal({
 
   const handlePrint80mm = () => {
     if (!savedReservation) return;
-    const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    const logoUrl = `${origin}/logo.png`;
-    const amtFmt = Number(savedReservation.deposit_amount || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    const methodLabel = savedReservation.payment_method === 'cash' ? 'เงินสด' : 'โอนจ่าย SCB';
-    const html = `<!DOCTYPE html>
-<html lang="th">
-<head>
-  <meta charset="UTF-8" />
-  <title>ใบรับเงินมัดจำจองห้อง ${esc(savedReservation.room_no)}</title>
-  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@600;700;800&display=swap" rel="stylesheet" />
-  <style>
-    @page { size: 80mm auto; margin: 2mm; }
-    * { box-sizing: border-box; color: #000 !important; }
-    body { font-family: 'Sarabun', sans-serif; width: 74mm; margin: 0 auto; padding: 2mm 0; font-size: 13px; font-weight: 700; line-height: 1.45; color: #000; background: #fff; }
-    .center { text-align: center; }
-    .bold { font-weight: 800; }
-    .logo { width: 18mm; height: 18mm; object-fit: contain; display: block; margin: 0 auto 4px; filter: grayscale(100%) contrast(1.4); }
-    .divider { border-top: 1.5px dashed #000; margin: 7px 0; }
-    .solid-divider { border-top: 2px solid #000; margin: 7px 0; }
-    table { width: 100%; border-collapse: collapse; }
-    td { padding: 2.5px 0; vertical-align: top; }
-    .right { text-align: right; white-space: nowrap; }
-    .badge { display: inline-block; padding: 3px 10px; border: 2px solid #000; border-radius: 4px; font-weight: 800; font-size: 14px; margin: 5px 0 2px; }
-    @media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
-  </style>
-</head>
-<body>
-  <div class="center">
-    <img id="rcpt-logo" src="${esc(logoUrl)}" alt="โลโก้" class="logo" />
-    <div class="bold" style="font-size:17px;">ตลาดนัดลาดสวายวินเทจ</div>
-    <div style="font-size:11.5px;">52/34 หมู่ 5 ต.ลาดสวาย อ.ลำลูกกา จ.ปทุมธานี 12150</div>
-    <div style="font-size:11.5px;">โทร. 092-869-7774</div>
-    <div class="badge">ใบรับเงินมัดจำจองห้องเช่า</div>
-  </div>
-  <div class="divider"></div>
-  <table style="font-size:12.5px;">
-    <tr><td>วันที่จอง:</td><td class="right bold">${esc(formatThaiDate(savedReservation.booking_date))}</td></tr>
-    <tr><td>ห้องเช่า:</td><td class="right bold">${esc(savedReservation.room_no)}</td></tr>
-    <tr><td>ผู้จอง:</td><td class="right bold">${esc(savedReservation.customer_name)}</td></tr>
-    <tr><td>เบอร์โทร:</td><td class="right bold">${esc(savedReservation.phone)}</td></tr>
-    ${savedReservation.expected_move_in_date ? `<tr><td>กำหนดเข้าอยู่:</td><td class="right bold">${esc(formatThaiDate(savedReservation.expected_move_in_date))}</td></tr>` : ''}
-  </table>
-  <div class="solid-divider"></div>
-  <table>
-    <tr style="font-size:16px; font-weight:800;">
-      <td>เงินมัดจำจองห้อง</td>
-      <td class="right">${amtFmt} บ.</td>
-    </tr>
-  </table>
-  <div class="divider"></div>
-  <table style="font-size:12.5px;">
-    <tr><td>ช่องทางรับชำระ:</td><td class="right bold">${esc(methodLabel)}</td></tr>
-  </table>
-  ${savedReservation.note ? `<div style="font-size:11.5px; margin-top:4px;">หมายเหตุ: ${esc(savedReservation.note)}</div>` : ''}
-  <div class="divider"></div>
-  <div class="center" style="font-size:11.5px;">กรุณานำใบรับเงินมาแสดงในวันทำสัญญาเช่า</div>
-  <script>
-    (function () {
-      var printed = false;
-      function doPrint() {
-        if (printed) return;
-        printed = true;
-        window.focus();
-        window.print();
-      }
-      var img = document.getElementById('rcpt-logo');
-      if (img && !img.complete) {
-        img.onload = function () { setTimeout(doPrint, 200); };
-        img.onerror = function () { setTimeout(doPrint, 200); };
-        setTimeout(doPrint, 1800);
-      } else {
-        setTimeout(doPrint, 300);
-      }
-    })();
-  </script>
-</body>
-</html>`;
-    const w = window.open('', '_blank', 'width=390,height=680');
-    if (!w) {
+    const ok = printRoomReservationReceipt80mm({ reservation: savedReservation });
+    if (!ok) {
       showToast('กรุณาอนุญาตป๊อปอัพเพื่อพิมพ์ใบรับเงินจอง 80mm', 'แจ้งเตือน', true);
-      return;
     }
-    w.document.open();
-    w.document.write(html);
-    w.document.close();
   };
 
   return (

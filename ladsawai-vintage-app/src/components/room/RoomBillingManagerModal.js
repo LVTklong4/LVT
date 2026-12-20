@@ -1,11 +1,11 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { toBlob, toPng } from 'html-to-image';
 import { copyReceiptImage, shareReceiptImage } from '@/utils/receiptImageHelper';
 import { useRoom } from '@/context/RoomContext';
 import { supabase } from '@/lib/supabase';
 import { scanRoomSlipFile, uploadRoomSlipPhoto } from '@/services/room/roomSlipService';
+import { printRoomMonthlyReceipt80mm } from '@/services/room/roomThermalPrintService';
 import {
   X, Search, CreditCard, Banknote, Printer, Droplet, Zap,
   Plus, Upload, Sparkles, AlertCircle, Check, Loader2, FileText, Trash2, Copy, Share2, Camera, Image as ImageIcon
@@ -75,20 +75,17 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
     if (selectedRow?.room?.id) await fetchTxnsForRoom(selectedRow.room.id);
   };
 
-  const handlePrintReceipt80mm = async () => {
-    if (!receiptCardRef.current) return;
-    const w = window.open('', '_blank', 'width=400,height=700');
-    if (!w) return;
-    try {
-      const dataUrl = await toPng(receiptCardRef.current, { pixelRatio: 2, backgroundColor: '#ffffff' });
-      w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>ใบเสร็จรับเงิน</title>
-        <style>@page{size:80mm auto;margin:3mm;}body{margin:0;padding:0;background:#fff;display:flex;justify-content:center;}
-        img{width:74mm;max-width:100%;height:auto;display:block;}</style></head><body>
-        <img src="${dataUrl}" onload="window.print()" /></body></html>`);
-      w.document.close();
-    } catch (e) {
-      w.close();
-      showToast('ไม่สามารถพิมพ์ใบเสร็จได้: ' + (e?.message || e), 'ข้อผิดพลาด', true);
+  const handlePrintReceipt80mm = () => {
+    if (!selectedRow?.invoice) return;
+    const ok = printRoomMonthlyReceipt80mm({
+      invoice: selectedRow.invoice,
+      room: selectedRow.room,
+      contract: selectedRow.contract,
+      txns,
+      reading: selectedRow.reading
+    });
+    if (!ok) {
+      showToast('กรุณาอนุญาตป๊อปอัพเพื่อพิมพ์ใบเสร็จ 80mm', 'แจ้งเตือน', true);
     }
   };
 
@@ -109,16 +106,6 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
   const [payErr, setPayErr] = useState('');
   const [receiptPreviewOpen, setReceiptPreviewOpen] = useState(false);
   const receiptCardRef = useRef(null);
-
-  const captureReceiptBlob = async () => {
-    if (!receiptCardRef.current) return null;
-    try {
-      return await toBlob(receiptCardRef.current, { pixelRatio: 2, backgroundColor: '#ffffff' });
-    } catch (err) {
-      console.warn('captureReceiptBlob fallback:', err);
-      return null;
-    }
-  };
 
   const billingMonth = selectedMonth || new Date().toISOString().slice(0, 7);
 
@@ -743,58 +730,58 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
                 </div>
               </div>
 
-              <div ref={receiptCardRef} className="p-4 space-y-2 max-h-[78dvh] overflow-y-auto bg-white">
+              <div ref={receiptCardRef} className="p-4 space-y-2.5 max-h-[78dvh] overflow-y-auto bg-white text-black">
                 <div className="text-center space-y-0.5">
                   <img src="/logo.png" alt="Logo" className="w-12 h-12 mx-auto object-contain" />
-                  <div className="font-black text-sm">ตลาดนัดลาดสวายวินเทจ</div>
-                  <div className="text-[10px] text-gray-500">เลขที่ 52/34 หมู่ 5 ต.ลาดสวาย อ.ลำลูกกา จ.ปทุมธานี 12150</div>
-                  <div className="text-[10px] text-gray-500">โทร. 092-869-7774</div>
-                  <div className="font-black text-xs pt-1">ตั๋ว/ใบเสร็จ (ห้องเช่า)</div>
+                  <div className="font-black text-base text-black">ตลาดนัดลาดสวายวินเทจ</div>
+                  <div className="text-[11px] font-bold text-black">เลขที่ 52/34 หมู่ 5 ต.ลาดสวาย อ.ลำลูกกา จ.ปทุมธานี 12150</div>
+                  <div className="text-[11px] font-bold text-black">โทร. 092-869-7774</div>
+                  <div className="inline-block mt-1 px-3 py-0.5 border-2 border-black rounded font-black text-xs text-black">ตั๋ว/ใบเสร็จรับเงิน (ห้องเช่า)</div>
                 </div>
 
-                <div className="border-t border-dashed border-gray-300 pt-2 space-y-1 text-[11px]">
-                  <div className="flex justify-between"><span className="text-gray-500">เลขที่ :</span><span className="font-mono font-bold">{inv.invoice_no || '-'}</span></div>
-                  <div className="flex justify-between"><span className="text-gray-500">ประจำเดือน :</span><span className="font-bold">{formatShortThaiMonth(inv.billing_month)}</span></div>
-                  <div className="flex justify-between"><span className="text-gray-500">ผู้เช่า :</span><span className="font-bold">{selectedRow.contract.tenant_name}</span></div>
-                  <div className="flex justify-between"><span className="text-gray-500">ห้องเช่า :</span><span className="font-bold">{selectedRow.room.room_no}</span></div>
+                <div className="border-t-2 border-dashed border-black pt-2 space-y-1 text-xs font-bold text-black">
+                  <div className="flex justify-between"><span>เลขที่ :</span><span className="font-mono font-black">{inv.invoice_no || '-'}</span></div>
+                  <div className="flex justify-between"><span>ประจำเดือน :</span><span className="font-black">{formatShortThaiMonth(inv.billing_month)}</span></div>
+                  <div className="flex justify-between"><span>ผู้เช่า :</span><span className="font-black">{selectedRow.contract.tenant_name}</span></div>
+                  <div className="flex justify-between"><span>ห้องเช่า :</span><span className="font-black">{selectedRow.room.room_no}</span></div>
                 </div>
 
-                <div className="border-t border-dashed border-gray-300 pt-2 space-y-1 text-[11px]">
-                  <div className="flex justify-between font-bold text-purple-800">
+                <div className="border-t-2 border-dashed border-black pt-2 space-y-1 text-xs font-bold text-black">
+                  <div className="flex justify-between">
                     <span>ค่าเช่าห้องรายเดือน</span>
-                    <span>{Number(inv.rent_amount || 0).toLocaleString()}.00</span>
+                    <span className="font-mono font-black">{Number(inv.rent_amount || 0).toLocaleString('th-TH', { minimumFractionDigits: 2 })}</span>
                   </div>
-                  <div className="flex justify-between font-bold text-blue-700">
+                  <div className="flex justify-between">
                     <span>ค่าน้ำประปา ({wUnits} หน่วย × {wRate} บ.)</span>
-                    <span>{wAmt.toLocaleString()}.00</span>
+                    <span className="font-mono font-black">{wAmt.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</span>
                   </div>
-                  <div className="flex justify-between font-bold text-amber-700">
+                  <div className="flex justify-between">
                     <span>ค่าไฟฟ้า ({eUnits} หน่วย × {eRate} บ.)</span>
-                    <span>{eAmt.toLocaleString()}.00</span>
+                    <span className="font-mono font-black">{eAmt.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</span>
                   </div>
                   {Number(inv.common_fee || 0) > 0 && (
-                    <div className="flex justify-between font-bold text-gray-700">
+                    <div className="flex justify-between">
                       <span>ค่าส่วนกลาง / บริการ</span>
-                      <span>{Number(inv.common_fee).toLocaleString()}.00</span>
+                      <span className="font-mono font-black">{Number(inv.common_fee).toLocaleString('th-TH', { minimumFractionDigits: 2 })}</span>
                     </div>
                   )}
                   {Number(inv.other_fees || 0) > 0 && (
-                    <div className="flex justify-between font-bold text-gray-700">
+                    <div className="flex justify-between">
                       <span>ค่าใช้จ่ายอื่นๆ</span>
-                      <span>{Number(inv.other_fees).toLocaleString()}.00</span>
+                      <span className="font-mono font-black">{Number(inv.other_fees).toLocaleString('th-TH', { minimumFractionDigits: 2 })}</span>
                     </div>
                   )}
                   {Number(inv.discount || 0) > 0 && (
-                    <div className="flex justify-between font-bold text-emerald-700">
+                    <div className="flex justify-between">
                       <span>ส่วนลด</span>
-                      <span>-{Number(inv.discount).toLocaleString()}.00</span>
+                      <span className="font-mono font-black">-{Number(inv.discount).toLocaleString('th-TH', { minimumFractionDigits: 2 })}</span>
                     </div>
                   )}
                 </div>
 
                 {txns.length > 0 && (
-                  <div className="border-t border-dashed border-gray-300 pt-2 space-y-1 text-[11px]">
-                    <div className="grid grid-cols-3 font-bold text-gray-500 text-[10px]">
+                  <div className="border-t-2 border-dashed border-black pt-2 space-y-1 text-xs font-bold text-black">
+                    <div className="grid grid-cols-3 font-black text-[11px]">
                       <span>วันชำระ</span>
                       <span className="text-center">ช่องทางชำระ</span>
                       <span className="text-right">จำนวนเงิน</span>
@@ -802,19 +789,18 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
                     {txns.map(t => (
                       <div key={t.id} className="grid grid-cols-3">
                         <span>{String(t.created_at || '').slice(0, 10)}</span>
-                        <span className="text-center text-blue-700 font-bold">{t.payment_method === 'cash' ? 'เงินสด' : 'โอนเงิน'}</span>
-                        <span className="text-right font-bold">{Number(t.amount || 0).toLocaleString()}.00</span>
+                        <span className="text-center font-black">{t.payment_method === 'cash' ? 'เงินสด' : 'โอน SCB'}</span>
+                        <span className="text-right font-mono font-black">{Number(t.amount || 0).toLocaleString('th-TH', { minimumFractionDigits: 2 })}</span>
                       </div>
                     ))}
                   </div>
                 )}
 
-                <div className="border-t border-dashed border-gray-300 pt-2 space-y-1 text-[11px]">
-                  <div className="flex justify-between font-bold"><span>รวมเป็นเงินทั้งสิ้น :</span><span>{total.toLocaleString()}.00</span></div>
-                  <div className="flex justify-between font-bold text-emerald-700"><span>ชำระแล้วรวมทั้งสิ้น :</span><span>{paid.toLocaleString()}.00</span></div>
-                  <div className="flex justify-between font-bold text-blue-700"><span>คิดเป็นเปอร์เซ็นต์ :</span><span>{pct}%</span></div>
-                  <div className={`flex justify-between font-black ${remaining > 0 ? 'text-red-600' : 'text-emerald-700'}`}>
-                    <span>ค้างชำระ/คงเหลือ :</span><span>{remaining.toLocaleString()}.00</span>
+                <div className="border-t-2 border-black pt-2 space-y-1 text-xs font-black text-black">
+                  <div className="flex justify-between text-sm"><span>รวมเป็นเงินทั้งสิ้น :</span><span className="font-mono">{total.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</span></div>
+                  <div className="flex justify-between"><span>ชำระแล้วรวม ({pct}%) :</span><span className="font-mono">{paid.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</span></div>
+                  <div className="flex justify-between">
+                    <span>ค้างชำระ/คงเหลือ :</span><span className="font-mono">{remaining.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</span>
                   </div>
                 </div>
               </div>

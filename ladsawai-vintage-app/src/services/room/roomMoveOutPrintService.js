@@ -38,22 +38,22 @@ export function generateMoveOutSettlementHTML(settlement, contract = null) {
   <style>
     @page { size: A4 portrait; margin: 15mm; }
     * { box-sizing: border-box; }
-    body { font-family: 'Sarabun', sans-serif; font-size: 14px; color: #111827; line-height: 1.5; margin: 0; }
-    .header { text-align: center; border-bottom: 2px solid #4c1d95; padding-bottom: 10px; margin-bottom: 14px; }
-    .title { font-size: 20px; font-weight: 800; color: #3b0764; }
-    .subtitle { font-size: 12px; color: #4b5563; }
-    .doc-badge { display: inline-block; margin-top: 8px; padding: 4px 16px; border: 1.5px solid #4c1d95; border-radius: 6px; font-weight: 800; font-size: 15px; color: #4c1d95; }
-    .meta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 14px; margin-bottom: 14px; font-size: 13px; }
+    body { font-family: 'Sarabun', sans-serif; font-size: 14px; font-weight: 600; color: #000000; line-height: 1.5; margin: 0; background: #fff; }
+    .header { text-align: center; border-bottom: 2px solid #000000; padding-bottom: 10px; margin-bottom: 14px; }
+    .title { font-size: 20px; font-weight: 800; color: #000000; }
+    .subtitle { font-size: 12.5px; color: #111111; }
+    .doc-badge { display: inline-block; margin-top: 8px; padding: 4px 16px; border: 2px solid #000000; border-radius: 6px; font-weight: 800; font-size: 15px; color: #000000; }
+    .meta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; background: #f8fafc; border: 1.5px solid #000000; border-radius: 8px; padding: 10px 14px; margin-bottom: 14px; font-size: 13.5px; }
     table { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
-    th, td { border: 1px solid #cbd5e1; padding: 7px 10px; }
-    th { background: #f3e8ff; color: #3b0764; font-weight: 800; text-align: left; }
+    th, td { border: 1.2px solid #000000; padding: 7px 10px; color: #000000; }
+    th { background: #f3e8ff; color: #000000; font-weight: 800; text-align: left; }
     .right { text-align: right; font-variant-numeric: tabular-nums; }
-    .summary-box { border: 2px solid ${isRefund ? '#059669' : '#dc2626'}; background: ${isRefund ? '#ecfdf5' : '#fef2f2'}; border-radius: 8px; padding: 12px 16px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; }
-    .summary-label { font-weight: 800; font-size: 15px; color: ${isRefund ? '#065f46' : '#991b1b'}; }
-    .summary-val { font-weight: 800; font-size: 20px; color: ${isRefund ? '#047857' : '#b91c1c'}; }
-    .note-box { border: 1px dashed #94a3b8; border-radius: 6px; padding: 8px 12px; font-size: 13px; margin-bottom: 24px; background: #fff; }
+    .summary-box { border: 2px solid #000000; background: ${isRefund ? '#ecfdf5' : '#fef2f2'}; border-radius: 8px; padding: 12px 16px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; }
+    .summary-label { font-weight: 800; font-size: 15px; color: #000000; }
+    .summary-val { font-weight: 800; font-size: 20px; color: #000000; }
+    .note-box { border: 1.5px dashed #000000; border-radius: 6px; padding: 8px 12px; font-size: 13.5px; margin-bottom: 24px; background: #fff; color: #000000; }
     .sig-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-top: 32px; text-align: center; }
-    .sig-line { border-bottom: 1px dotted #374151; height: 42px; margin: 0 24px 6px; }
+    .sig-line { border-bottom: 1.5px dotted #000000; height: 42px; margin: 0 24px 6px; }
     @media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
   </style>
 </head>
@@ -159,10 +159,13 @@ export function printRoomMoveOutSettlementA4(settlement, contract = null) {
   w.document.write(html);
   w.document.close();
   w.onload = () => {
-    setTimeout(() => {
-      w.focus();
-      w.print();
-    }, 300);
+    const ready = w.document.fonts?.ready || Promise.resolve();
+    ready.then(() => {
+      setTimeout(() => {
+        w.focus();
+        w.print();
+      }, 250);
+    });
   };
   return true;
 }

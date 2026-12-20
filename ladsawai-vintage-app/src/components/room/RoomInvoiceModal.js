@@ -5,6 +5,7 @@ import { useRoom } from '@/context/RoomContext';
 import { BANK_ACCOUNTS } from '@/config/bankConfig';
 import { copyReceiptImage, shareReceiptImage } from '@/utils/receiptImageHelper';
 import { extractMeterPhotos } from '@/services/room/roomMeterPhotoService';
+import { printRoomInvoice80mm } from '@/services/room/roomThermalPrintService';
 import RoomMeterPhotoLightbox from './RoomMeterPhotoLightbox';
 import {
   X,
@@ -58,120 +59,16 @@ export default function RoomInvoiceModal({ isOpen, onClose, invoice, room, contr
 
   const handlePrint = () => {
     const paidFlag = invoice.payment_status === 'paid' || invoice.status === 'paid' || paymentSuccess;
-    const fmt = (n) => Number(n || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    const html = `<!DOCTYPE html>
-<html lang="th">
-<head>
-  <meta charset="UTF-8" />
-  <title>${paidFlag ? 'ใบเสร็จรับเงิน' : 'ใบแจ้งหนี้'} - ห้อง ${room.room_no}</title>
-  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700;800&display=swap" rel="stylesheet" />
-  <style>
-    @page { size: 80mm auto; margin: 3mm; }
-    * { box-sizing: border-box; }
-    body {
-      font-family: 'Sarabun', sans-serif;
-      width: 74mm;
-      margin: 0 auto;
-      padding: 2mm 0;
-      font-size: 12px;
-      line-height: 1.4;
-      color: #111;
+    const ok = printRoomInvoice80mm({
+      invoice,
+      room,
+      contract,
+      reading,
+      isPaid: paidFlag
+    });
+    if (!ok) {
+      showToast('กรุณาอนุญาตป๊อปอัพเพื่อพิมพ์ใบแจ้งหนี้ 80mm', 'แจ้งเตือน', true);
     }
-    .center { text-align: center; }
-    .bold { font-weight: 800; }
-    .divider { border-top: 1px dashed #333; margin: 6px 0; }
-    table { width: 100%; border-collapse: collapse; }
-    td { padding: 2px 0; vertical-align: top; }
-    .right { text-align: right; }
-    .total-row { font-size: 15px; font-weight: 800; }
-    .badge {
-      display: inline-block;
-      padding: 2px 8px;
-      border: 1px solid #111;
-      border-radius: 4px;
-      font-weight: 800;
-      font-size: 12px;
-      margin: 4px 0;
-    }
-    @media print {
-      body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    }
-  </style>
-</head>
-<body>
-  <div class="center">
-    <div class="bold" style="font-size:15px;">ตลาดนัดลาดสวายวินเทจ</div>
-    <div style="font-size:10px;">52/34 หมู่ 5 ต.ลาดสวาย อ.ลำลูกกา จ.ปทุมธานี 12150</div>
-    <div style="font-size:10px;">โทร. 092-869-7774</div>
-    <div class="badge">${paidFlag ? 'ใบเสร็จรับเงิน (ชำระแล้ว)' : 'ใบแจ้งหนี้ค่าเช่าห้อง'}</div>
-  </div>
-  <div class="divider"></div>
-  <table style="font-size:11px;">
-    <tr><td>เลขที่:</td><td class="right bold">${invoice.invoice_no || '-'}</td></tr>
-    <tr><td>ประจำเดือน:</td><td class="right bold">${monthThaiDisplay}</td></tr>
-    <tr><td>ห้องเช่า:</td><td class="right bold">${room.room_no}</td></tr>
-    <tr><td>ผู้เช่า:</td><td class="right bold">${contract?.tenant_name || '-'}</td></tr>
-  </table>
-  <div class="divider"></div>
-  <table>
-    <tr>
-      <td>ค่าเช่าห้องรายเดือน</td>
-      <td class="right bold">${fmt(invoice.rent_amount)}</td>
-    </tr>
-    <tr>
-      <td>ค่าน้ำประปา ${reading ? `(${reading.used_water || 0} หน่วย)` : ''}</td>
-      <td class="right bold">${fmt(invoice.water_amount)}</td>
-    </tr>
-    <tr>
-      <td>ค่าไฟฟ้า ${reading ? `(${reading.used_elec || 0} หน่วย)` : ''}</td>
-      <td class="right bold">${fmt(invoice.elec_amount)}</td>
-    </tr>
-    ${Number(invoice.common_fee || 0) > 0 ? `<tr><td>ค่าส่วนกลาง</td><td class="right bold">${fmt(invoice.common_fee)}</td></tr>` : ''}
-    ${Number(invoice.other_fees || 0) > 0 ? `<tr><td>ค่าใช้จ่ายอื่นๆ</td><td class="right bold">${fmt(invoice.other_fees)}</td></tr>` : ''}
-    ${Number(invoice.discount || 0) > 0 ? `<tr><td>ส่วนลด</td><td class="right bold">-${fmt(invoice.discount)}</td></tr>` : ''}
-  </table>
-  <div class="divider"></div>
-  <table>
-    <tr class="total-row">
-      <td>ยอดรวมสุทธิ</td>
-      <td class="right">${fmt(invoice.total_amount)} บ.</td>
-    </tr>
-  </table>
-  <div class="divider"></div>
-  ${!paidFlag ? `
-    <div class="center" style="font-size:11px;">
-      <div class="bold">ชำระเงินผ่านบัญชี SCB (เฉพาะห้องเช่า)</div>
-      <div>${BANK_ACCOUNTS.ROOM.accountName}</div>
-      <div class="bold" style="font-size:13px;">${BANK_ACCOUNTS.ROOM.accountNumber || '429-233518-4'}</div>
-      <img src="/scb-qr.jpg" alt="SCB QR" style="width:58mm; height:auto; margin:6px auto 4px; display:block;" />
-      <div style="display:inline-block; border:1px solid #003d6b; padding:1px 8px; border-radius:3px; font-weight:800; font-size:11px; color:#003d6b; margin-bottom:4px;">
-        PromptPay พร้อมเพย์
-      </div>
-      <div style="font-size:10px;">* กรุณาส่งสลิปหลังชำระเงินทุกครั้ง</div>
-    </div>
-  ` : `
-    <div class="center" style="font-size:11px;">
-      <div class="bold">ชำระเงินเรียบร้อยแล้ว</div>
-      <div style="font-size:10px;">ขอบคุณที่ใช้บริการ ตลาดนัดลาดสวายวินเทจ</div>
-    </div>
-  `}
-</body>
-</html>`;
-
-    const printWin = window.open('', '_blank', 'width=380,height=650');
-    if (!printWin) {
-      showToast('กรุณาอนุญาตป๊อปอัพเพื่อพิมพ์ใบเสร็จ 80mm', 'แจ้งเตือน', true);
-      return;
-    }
-    printWin.document.open();
-    printWin.document.write(html);
-    printWin.document.close();
-    printWin.onload = () => {
-      setTimeout(() => {
-        printWin.focus();
-        printWin.print();
-      }, 300);
-    };
   };
 
   const isPaid = invoice.payment_status === 'paid' || paymentSuccess;

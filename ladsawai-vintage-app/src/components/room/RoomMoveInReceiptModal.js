@@ -7,14 +7,7 @@ import { useAuthAdmin } from '@/context/AuthAdminContext';
 import { copyReceiptImage, shareReceiptImage } from '@/utils/receiptImageHelper';
 import { scanRoomSlipFile, uploadRoomSlipPhoto } from '@/services/room/roomSlipService';
 import { formatThaiDate, getBangkokTodayIso } from '@/services/room/roomContractExpiryService';
-
-function escapeHtml(str) {
-  return String(str || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
+import { printRoomDepositReceipt80mm } from '@/services/room/roomThermalPrintService';
 
 function fmtMoney(n) {
   return Number(n || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -196,135 +189,22 @@ export default function RoomMoveInReceiptModal({ isOpen, onClose, room, contract
     }
   };
 
-  // Crisp pure-black (#000000) native HTML with absolute logo URL for 80mm thermal receipt printers
+  // Unified pure-black 80mm thermal print (matches proven market printer density)
   const handlePrint80mm = () => {
-    const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    const logoUrl = `${origin}/logo.png`;
-    const html = `<!DOCTYPE html>
-<html lang="th">
-<head>
-  <meta charset="UTF-8" />
-  <title>ใบเสร็จรับเงินประกัน - ห้อง ${escapeHtml(room.room_no)}</title>
-  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@600;700;800&display=swap" rel="stylesheet" />
-  <style>
-    @page { size: 80mm auto; margin: 2mm; }
-    * { box-sizing: border-box; color: #000 !important; }
-    body {
-      font-family: 'Sarabun', sans-serif;
-      width: 74mm;
-      margin: 0 auto;
-      padding: 2mm 0;
-      font-size: 13px;
-      font-weight: 700;
-      line-height: 1.45;
-      color: #000;
-      background: #fff;
-    }
-    .center { text-align: center; }
-    .bold { font-weight: 800; }
-    .logo {
-      width: 18mm;
-      height: 18mm;
-      object-fit: contain;
-      display: block;
-      margin: 0 auto 4px;
-      filter: grayscale(100%) contrast(1.4);
-    }
-    .divider { border-top: 1.5px dashed #000; margin: 7px 0; }
-    .solid-divider { border-top: 2px solid #000; margin: 7px 0; }
-    table { width: 100%; border-collapse: collapse; }
-    td { padding: 2.5px 0; vertical-align: top; }
-    .right { text-align: right; white-space: nowrap; }
-    .badge {
-      display: inline-block;
-      padding: 3px 10px;
-      border: 2px solid #000;
-      border-radius: 4px;
-      font-weight: 800;
-      font-size: 14px;
-      margin: 5px 0 2px;
-    }
-    .total-row { font-size: 16px; font-weight: 800; }
-    @media print {
-      body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    }
-  </style>
-</head>
-<body>
-  <div class="center">
-    <img id="rcpt-logo" src="${escapeHtml(logoUrl)}" alt="โลโก้" class="logo" />
-    <div class="bold" style="font-size:17px;">ตลาดนัดลาดสวายวินเทจ</div>
-    <div style="font-size:11.5px;">52/34 หมู่ 5 ต.ลาดสวาย อ.ลำลูกกา จ.ปทุมธานี 12150</div>
-    <div style="font-size:11.5px;">โทร. 092-869-7774</div>
-    <div class="badge">ใบเสร็จรับเงินประกันห้องเช่า</div>
-  </div>
-  <div class="divider"></div>
-  <table style="font-size:12.5px;">
-    <tr><td>เลขที่สัญญา:</td><td class="right bold">${escapeHtml(contract.contract_no || '-')}</td></tr>
-    <tr><td>วันที่รับเงิน:</td><td class="right bold">${escapeHtml(displayDateStr)}</td></tr>
-    <tr><td>ห้องเช่า:</td><td class="right bold">${escapeHtml(room.room_no)}</td></tr>
-    <tr><td>ผู้เช่า:</td><td class="right bold">${escapeHtml(contract.tenant_name)}</td></tr>
-  </table>
-  <div class="divider"></div>
-  <table style="font-size:13px;">
-    <tr>
-      <td>1. เงินประกันสัญญา</td>
-      <td class="right bold">${fmtMoney(displayContractDep)}</td>
-    </tr>
-    <tr>
-      <td>2. เงินประกันความเสียหาย</td>
-      <td class="right bold">${fmtMoney(displayDamageDep)}</td>
-    </tr>
-    ${displayDeduct > 0 ? `<tr><td>หัก เงินมัดจำจองห้องเดิม</td><td class="right bold">-${fmtMoney(displayDeduct)}</td></tr>` : ''}
-  </table>
-  <div class="solid-divider"></div>
-  <table>
-    <tr class="total-row">
-      <td>ยอดรับชำระสุทธิ</td>
-      <td class="right">${fmtMoney(displayNetAmount)} บ.</td>
-    </tr>
-  </table>
-  <div class="divider"></div>
-  <table style="font-size:12.5px;">
-    <tr><td>ช่องทางรับชำระ:</td><td class="right bold">${escapeHtml(displayMethodStr)}</td></tr>
-    ${savedPayment?.recorded_by ? `<tr><td>ผู้รับเงิน:</td><td class="right bold">${escapeHtml(savedPayment.recorded_by)}</td></tr>` : ''}
-  </table>
-  ${savedPayment?.note ? `<div style="font-size:11.5px; margin-top:4px;">หมายเหตุ: ${escapeHtml(savedPayment.note)}</div>` : ''}
-  <div class="divider"></div>
-  <div class="center" style="font-size:11.5px;">
-    <div class="bold">* เฉพาะเงินประกันตามสัญญา (ไม่รวมค่าเช่ารายเดือน)</div>
-    <div>กรุณาเก็บใบเสร็จไว้เป็นหลักฐานวันคืนเงินประกัน</div>
-  </div>
-  <script>
-    (function () {
-      var printed = false;
-      function doPrint() {
-        if (printed) return;
-        printed = true;
-        window.focus();
-        window.print();
-      }
-      var img = document.getElementById('rcpt-logo');
-      if (img && !img.complete) {
-        img.onload = function () { setTimeout(doPrint, 200); };
-        img.onerror = function () { setTimeout(doPrint, 200); };
-        setTimeout(doPrint, 1800);
-      } else {
-        setTimeout(doPrint, 300);
-      }
-    })();
-  </script>
-</body>
-</html>`;
-
-    const w = window.open('', '_blank', 'width=390,height=680');
-    if (!w) {
+    const ok = printRoomDepositReceipt80mm({
+      room,
+      contract,
+      savedPayment,
+      contractDeposit: displayContractDep,
+      damageDeposit: displayDamageDep,
+      bookingDeduction: displayDeduct,
+      netAmount: displayNetAmount,
+      dateStr: displayDateStr,
+      methodStr: displayMethodStr
+    });
+    if (!ok) {
       showToast('กรุณาอนุญาตป๊อปอัพเพื่อพิมพ์ใบเสร็จ 80mm', 'แจ้งเตือน', true);
-      return;
     }
-    w.document.open();
-    w.document.write(html);
-    w.document.close();
   };
 
   return (

@@ -69,7 +69,7 @@ export function generateRoomContractHTML(contract = {}) {
       font-family: 'Sarabun', 'TH Sarabun New', sans-serif;
       font-size: 13.5px;
       line-height: 1.55;
-      color: #111827;
+      color: #000000;
       margin: 0;
       padding: 0;
       background: #ffffff;
@@ -104,8 +104,8 @@ export function generateRoomContractHTML(contract = {}) {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 20px;
-      border-top: 1px solid #d1d5db;
-      border-bottom: 1px solid #d1d5db;
+      border-top: 1.2px solid #000000;
+      border-bottom: 1.2px solid #000000;
       padding: 10px 0;
       margin-bottom: 12px;
     }
@@ -379,9 +379,12 @@ export function printRoomContractA4(contract) {
   printWin.document.write(html);
   printWin.document.close();
   printWin.onload = () => {
-    setTimeout(() => {
-      printWin.focus();
-      printWin.print();
-    }, 350);
+    const ready = printWin.document.fonts?.ready || Promise.resolve();
+    ready.then(() => {
+      setTimeout(() => {
+        printWin.focus();
+        printWin.print();
+      }, 250);
+    });
   };
 }
