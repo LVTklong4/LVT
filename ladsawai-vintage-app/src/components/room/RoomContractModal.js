@@ -35,7 +35,15 @@ import {
   LogOut
 } from 'lucide-react';
 
-export default function RoomContractModal({ isOpen, onClose, room, existingContract = null, autoRenew = false, reservation = null }) {
+export default function RoomContractModal({
+  isOpen,
+  onClose,
+  room,
+  existingContract = null,
+  autoRenew = false,
+  reservation = null,
+  quickExistingTenant = false
+}) {
   const { createContract, terminateContract, meterReadings, fetchAllRoomData, showToast, showConfirm } = useRoom();
   const { adminUser } = useAuthAdmin();
 
@@ -51,6 +59,7 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [isEditing, setIsEditing] = useState(!existingContract);
   const [isRenewing, setIsRenewing] = useState(false);
+  const [isExistingTenantMode, setIsExistingTenantMode] = useState(Boolean(quickExistingTenant));
   const [showSignLinksModal, setShowSignLinksModal] = useState(false);
   const [noWitnessConfirmed, setNoWitnessConfirmed] = useState(false);
 
@@ -166,13 +175,16 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
     setSmartCardStatus('');
     setIsRenewing(Boolean(autoRenew && existingContract));
     setIsEditing(!existingContract || Boolean(autoRenew && existingContract));
+    setIsExistingTenantMode(
+      Boolean(quickExistingTenant) || Boolean(existingContract && !String(existingContract.citizen_id || '').trim())
+    );
     setSaveSuccess(false);
     setSavedContractRecord(existingContract || null);
     setShowMoveInReceipt(false);
     setShowMoveOutModal(false);
     setActiveTab('form');
     setSignLinks(null);
-  }, [room, existingContract, isOpen, autoRenew, reservation]);
+  }, [room, existingContract, isOpen, autoRenew, reservation, quickExistingTenant]);
 
   const [signLinks, setSignLinks] = useState(null);
   const [generatingLinks, setGeneratingLinks] = useState(false);
@@ -209,8 +221,14 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!validateThaiId(formData.citizen_id)) {
-      setError('เลขบัตรประชาชนไม่ถูกต้อง (กรุณาตรวจสอบเลข 13 หลักตามสูตรกรมการปกครอง)');
+    const cleanCitizenId = String(formData.citizen_id || '').replace(/\D/g, '');
+    if (cleanCitizenId.length > 0) {
+      if (!validateThaiId(cleanCitizenId)) {
+        setError('เลขบัตรประชาชนไม่ถูกต้อง (กรุณาตรวจสอบเลข 13 หลักตามสูตรกรมการปกครอง)');
+        return;
+      }
+    } else if (!isExistingTenantMode) {
+      setError('กรุณากรอกเลขบัตรประชาชน 13 หลัก (หรือสลับเป็น "โหมดผู้เช่าเดิม" หากต้องการข้ามขั้นตอนนี้ก่อน)');
       return;
     }
     if (!formData.tenant_name.trim()) {
@@ -409,12 +427,56 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
           {saveSuccess && (
             <div className="mb-4 p-3 bg-emerald-50 border border-emerald-300 rounded-xl text-emerald-800 flex items-center gap-2 font-bold">
               <CheckCircle className="w-4 h-4 shrink-0 text-emerald-600" />
-              <span>บันทึกข้อมูลเรียบร้อยแล้ว! กดปุ่ม &quot;✍️ ทำสัญญา&quot; ด้านล่างเพื่อไปหน้าสร้างลิงก์ลงนาม</span>
+              <span>
+                บันทึกข้อมูลผู้เช่าเรียบร้อยแล้ว! สามารถปิดหน้าต่างไปจดมิเตอร์ ออกใบแจ้งหนี้ และรับชำระรายเดือนได้ทันที (หรือกด &quot;✍️ ทำสัญญา&quot; หากต้องการส่งลงนามออนไลน์)
+              </span>
             </div>
           )}
 
           {activeTab === 'form' ? (
             <form onSubmit={handleSubmit} className="space-y-5">
+              {/* Mode Switch: Existing Tenant (Flexible) vs New Full Contract */}
+              {!hasAnySignature && (
+                <div className="p-3 rounded-xl bg-amber-50/80 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div className="space-y-0.5">
+                    <div className="font-extrabold text-amber-950 text-xs">
+                      {isExistingTenantMode
+                        ? 'โหมดผู้เช่าเดิม (เช่าอยู่แล้ว — ข้ามขั้นตอนลงนามและเลขบัตรฯ ก่อนได้)'
+                        : 'โหมดทำสัญญาใหม่เต็มรูปแบบ (บังคับกรอกเลขบัตรประชาชน 13 หลัก)'}
+                    </div>
+                    <p className="text-[11px] text-amber-800">
+                      {isExistingTenantMode
+                        ? 'กรอกเฉพาะชื่อผู้เช่า เบอร์โทร ค่าเช่า และวันสัญญา เพื่อเริ่มออกใบแจ้งหนี้และรับชำระรายเดือนได้ทันที'
+                        : 'เหมาะสำหรับผู้เช่ารายใหม่ที่ต้องการออกสัญญา A4 และส่งลิงก์ลงนามออนไลน์'}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setIsExistingTenantMode(true)}
+                      className={`min-h-[36px] px-3 py-1 rounded-lg text-[11px] font-black cursor-pointer transition-all ${
+                        isExistingTenantMode
+                          ? 'bg-amber-600 text-white shadow-xs'
+                          : 'bg-white text-amber-900 border border-amber-300 hover:bg-amber-100'
+                      }`}
+                    >
+                      ผู้เช่าเดิม (ข้ามสัญญา)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsExistingTenantMode(false)}
+                      className={`min-h-[36px] px-3 py-1 rounded-lg text-[11px] font-black cursor-pointer transition-all ${
+                        !isExistingTenantMode
+                          ? 'bg-purple-700 text-white shadow-xs'
+                          : 'bg-white text-purple-900 border border-purple-300 hover:bg-purple-50'
+                      }`}
+                    >
+                      ทำสัญญาใหม่
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <fieldset disabled={isFormLocked} className="space-y-5">
               {/* Smart Card Reader Trigger Box */}
               <div className="p-4 rounded-xl bg-gradient-to-r from-purple-50 via-indigo-50 to-blue-50 border-2 border-dashed border-purple-300 flex flex-col sm:flex-row items-center justify-between gap-3">
@@ -542,16 +604,21 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label className="block font-bold text-gray-700 mb-1">
-                      เลขบัตรประชาชน (13 หลัก) <span className="text-red-500">*</span>
+                      เลขบัตรประชาชน (13 หลัก){' '}
+                      {isExistingTenantMode ? (
+                        <span className="text-[10px] font-semibold text-amber-700">(เว้นว่างได้ เติมภายหลัง)</span>
+                      ) : (
+                        <span className="text-red-500">*</span>
+                      )}
                     </label>
                     <input
                       type="text"
                       inputMode="numeric"
                       maxLength={13}
-                      required
+                      required={!isExistingTenantMode}
                       value={formData.citizen_id}
                       onChange={(e) => setFormData({ ...formData, citizen_id: e.target.value.replace(/\D/g, '').slice(0, 13) })}
-                      placeholder="1234567890123"
+                      placeholder={isExistingTenantMode ? 'ไม่บังคับสำหรับผู้เช่าเดิม' : '1234567890123'}
                       className={`w-full px-3 py-2 text-base sm:text-xs border rounded-lg focus:ring-2 focus:ring-purple-500 focus:outline-none font-mono text-gray-900 font-bold ${
                         formData.citizen_id.length === 13
                           ? validateThaiId(formData.citizen_id)

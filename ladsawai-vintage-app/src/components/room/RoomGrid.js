@@ -40,7 +40,7 @@ import { evaluateContractExpiry, formatThaiDate } from '@/services/room/roomCont
 export default function RoomGrid() {
   const { rooms, contracts, meterReadings, invoices, reservations, contractAlertLogs, selectedMonth } = useRoom();
 
-  const [contractModal, setContractModal] = useState({ isOpen: false, room: null, contract: null, autoRenew: false, reservation: null });
+  const [contractModal, setContractModal] = useState({ isOpen: false, room: null, contract: null, autoRenew: false, reservation: null, quickExistingTenant: false });
   const [invoiceModal, setInvoiceModal] = useState({ isOpen: false, invoice: null, room: null, contract: null, reading: null });
   const [billingModal, setBillingModal] = useState({ isOpen: false, roomId: null });
   const [editRoomModal, setEditRoomModal] = useState({ isOpen: false, room: null });
@@ -348,9 +348,16 @@ export default function RoomGrid() {
                                 </span>
                               )}
                             </div>
-                            <div className="text-[10px] text-gray-500 font-mono flex items-center gap-1 mt-0.5">
-                              <Phone className="w-3 h-3 shrink-0" />
-                              <span>{contract.phone}</span>
+                            <div className="text-[10px] text-gray-500 font-mono flex items-center gap-1.5 mt-0.5 flex-wrap">
+                              <span className="inline-flex items-center gap-1">
+                                <Phone className="w-3 h-3 shrink-0" />
+                                <span>{contract.phone}</span>
+                              </span>
+                              {(!contract.lessor_signature || !contract.tenant_signature) && (
+                                <span className="font-sans text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
+                                  สัญญาเดิม
+                                </span>
+                              )}
                             </div>
                           </div>
                         </div>
@@ -433,20 +440,43 @@ export default function RoomGrid() {
                           )}
                         </div>
 
-                        {/* Invoice status */}
-                        <div className="p-2 rounded-lg bg-gray-50 border border-gray-200">
-                          <div className="text-[10px] text-gray-500 font-semibold mb-0.5">ใบแจ้งหนี้ {selectedMonth}</div>
+                        {/* Invoice status (clickable 1-tap open invoice or create bill) */}
+                        <div className="p-2 rounded-lg bg-gray-50 border border-gray-200 space-y-1">
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-[10px] text-gray-500 font-semibold">ใบแจ้งหนี้ {selectedMonth}</span>
+                            {invoice && (
+                              <button
+                                type="button"
+                                onClick={() => setInvoiceModal({ isOpen: true, invoice, room, contract, reading })}
+                                className="px-1.5 py-0.5 rounded bg-purple-100 hover:bg-purple-200 text-purple-900 text-[10px] font-bold cursor-pointer"
+                              >
+                                เปิดบิล
+                              </button>
+                            )}
+                          </div>
                           {invoice ? (
-                            <div className={`font-bold flex items-center gap-1 ${
-                              invoice.payment_status === 'paid' ? 'text-emerald-700' : 'text-purple-700'
-                            }`}>
-                              <CreditCard className="w-3.5 h-3.5" />
+                            <button
+                              type="button"
+                              onClick={() => setInvoiceModal({ isOpen: true, invoice, room, contract, reading })}
+                              className={`font-bold flex items-center gap-1 cursor-pointer hover:underline ${
+                                invoice.payment_status === 'paid' ? 'text-emerald-700' : 'text-purple-700'
+                              }`}
+                            >
+                              <CreditCard className="w-3.5 h-3.5 shrink-0" />
                               <span>
-                                {invoice.payment_status === 'paid' ? 'ชำระแล้ว (SCB)' : `฿${invoice.total_amount.toLocaleString()}`}
+                                {invoice.payment_status === 'paid'
+                                  ? 'ชำระแล้ว (SCB)'
+                                  : `฿${Number(invoice.total_amount || 0).toLocaleString()}`}
                               </span>
-                            </div>
+                            </button>
                           ) : (
-                            <div className="text-gray-400 font-medium">ยังไม่ออกบิล</div>
+                            <button
+                              type="button"
+                              onClick={() => setQuickMeterModal({ isOpen: true, room, contract, reading, invoice })}
+                              className="text-gray-500 hover:text-purple-700 font-semibold cursor-pointer"
+                            >
+                              + กดเพื่อออกบิล
+                            </button>
                           )}
                         </div>
                       </div>
@@ -480,35 +510,35 @@ export default function RoomGrid() {
                   )}
                 </div>
 
-                {/* Room Card Action Toolbar */}
-                <div className="p-3 bg-gray-50 border-t border-gray-100 flex items-center gap-2">
-                  {isOccupied && contract?.lessor_signature && contract?.tenant_signature ? (
+                {/* Room Card Action Toolbar (Unblocked for existing tenants even without digital signature) */}
+                <div className="p-3 bg-gray-50 border-t border-gray-100 flex items-center gap-1.5">
+                  {isOccupied && contract ? (
                     <>
-                      {/* View Contract Info */}
+                      {/* View / Edit Tenant & Contract Info */}
                       <button
                         type="button"
-                        onClick={() => setContractModal({ isOpen: true, room, contract, autoRenew: false })}
-                        className="flex-1 min-h-[40px] py-2 px-2.5 bg-white hover:bg-purple-50 text-purple-900 border border-purple-200 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1 shadow-2xs cursor-pointer active:scale-95"
+                        onClick={() => setContractModal({ isOpen: true, room, contract, autoRenew: false, reservation: null, quickExistingTenant: false })}
+                        className="flex-1 min-h-[40px] py-2 px-2 bg-white hover:bg-purple-50 text-purple-900 border border-purple-200 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1 shadow-2xs cursor-pointer active:scale-95"
                       >
                         <FileText className="w-3.5 h-3.5 text-purple-600 shrink-0" />
-                        <span>สัญญา</span>
+                        <span>ข้อมูล</span>
                       </button>
 
-                      {/* Quick Meter & Photo Capture */}
+                      {/* Quick Meter, Photo & Invoice */}
                       <button
                         type="button"
                         onClick={() => setQuickMeterModal({ isOpen: true, room, contract, reading, invoice })}
-                        className="flex-1 min-h-[40px] py-2 px-2.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1 shadow-sm cursor-pointer active:scale-95"
+                        className="flex-1 min-h-[40px] py-2 px-2 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1 shadow-sm cursor-pointer active:scale-95"
                       >
                         <Camera className="w-3.5 h-3.5 shrink-0" />
-                        <span>มิเตอร์</span>
+                        <span>มิเตอร์/บิล</span>
                       </button>
 
-                      {/* Unified Payment & Invoice Modal */}
+                      {/* Unified Payment & Receipt Modal */}
                       <button
                         type="button"
                         onClick={() => setBillingModal({ isOpen: true, roomId: room.id })}
-                        className="flex-1 min-h-[40px] py-2 px-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1 shadow-sm cursor-pointer active:scale-95"
+                        className="flex-1 min-h-[40px] py-2 px-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1 shadow-sm cursor-pointer active:scale-95"
                       >
                         <CreditCard className="w-3.5 h-3.5 shrink-0" />
                         <span>ชำระเงิน</span>
@@ -526,39 +556,38 @@ export default function RoomGrid() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => setContractModal({ isOpen: true, room, contract: null, autoRenew: false, reservation })}
+                        onClick={() => setContractModal({ isOpen: true, room, contract: null, autoRenew: false, reservation, quickExistingTenant: false })}
                         className="flex-1 min-h-[40px] py-2 px-2.5 bg-purple-700 hover:bg-purple-800 text-white rounded-xl text-xs font-black shadow-sm transition-all flex items-center justify-center gap-1 cursor-pointer active:scale-95"
                       >
                         <FileText className="w-3.5 h-3.5 shrink-0" />
                         <span>ทำสัญญาเข้าอยู่</span>
                       </button>
                     </>
-                  ) : contract ? (
-                    <button
-                      type="button"
-                      onClick={() => setContractModal({ isOpen: true, room, contract, autoRenew: false, reservation: null })}
-                      className="w-full min-h-[40px] py-2 px-3 bg-purple-700 hover:bg-purple-800 active:scale-95 text-white rounded-xl text-xs font-black shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      <FileText className="w-4 h-4" />
-                      <span>ดำเนินการทำสัญญา (รอลงนาม)</span>
-                    </button>
                   ) : (
                     <>
                       <button
                         type="button"
                         onClick={() => setReservationModal({ isOpen: true, room, reservation: null })}
-                        className="min-h-[40px] py-2 px-3 bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-300 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 shrink-0"
+                        className="min-h-[40px] py-2 px-2.5 bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-300 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1 cursor-pointer active:scale-95 shrink-0"
                       >
-                        <CalendarCheck className="w-3.5 h-3.5 text-sky-600" />
-                        <span>จองห้อง</span>
+                        <CalendarCheck className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                        <span>จอง</span>
                       </button>
                       <button
                         type="button"
-                        onClick={() => setContractModal({ isOpen: true, room, contract: null, autoRenew: false, reservation: null })}
-                        className="flex-1 min-h-[40px] py-2 px-3 bg-purple-700 hover:bg-purple-800 active:scale-95 text-white rounded-xl text-xs font-black shadow-md transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                        onClick={() => setContractModal({ isOpen: true, room, contract: null, autoRenew: false, reservation: null, quickExistingTenant: true })}
+                        className="flex-1 min-h-[40px] py-2 px-2.5 bg-amber-500 hover:bg-amber-600 active:scale-95 text-white rounded-xl text-xs font-black shadow-sm transition-all flex items-center justify-center gap-1 cursor-pointer"
                       >
-                        <FileText className="w-4 h-4 shrink-0" />
-                        <span>ทำสัญญาเช่า</span>
+                        <User className="w-3.5 h-3.5 shrink-0" />
+                        <span>ผู้เช่าเดิม</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setContractModal({ isOpen: true, room, contract: null, autoRenew: false, reservation: null, quickExistingTenant: false })}
+                        className="flex-1 min-h-[40px] py-2 px-2.5 bg-purple-700 hover:bg-purple-800 active:scale-95 text-white rounded-xl text-xs font-black shadow-sm transition-all flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <FileText className="w-3.5 h-3.5 shrink-0" />
+                        <span>สัญญาใหม่</span>
                       </button>
                     </>
                   )}
@@ -572,11 +601,12 @@ export default function RoomGrid() {
       {/* Modals */}
       <RoomContractModal
         isOpen={contractModal.isOpen}
-        onClose={() => setContractModal({ isOpen: false, room: null, contract: null, autoRenew: false, reservation: null })}
+        onClose={() => setContractModal({ isOpen: false, room: null, contract: null, autoRenew: false, reservation: null, quickExistingTenant: false })}
         room={contractModal.room}
         existingContract={contractModal.contract}
         autoRenew={contractModal.autoRenew}
         reservation={contractModal.reservation}
+        quickExistingTenant={contractModal.quickExistingTenant}
       />
 
       <RoomReservationModal
