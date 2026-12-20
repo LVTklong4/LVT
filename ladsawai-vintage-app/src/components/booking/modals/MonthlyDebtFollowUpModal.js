@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useMemo, Component } from 'react';
 import {
-  Printer, X, Search, Calendar, CheckCircle2,
+  Printer, X, Search, Calendar, CalendarDays, CheckCircle2,
   Phone, FileText, LayoutList, AlertTriangle,
   MessageSquare, Loader2, Send, CheckCircle, Info
 } from 'lucide-react';
@@ -14,7 +14,10 @@ import { monthNamesFull, formatBookingMonth, sortThaiMonthsDescending } from '@/
 import { formatPriceInt, parseNumber } from '@/utils/numberHelper';
 import {
   MILESTONES,
+  MARKET_DAY_OPTIONS,
+  MARKET_DAY_SHORT_LABELS,
   getCurrentMilestone,
+  getTodayMarketDay,
   filterAndSortDebtList,
   extractDistinctZones,
   generateDebtFollowUpA4HTML,
@@ -73,11 +76,13 @@ function MonthlyDebtFollowUpModalContent({ isOpen, onClose }) {
   const isModalOpen = isOpen !== undefined ? isOpen : showDebtFollowUpModal;
   const handleClose = onClose || (() => setShowDebtFollowUpModal(false));
 
-  // Current date & auto-detected milestone
+  // Current date & auto-detected milestone / market day
   const todayMilestone = useMemo(() => getCurrentMilestone(new Date()), []);
+  const todayMarketDay = useMemo(() => getTodayMarketDay(new Date()), []);
 
   // Filter States
   const [selectedMilestoneId, setSelectedMilestoneId] = useState(todayMilestone.id);
+  const [dayFilter, setDayFilter] = useState(todayMarketDay); // 'ALL' | 'WED' | 'SAT' | 'SUN'
   const [selectedMonth, setSelectedMonth] = useState(() => {
     const now = new Date();
     return `${monthNamesFull[now.getMonth()]} ${now.getFullYear() + 543}`;
@@ -103,26 +108,53 @@ function MonthlyDebtFollowUpModalContent({ isOpen, onClose }) {
       milestoneId: selectedMilestoneId,
       selectedMonth,
       statusFilter,
+      dayFilter,
       zoneFilter,
       searchQuery
     });
+  }, [monthlyList, selectedMilestoneId, selectedMonth, statusFilter, dayFilter, zoneFilter, searchQuery]);
+
+  // Live item counts per market day under active filters
+  const dayCounts = useMemo(() => {
+    const counts = {};
+    MARKET_DAY_OPTIONS.forEach((opt) => {
+      counts[opt.id] = filterAndSortDebtList({
+        monthlyList,
+        milestoneId: selectedMilestoneId,
+        selectedMonth,
+        statusFilter,
+        dayFilter: opt.id,
+        zoneFilter,
+        searchQuery
+      }).length;
+    });
+    return counts;
   }, [monthlyList, selectedMilestoneId, selectedMonth, statusFilter, zoneFilter, searchQuery]);
 
   // Extract distinct zones for zone dropdown
   const availableZones = useMemo(() => {
-    // Get all items of the selected month to extract zones
+    // Get all items of the selected month and day to extract zones
     const monthItems = filterAndSortDebtList({
       monthlyList,
       milestoneId: selectedMilestoneId,
       selectedMonth,
       statusFilter: 'ALL',
+      dayFilter,
       zoneFilter: 'ทั้งหมด',
       searchQuery: ''
     });
     return extractDistinctZones(monthItems);
-  }, [monthlyList, selectedMilestoneId, selectedMonth]);
+  }, [monthlyList, selectedMilestoneId, selectedMonth, dayFilter]);
 
   const activeMilestone = MILESTONES[selectedMilestoneId] || MILESTONES.W1;
+  const activeDayOption = MARKET_DAY_OPTIONS.find(o => o.id === dayFilter) || MARKET_DAY_OPTIONS[0];
+
+  // Reset zone filter if switching day leaves a zone with no stalls
+  useEffect(() => {
+    if (zoneFilter !== 'ทั้งหมด' && !availableZones.includes(zoneFilter)) {
+      setZoneFilter('ทั้งหมด');
+    }
+  }, [availableZones, zoneFilter]);
 
   // Real-time A4 HTML for live preview and printing
   const previewHTML = useMemo(() => {
@@ -131,6 +163,7 @@ function MonthlyDebtFollowUpModalContent({ isOpen, onClose }) {
         items: filteredItems,
         milestone: activeMilestone,
         selectedMonth,
+        dayFilter,
         zoneFilter,
         statusFilter,
         adminUser
@@ -139,7 +172,7 @@ function MonthlyDebtFollowUpModalContent({ isOpen, onClose }) {
       console.error('generateDebtFollowUpA4HTML error:', err);
       return `<div style="padding:20px;color:red;font-family:sans-serif;">เกิดข้อผิดพลาดในการสร้างเอกสาร: ${err.message}</div>`;
     }
-  }, [filteredItems, activeMilestone, selectedMonth, zoneFilter, statusFilter, adminUser]);
+  }, [filteredItems, activeMilestone, selectedMonth, dayFilter, zoneFilter, statusFilter, adminUser]);
 
   // Handle A4 Print
   const handlePrintA4 = () => {
@@ -275,7 +308,7 @@ function MonthlyDebtFollowUpModalContent({ isOpen, onClose }) {
 
   return (
     <div className="fixed inset-0 z-[200] bg-black/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto animate-fade-in">
-      <div className="bg-[#FFFDF9] border-2 border-[#8B4513] rounded-2xl shadow-2xl w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden text-[#4A3B32]">
+      <div className="bg-[#FFFDF9] border-2 border-[#8B4513] rounded-2xl shadow-2xl w-full max-w-6xl max-h-[92dvh] flex flex-col overflow-hidden text-[#4A3B32]">
         
         {/* Header Bar */}
         <div className="px-4 py-3 sm:px-6 bg-[#FAEBD7] border-b-2 border-[#8B4513]/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shrink-0">
@@ -397,6 +430,58 @@ function MonthlyDebtFollowUpModalContent({ isOpen, onClose }) {
           })}
         </div>
 
+        {/* Market Day Filter Bar (พุธ / เสาร์ / อาทิตย์) */}
+        <div className="bg-[#FAF5EE] border-b border-[#8B4513]/15 px-3 py-2 sm:px-6 flex flex-wrap items-center gap-1.5 shrink-0">
+          <span className="text-xs font-bold text-stone-600 mr-1 flex items-center gap-1">
+            <CalendarDays className="w-3.5 h-3.5 text-amber-800" />
+            วันขาย:
+          </span>
+
+          {MARKET_DAY_OPTIONS.map((opt) => {
+            const isSelected = dayFilter === opt.id;
+            const isTodayDay = todayMarketDay === opt.id && opt.id !== 'ALL';
+            const count = dayCounts[opt.id] ?? 0;
+
+            const activeColorMap = {
+              ALL: 'bg-[#8B4513] text-white shadow-sm ring-1 ring-[#8B4513]',
+              WED: 'bg-emerald-600 text-white shadow-sm ring-1 ring-emerald-700',
+              SAT: 'bg-purple-600 text-white shadow-sm ring-1 ring-purple-700',
+              SUN: 'bg-rose-600 text-white shadow-sm ring-1 ring-rose-700'
+            };
+            const inactiveColorMap = {
+              ALL: 'bg-white hover:bg-stone-50 text-stone-700 border border-stone-300',
+              WED: 'bg-emerald-50/80 hover:bg-emerald-100 text-emerald-900 border border-emerald-200',
+              SAT: 'bg-purple-50/80 hover:bg-purple-100 text-purple-900 border border-purple-200',
+              SUN: 'bg-rose-50/80 hover:bg-rose-100 text-rose-900 border border-rose-200'
+            };
+
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setDayFilter(opt.id)}
+                className={`min-h-[40px] sm:min-h-0 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
+                  isSelected ? activeColorMap[opt.id] : inactiveColorMap[opt.id]
+                }`}
+              >
+                <span>{opt.label}</span>
+                <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-black ${
+                  isSelected ? 'bg-white/25 text-white' : 'bg-white/90 text-stone-700'
+                }`}>
+                  {count}
+                </span>
+                {isTodayDay && (
+                  <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-black ${
+                    isSelected ? 'bg-amber-300 text-amber-950' : 'bg-amber-100 text-amber-900'
+                  }`}>
+                    วันนี้
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
         {/* Filter Controls Bar */}
         <div className="p-3 sm:p-4 bg-white border-b border-stone-200 flex flex-wrap gap-2.5 items-center justify-between shrink-0">
           <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
@@ -406,7 +491,7 @@ function MonthlyDebtFollowUpModalContent({ isOpen, onClose }) {
               <select
                 value={selectedMonth}
                 onChange={(e) => setSelectedMonth(e.target.value)}
-                className="bg-transparent font-bold text-stone-800 focus:outline-none cursor-pointer"
+                className="bg-transparent font-bold text-stone-800 text-base sm:text-xs focus:outline-none cursor-pointer"
               >
                 <option value="ทั้งหมด">ทั้งหมดทุกเดือน</option>
                 {monthOptions.map(m => (
@@ -421,7 +506,7 @@ function MonthlyDebtFollowUpModalContent({ isOpen, onClose }) {
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="bg-transparent font-bold text-stone-800 focus:outline-none cursor-pointer"
+                className="bg-transparent font-bold text-stone-800 text-base sm:text-xs focus:outline-none cursor-pointer"
               >
                 <option value="BEHIND_TARGET">⚠️ เฉพาะที่ยังไม่ถึงเกณฑ์ (ต้องตามเก็บ)</option>
                 <option value="ALL_OVERDUE">🔴 ค้างชำระทั้งหมด (หนี้คงเหลือ &gt; 0)</option>
@@ -436,7 +521,7 @@ function MonthlyDebtFollowUpModalContent({ isOpen, onClose }) {
               <select
                 value={zoneFilter}
                 onChange={(e) => setZoneFilter(e.target.value)}
-                className="bg-transparent font-bold text-stone-800 focus:outline-none cursor-pointer"
+                className="bg-transparent font-bold text-stone-800 text-base sm:text-xs focus:outline-none cursor-pointer"
               >
                 <option value="ทั้งหมด">ทุกโซนเดินตลาด</option>
                 {availableZones.map(z => (
@@ -454,7 +539,7 @@ function MonthlyDebtFollowUpModalContent({ isOpen, onClose }) {
               placeholder="ค้นหาเลขล็อค, ชื่อผู้ค้า, เบอร์โทร..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-8 pr-3 py-1.5 bg-[#FAF7F2] border border-stone-300 rounded-lg text-xs font-medium focus:outline-none focus:ring-1 focus:ring-amber-600 focus:bg-white"
+              className="w-full pl-8 pr-3 py-1.5 bg-[#FAF7F2] border border-stone-300 rounded-lg text-base sm:text-xs font-medium focus:outline-none focus:ring-1 focus:ring-amber-600 focus:bg-white"
             />
             {searchQuery && (
               <button
@@ -489,7 +574,127 @@ function MonthlyDebtFollowUpModalContent({ isOpen, onClose }) {
           </div>
         ) : (
         <div className="flex-1 min-h-[300px] overflow-y-auto overflow-x-auto p-3 sm:p-6 bg-stone-50">
-          <div className="bg-white border border-stone-200 rounded-xl shadow-xs overflow-hidden">
+          {/* Mobile Card View (< md) */}
+          <div className="md:hidden space-y-2.5">
+            {filteredItems.length === 0 ? (
+              <div className="bg-white border border-stone-200 rounded-xl p-8 text-center text-stone-500">
+                <div className="w-12 h-12 rounded-full bg-stone-100 text-stone-400 flex items-center justify-center mx-auto mb-2">
+                  <CheckCircle2 className="w-6 h-6 text-emerald-600" />
+                </div>
+                <div className="font-bold text-stone-700 text-sm">ไม่พบรายการค้างชำระตามเงื่อนไขที่เลือก</div>
+                <div className="text-xs text-stone-500 mt-1">ผู้ค้าทุกคนชำระตามเกณฑ์เรียบร้อย หรือไม่มีรายการใน{activeDayOption.fullLabel}</div>
+              </div>
+            ) : (
+              filteredItems.map((row, idx) => {
+                const isBehind = row.shortfall > 0;
+                return (
+                  <div
+                    key={row.id}
+                    className="bg-white border border-stone-200 rounded-xl p-3 shadow-xs space-y-2"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[11px] font-bold text-stone-400">#{idx + 1}</span>
+                        <span className="inline-block px-2 py-0.5 rounded-md bg-amber-100 text-[#8B4513] font-black border border-amber-300 text-xs">
+                          {row.displayStalls}
+                        </span>
+                        {(row.activeDays || []).map((d) => (
+                          <span
+                            key={d}
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-black border ${
+                              d === 3
+                                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                : d === 6
+                                  ? 'bg-purple-50 text-purple-800 border-purple-200'
+                                  : 'bg-rose-50 text-rose-800 border-rose-200'
+                            }`}
+                          >
+                            {MARKET_DAY_SHORT_LABELS[d]}
+                          </span>
+                        ))}
+                      </div>
+                      {isBehind ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-red-100 text-red-800 border border-red-200 shrink-0">
+                          <AlertTriangle className="w-3 h-3 text-red-600" />
+                          ต้องตามเก็บ
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">
+                          <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                          ถึงเกณฑ์
+                        </span>
+                      )}
+                    </div>
+
+                    <div>
+                      <div className="font-bold text-stone-900 text-sm">{row.bookerName}</div>
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-stone-500 mt-1">
+                        {row.phone && (
+                          <a
+                            href={`tel:${row.phone}`}
+                            className="inline-flex items-center gap-1 text-blue-700 font-mono font-bold py-0.5"
+                          >
+                            <Phone className="w-3.5 h-3.5" />
+                            {row.phone}
+                          </a>
+                        )}
+                        {row.phone && (
+                          checkLineUser(row.phone) ? (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-[#06C755]/15 text-[#05913e] border border-[#06C755]/30">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#06C755]"></span>
+                              ผูก LINE แล้ว
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-stone-100 text-stone-400 border border-stone-200">
+                              ยังไม่ผูก LINE
+                            </span>
+                          )
+                        )}
+                        {row.product && row.product !== '-' && (
+                          <span className="text-stone-600">• {row.product}</span>
+                        )}
+                      </div>
+                      {row.renewalStatus === 'ไม่ต่อสัญญา' && (
+                        <span className="inline-block mt-1 px-1.5 py-0.5 rounded text-[10px] font-black bg-red-100 text-red-800 border border-red-200">
+                          แจ้งไม่ต่อสัญญา
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-1.5 pt-2 border-t border-stone-100 text-center">
+                      <div className="bg-stone-50 rounded-lg p-1.5">
+                        <div className="text-[10px] text-stone-500">ชำระแล้ว</div>
+                        <div className="text-xs font-bold text-stone-800">฿{formatPriceInt(row.paidAmount)}</div>
+                        <div className="text-[10px] font-bold text-emerald-700">{row.paidPercent}% / ฿{formatPriceInt(row.totalPrice)}</div>
+                      </div>
+                      <div className={`rounded-lg p-1.5 ${isBehind ? 'bg-red-50 border border-red-200' : 'bg-emerald-50/70'}`}>
+                        <div className="text-[10px] text-stone-600">เก็บเพิ่มขั้นต่ำ</div>
+                        {isBehind ? (
+                          <>
+                            <div className="text-xs font-black text-red-800">฿{formatPriceInt(row.shortfall)}</div>
+                            {row.isRenewalMilestone && row.renewalDeposit > 0 && (
+                              <div className="text-[9px] text-amber-800 font-bold">+มัดจำ ฿{formatPriceInt(row.renewalDeposit)}</div>
+                            )}
+                          </>
+                        ) : (
+                          <div className="text-xs font-bold text-emerald-700">✓ ครบเกณฑ์</div>
+                        )}
+                      </div>
+                      <div className="bg-stone-50 rounded-lg p-1.5">
+                        <div className="text-[10px] text-stone-500">หนี้ค้างรวม</div>
+                        <div className={`text-xs font-black ${row.remainingDebt > 0 ? 'text-red-700' : 'text-emerald-700'}`}>
+                          {row.remainingDebt > 0 ? `฿${formatPriceInt(row.remainingDebt)}` : '0.-'}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* Desktop Table View (>= md) */}
+          <div className="hidden md:block bg-white border border-stone-200 rounded-xl shadow-xs overflow-hidden">
             <table className="w-full text-xs text-left min-w-[760px]">
               <thead className="bg-[#4A2E1B] text-white font-bold sticky top-0 z-10 text-[11px]">
                 <tr>
@@ -532,11 +737,29 @@ function MonthlyDebtFollowUpModalContent({ isOpen, onClose }) {
                           {idx + 1}
                         </td>
 
-                        {/* Stall Badge */}
+                        {/* Stall Badge + Market Days */}
                         <td className="p-2.5 text-center">
                           <span className="inline-block px-2 py-1 rounded-md bg-amber-100 text-[#8B4513] font-black border border-amber-300 text-xs">
                             {row.displayStalls}
                           </span>
+                          {(row.activeDays || []).length > 0 && (
+                            <div className="flex items-center justify-center gap-0.5 mt-1 flex-wrap">
+                              {row.activeDays.map((d) => (
+                                <span
+                                  key={d}
+                                  className={`px-1 py-0.2 rounded text-[9px] font-black border ${
+                                    d === 3
+                                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                      : d === 6
+                                        ? 'bg-purple-50 text-purple-800 border-purple-200'
+                                        : 'bg-rose-50 text-rose-800 border-rose-200'
+                                  }`}
+                                >
+                                  {MARKET_DAY_SHORT_LABELS[d]}
+                                </span>
+                              ))}
+                            </div>
+                          )}
                         </td>
 
                         {/* Tenant Info */}
@@ -741,7 +964,7 @@ function MonthlyDebtFollowUpModalContent({ isOpen, onClose }) {
                   <>
                     <div>
                       <p className="text-stone-700 font-medium">
-                        ระบบจะส่งข้อความสรุปยอดค้างชำระค่าเช่ารายเดือน <span className="font-bold text-[#8B4513]">({selectedMonth})</span> ให้กับผู้ค้าที่ยังมียอดค้างชำระในรอบนี้โดยตรงทาง LINE Official
+                        ระบบจะส่งข้อความสรุปยอดค้างชำระค่าเช่ารายเดือน <span className="font-bold text-[#8B4513]">({selectedMonth}{dayFilter !== 'ALL' ? ` • เฉพาะ${activeDayOption.fullLabel}` : ''})</span> ให้กับผู้ค้าที่ยังมียอดค้างชำระในรอบนี้โดยตรงทาง LINE Official
                       </p>
                     </div>
 

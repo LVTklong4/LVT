@@ -74,6 +74,135 @@ export function getCurrentMilestone(date = new Date()) {
 }
 
 /**
+ * Market day filter options for Ladsawai Vintage Market (Wed / Sat / Sun).
+ */
+export const MARKET_DAY_OPTIONS = [
+  { id: 'ALL', dayNum: null, label: 'ทุกวัน', fullLabel: 'ทุกวันตลาด', shortLabel: 'ทุกวัน' },
+  { id: 'WED', dayNum: 3, label: 'วันพุธ', fullLabel: 'วันพุธ', shortLabel: 'พ.' },
+  { id: 'SAT', dayNum: 6, label: 'วันเสาร์', fullLabel: 'วันเสาร์', shortLabel: 'ส.' },
+  { id: 'SUN', dayNum: 0, label: 'วันอาทิตย์', fullLabel: 'วันอาทิตย์', shortLabel: 'อา.' }
+];
+
+export const MARKET_DAY_SHORT_LABELS = {
+  3: 'พ.',
+  6: 'ส.',
+  0: 'อา.'
+};
+
+/**
+ * Auto-detects today's market day filter ('WED' | 'SAT' | 'SUN' | 'ALL').
+ */
+export function getTodayMarketDay(date = new Date()) {
+  const dow = date.getDay();
+  if (dow === 3) return 'WED';
+  if (dow === 6) return 'SAT';
+  if (dow === 0) return 'SUN';
+  return 'ALL';
+}
+
+function normalizeMarketDayNum(val) {
+  if (val === 3 || val === '3') return 3;
+  if (val === 6 || val === '6') return 6;
+  if (val === 0 || val === '0') return 0;
+  const s = String(val || '').toLowerCase().trim();
+  if (!s) return null;
+  if (s.includes('wed') || s.includes('พุธ') || s === 'พ' || s === 'พ.') return 3;
+  if (s.includes('sat') || s.includes('เสาร์') || s === 'ส' || s === 'ส.') return 6;
+  if (s.includes('sun') || s.includes('อาทิตย์') || s === 'อา' || s === 'อา.') return 0;
+  return null;
+}
+
+/**
+ * Extracts active market days (3=Wed, 6=Sat, 0=Sun) and per-day stalls for a monthly booking.
+ */
+export function extractContractMarketDays(item) {
+  const daySet = new Set();
+  const stallsByDay = { 3: [], 6: [], 0: [] };
+  const addStallForDay = (dayNum, stallName) => {
+    if (dayNum === null || dayNum === undefined) return;
+    daySet.add(dayNum);
+    const cleaned = cleanStallName(stallName);
+    if (cleaned && stallsByDay[dayNum] && !stallsByDay[dayNum].includes(cleaned)) {
+      stallsByDay[dayNum].push(cleaned);
+    }
+  };
+
+  // 1. Primary Source: stall_details JSON/array (supports per-day stalls)
+  let parsedDetails = null;
+  if (item?.stall_details) {
+    try {
+      parsedDetails = typeof item.stall_details === 'string'
+        ? JSON.parse(item.stall_details)
+        : item.stall_details;
+    } catch (e) {}
+  }
+
+  if (Array.isArray(parsedDetails) && parsedDetails.length > 0) {
+    parsedDetails.forEach(s => {
+      const sName = cleanStallName(s?.name || s?.stall_name || '');
+      const sDays = Array.isArray(s?.days) ? s.days : [];
+      sDays.forEach(d => {
+        const dayNum = normalizeMarketDayNum(d);
+        if (dayNum !== null) addStallForDay(dayNum, sName);
+      });
+    });
+  }
+
+  // 2. Fallback: selected_days (string / object / array) and stalls_wed/sat/sun
+  if (daySet.size === 0) {
+    const fallbackStalls = String(item?.stalls || item?.stall_name || '')
+      .split(',')
+      .map(s => cleanStallName(s))
+      .filter(Boolean);
+
+    const assignDay = (dayNum, specificStalls) => {
+      daySet.add(dayNum);
+      const list = Array.isArray(specificStalls) && specificStalls.length > 0
+        ? specificStalls
+        : fallbackStalls;
+      list.forEach(st => addStallForDay(dayNum, st));
+    };
+
+    const sel = item?.selected_days;
+    if (Array.isArray(sel)) {
+      sel.forEach(d => {
+        const dayNum = normalizeMarketDayNum(d);
+        if (dayNum !== null) assignDay(dayNum);
+      });
+    } else if (sel && typeof sel === 'object') {
+      if (sel.wed) assignDay(3, item.stalls_wed);
+      if (sel.sat) assignDay(6, item.stalls_sat);
+      if (sel.sun) assignDay(0, item.stalls_sun);
+    } else {
+      const s = String(sel || '').toLowerCase();
+      if (s.includes('ทุกวัน') || s === 'all') {
+        assignDay(3, item.stalls_wed);
+        assignDay(6, item.stalls_sat);
+        assignDay(0, item.stalls_sun);
+      } else {
+        if (s.includes('wed') || s.includes('พุธ') || /(^|[,\s/])พ\.?($|[,\s/])/.test(s) || (item?.stalls_wed && item.stalls_wed.length > 0)) {
+          assignDay(3, item.stalls_wed);
+        }
+        if (s.includes('sat') || s.includes('เสาร์') || /(^|[,\s/])ส\.?($|[,\s/])/.test(s) || (item?.stalls_sat && item.stalls_sat.length > 0)) {
+          assignDay(6, item.stalls_sat);
+        }
+        if (s.includes('sun') || s.includes('อาทิตย์') || /(^|[,\s/])อา\.?($|[,\s/])/.test(s) || (item?.stalls_sun && item.stalls_sun.length > 0)) {
+          assignDay(0, item.stalls_sun);
+        }
+      }
+    }
+  }
+
+  // Keep consistent market-week order: Wed (3), Sat (6), Sun (0)
+  const activeDays = [3, 6, 0].filter(d => daySet.has(d));
+  return {
+    activeDays,
+    stallsByDay,
+    dayLabels: activeDays.map(d => MARKET_DAY_SHORT_LABELS[d])
+  };
+}
+
+/**
  * Natural alphanumeric comparator for stall numbers (e.g. A1, A2, A9, A10, B1).
  */
 export function compareStallNatural(stallA = '', stallB = '') {
@@ -86,7 +215,7 @@ export function compareStallNatural(stallA = '', stallB = '') {
 /**
  * Calculates debt status and milestone targets for a single monthly contract.
  */
-export function calculateContractDebtStatus(item, milestoneId = 'W1') {
+export function calculateContractDebtStatus(item, milestoneId = 'W1', dayFilter = 'ALL') {
   const totalPrice = parseNumber(item.total_price);
   const paidAmount = parseNumber(item.paid_amount || 0);
   const remainingDebt = Math.max(0, totalPrice - paidAmount);
@@ -122,8 +251,13 @@ export function calculateContractDebtStatus(item, milestoneId = 'W1') {
     status = 'PAID_FULL'; // ปิดยอดครบ 100%
   }
 
-  // Stall display & zone extraction
-  const displayStalls = (() => {
+  // Extract active market days & per-day stalls
+  const { activeDays, stallsByDay, dayLabels } = extractContractMarketDays(item);
+  const dayOption = MARKET_DAY_OPTIONS.find(o => o.id === dayFilter);
+  const targetDayNum = dayOption ? dayOption.dayNum : null;
+
+  // Stall display & zone extraction (uses day-specific stall when a specific day is filtered)
+  const allStallsDisplay = (() => {
     const rawStall = item.stalls || item.stall_name;
     if (rawStall) return cleanStallName(rawStall);
     if (item.stall_details) {
@@ -138,6 +272,11 @@ export function calculateContractDebtStatus(item, milestoneId = 'W1') {
     return '-';
   })();
 
+  const daySpecificStalls = targetDayNum !== null && stallsByDay[targetDayNum]?.length > 0
+    ? stallsByDay[targetDayNum].join(', ')
+    : null;
+  const displayStalls = daySpecificStalls || allStallsDisplay;
+
   const primaryStall = displayStalls.split(',')[0].trim();
   // Extract zone letter or prefix (e.g. "A12" -> "A", "ก5" -> "ก")
   const zoneMatch = primaryStall.match(/^([A-Za-zก-๙]+)/);
@@ -147,8 +286,11 @@ export function calculateContractDebtStatus(item, milestoneId = 'W1') {
     item,
     id: item.id,
     displayStalls,
+    allStallsDisplay,
     primaryStall,
     zone,
+    activeDays,
+    dayLabels,
     bookerName: item.booker_name || item.customer_name || 'ไม่ระบุชื่อ',
     phone: item.phone || '',
     product: item.product || '-',
@@ -176,6 +318,7 @@ export function filterAndSortDebtList({
   milestoneId = 'W1',
   selectedMonth = 'ทั้งหมด',
   statusFilter = 'BEHIND_TARGET', // 'BEHIND_TARGET' | 'ALL_OVERDUE' | 'PAID' | 'ALL'
+  dayFilter = 'ALL', // 'ALL' | 'WED' | 'SAT' | 'SUN'
   zoneFilter = 'ทั้งหมด',
   searchQuery = ''
 }) {
@@ -188,7 +331,13 @@ export function filterAndSortDebtList({
   }
 
   // Calculate debt and milestone status for each item
-  let calculated = activeList.map(item => calculateContractDebtStatus(item, milestoneId));
+  let calculated = activeList.map(item => calculateContractDebtStatus(item, milestoneId, dayFilter));
+
+  // Market Day Filter (Wed / Sat / Sun)
+  const dayOpt = MARKET_DAY_OPTIONS.find(o => o.id === dayFilter);
+  if (dayOpt && dayOpt.dayNum !== null) {
+    calculated = calculated.filter(row => row.activeDays.includes(dayOpt.dayNum));
+  }
 
   // Status Filter
   if (statusFilter === 'BEHIND_TARGET') {
@@ -239,6 +388,7 @@ export function generateDebtFollowUpA4HTML({
   items = [],
   milestone = MILESTONES.W1,
   selectedMonth = 'ประจำเดือน',
+  dayFilter = 'ALL',
   zoneFilter = 'ทั้งหมด',
   statusFilter = 'BEHIND_TARGET',
   adminUser = null
@@ -251,6 +401,8 @@ export function generateDebtFollowUpA4HTML({
   }) + ' เวลา ' + now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) + ' น.';
 
   const adminName = adminUser?.name || 'เจ้าหน้าที่ตลาด';
+  const dayOption = MARKET_DAY_OPTIONS.find(o => o.id === dayFilter) || MARKET_DAY_OPTIONS[0];
+  const daySubtitleSuffix = dayFilter !== 'ALL' ? ` — เฉพาะ${dayOption.fullLabel}` : '';
 
   const statusLabel = statusFilter === 'BEHIND_TARGET'
     ? 'เฉพาะที่ยังไม่ถึงเกณฑ์ (ต้องตามเก็บ)'
@@ -279,11 +431,19 @@ export function generateDebtFollowUpA4HTML({
       ? `<div class="non-renewal-badge">แจ้งไม่ต่อสัญญา</div>`
       : '';
 
+    const dayTagsHtml = (row.activeDays || []).length > 0
+      ? `<div class="day-tags">${row.activeDays.map(d => {
+          const cls = d === 3 ? 'day-wed' : d === 6 ? 'day-sat' : 'day-sun';
+          return `<span class="day-pill ${cls}">${MARKET_DAY_SHORT_LABELS[d]}</span>`;
+        }).join('')}</div>`
+      : '';
+
     return `
       <tr class="${idx % 2 === 1 ? 'row-alt' : ''}">
         <td class="col-num">${idx + 1}</td>
         <td class="col-stall">
           <div class="stall-badge">${row.displayStalls}</div>
+          ${dayTagsHtml}
         </td>
         <td class="col-tenant">
           <div class="tenant-name">${row.bookerName}</div>
@@ -446,6 +606,23 @@ export function generateDebtFollowUpA4HTML({
             padding: 2px 4px;
             display: inline-block;
           }
+          .day-tags {
+            display: flex;
+            justify-content: center;
+            gap: 2px;
+            margin-top: 2px;
+            flex-wrap: wrap;
+          }
+          .day-pill {
+            font-size: 7.5px;
+            font-weight: 800;
+            padding: 0 3px;
+            border-radius: 3px;
+            line-height: 1.35;
+          }
+          .day-wed { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+          .day-sat { background: #f3e8ff; color: #6b21a8; border: 1px solid #d8b4fe; }
+          .day-sun { background: #ffe4e6; color: #9f1239; border: 1px solid #fda4af; }
           .tenant-name {
             font-weight: 700;
             color: #111827;
@@ -552,10 +729,10 @@ export function generateDebtFollowUpA4HTML({
             <div class="header-top">
               <div>
                 <div class="brand-title">ตลาดนัดลาดสวายวินเทจ</div>
-                <div class="report-subtitle">ใบตรวจติดตามยอดค้างชำระค่าเช่ารายเดือน (Ground Inspection Sheet)</div>
+                <div class="report-subtitle">ใบตรวจติดตามยอดค้างชำระค่าเช่ารายเดือน${daySubtitleSuffix}</div>
               </div>
               <div class="meta-info">
-                <div><strong>รอบประจำเดือน:</strong> ${selectedMonth} | <strong>เกณฑ์:</strong> ${milestone.name}</div>
+                <div><strong>รอบประจำเดือน:</strong> ${selectedMonth} | <strong>วันตลาด:</strong> ${dayOption.fullLabel} | <strong>เกณฑ์:</strong> ${milestone.name}</div>
                 <div><strong>โซน:</strong> ${zoneFilter} | <strong>สถานะ:</strong> ${statusLabel} (${items.length} ล็อค)</div>
                 <div><strong>พิมพ์เมื่อ:</strong> ${printDateStr} | <strong>ผู้พิมพ์:</strong> ${adminName}</div>
               </div>
