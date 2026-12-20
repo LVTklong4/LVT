@@ -10,6 +10,8 @@ import { printRoomContractA4, generateRoomContractHTML } from '@/services/room/r
 import { copyTextReliable } from '@/services/room/roomContractExpiryService';
 import { validateThaiId, validateThaiMobile } from '@/utils/thaiValidation';
 import ThaiAddressPicker from './ThaiAddressPicker';
+import RoomMoveInReceiptModal from './RoomMoveInReceiptModal';
+import RoomMoveOutModal from './RoomMoveOutModal';
 import {
   X,
   FileText,
@@ -28,10 +30,12 @@ import {
   Info,
   Package,
   Store,
-  RefreshCw
+  RefreshCw,
+  Receipt,
+  LogOut
 } from 'lucide-react';
 
-export default function RoomContractModal({ isOpen, onClose, room, existingContract = null, autoRenew = false }) {
+export default function RoomContractModal({ isOpen, onClose, room, existingContract = null, autoRenew = false, reservation = null }) {
   const { createContract, terminateContract, meterReadings, fetchAllRoomData, showToast, showConfirm } = useRoom();
   const { adminUser } = useAuthAdmin();
 
@@ -40,6 +44,9 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
   const [smartCardStatus, setSmartCardStatus] = useState('');
   const [saving, setSaving] = useState(false);
   const [refreshingSigns, setRefreshingSigns] = useState(false);
+  const [savedContractRecord, setSavedContractRecord] = useState(null);
+  const [showMoveInReceipt, setShowMoveInReceipt] = useState(false);
+  const [showMoveOutModal, setShowMoveOutModal] = useState(false);
   const [error, setError] = useState('');
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [isEditing, setIsEditing] = useState(!existingContract);
@@ -125,22 +132,24 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
           special_terms: existingContract.special_terms || 'ใช้สำหรับประกอบกิจการค้าขาย/เก็บสินค้าเพื่อการค้าเท่านั้น ห้ามใช้เป็นที่พักอาศัยหลับนอน และห้ามดัดแปลงโครงสร้างห้องเช่าโดยมิได้รับอนุญาต'
         });
       } else {
-        // Default 1-year contract end date
-        const d = new Date();
+        // Default 1-year contract end date (start from reservation move-in date if converting)
+        const startIso = reservation?.expected_move_in_date || new Date().toISOString().split('T')[0];
+        const d = new Date(`${startIso}T00:00:00`);
         d.setFullYear(d.getFullYear() + 1);
+        d.setDate(d.getDate() - 1);
         const endDateDefault = d.toISOString().split('T')[0];
 
         setFormData({
           room_id: room.id,
           room_no: room.room_no,
           container_size: defaultSize,
-          citizen_id: '',
-          tenant_name: '',
-          business_type: 'ค้าขายทั่วไป',
-          phone: '',
+          citizen_id: reservation?.citizen_id || '',
+          tenant_name: reservation?.customer_name || '',
+          business_type: reservation?.business_type || 'ค้าขายทั่วไป',
+          phone: reservation?.phone || '',
           address: '',
           id_card_photo_url: '',
-          start_date: new Date().toISOString().split('T')[0],
+          start_date: startIso,
           end_date: endDateDefault,
           rent_amount: defaultRent,
           deposit_amount: defaultRent,
@@ -158,9 +167,12 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
     setIsRenewing(Boolean(autoRenew && existingContract));
     setIsEditing(!existingContract || Boolean(autoRenew && existingContract));
     setSaveSuccess(false);
+    setSavedContractRecord(existingContract || null);
+    setShowMoveInReceipt(false);
+    setShowMoveOutModal(false);
     setActiveTab('form');
     setSignLinks(null);
-  }, [room, existingContract, isOpen, autoRenew]);
+  }, [room, existingContract, isOpen, autoRenew, reservation]);
 
   const [signLinks, setSignLinks] = useState(null);
   const [generatingLinks, setGeneratingLinks] = useState(false);
@@ -215,11 +227,13 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
     setSaveSuccess(false);
 
     try {
-      await createContract({
+      const res = await createContract({
         ...formData,
         renew_from_contract_id: isRenewing && existingContract?.id ? existingContract.id : null,
+        reservation_id: !existingContract && reservation?.id ? reservation.id : null,
         created_by: adminUser?.name || 'Admin'
       });
+      if (res?.contract) setSavedContractRecord(res.contract);
       setSaveSuccess(true);
       setIsEditing(false);
       setIsRenewing(false);
@@ -248,7 +262,8 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
   };
 
   const handleGenerateSignLinks = async () => {
-    if (!existingContract?.id) {
+    const targetContract = savedContractRecord || existingContract;
+    if (!targetContract?.id) {
       showToast('กรุณาบันทึกสัญญาเช่าก่อนสร้างลิงก์เซ็นสัญญา', 'แจ้งเตือน', true);
       return;
     }
@@ -257,7 +272,7 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
       const res = await authFetch('/api/room/sign', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contractId: existingContract.id, contractSnapshot: existingContract })
+        body: JSON.stringify({ contractId: targetContract.id, contractSnapshot: targetContract })
       });
       const data = await res.json();
       if (!data.success) {
@@ -743,19 +758,32 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
               </fieldset>
 
               {/* Actions */}
-              <div className="flex items-center justify-between pt-3 border-t border-gray-200">
-                {existingContract ? (
-                  <button
-                    type="button"
-                    onClick={handleTerminate}
-                    disabled={saving}
-                    className="px-4 py-2 bg-red-50 hover:bg-red-100 text-red-700 font-bold rounded-lg transition-all cursor-pointer border border-red-200"
-                  >
-                    ยกเลิกสัญญา / ย้ายออก
-                  </button>
-                ) : <div />}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-gray-200">
+                <div className="flex items-center gap-2 flex-wrap">
+                  {existingContract && !isRenewing && (
+                    <button
+                      type="button"
+                      onClick={() => setShowMoveOutModal(true)}
+                      disabled={saving}
+                      className="min-h-[40px] px-3.5 py-2 bg-red-50 hover:bg-red-100 text-red-700 font-bold rounded-lg transition-all cursor-pointer border border-red-200 inline-flex items-center gap-1.5"
+                    >
+                      <LogOut className="w-4 h-4" />
+                      <span>แจ้งย้ายออก / คืนเงินประกัน</span>
+                    </button>
+                  )}
+                  {(savedContractRecord?.id || existingContract?.id) && (
+                    <button
+                      type="button"
+                      onClick={() => setShowMoveInReceipt(true)}
+                      className="min-h-[40px] px-3.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold rounded-lg transition-all cursor-pointer border border-amber-300 inline-flex items-center gap-1.5"
+                    >
+                      <Receipt className="w-4 h-4 text-amber-700" />
+                      <span>ใบเสร็จเงินแรกเข้า</span>
+                    </button>
+                  )}
+                </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <button
                     type="button"
                     onClick={onClose}
@@ -963,6 +991,22 @@ export default function RoomContractModal({ isOpen, onClose, room, existingContr
           </div>
         </div>
       )}
+      <RoomMoveInReceiptModal
+        isOpen={showMoveInReceipt}
+        onClose={() => setShowMoveInReceipt(false)}
+        room={room}
+        contract={savedContractRecord || existingContract}
+      />
+
+      <RoomMoveOutModal
+        isOpen={showMoveOutModal}
+        onClose={() => setShowMoveOutModal(false)}
+        room={room}
+        contract={existingContract}
+        onCompleted={() => {
+          // Keep Move-Out modal open so user can print A4 Settlement; close contract modal when done
+        }}
+      />
     </div>
   );
 }

@@ -23,7 +23,8 @@ import {
   Filter,
   History,
   Camera,
-  BellRing
+  BellRing,
+  CalendarCheck
 } from 'lucide-react';
 import RoomContractModal from './RoomContractModal';
 import RoomInvoiceModal from './RoomInvoiceModal';
@@ -32,16 +33,18 @@ import RoomBillingManagerModal from './RoomBillingManagerModal';
 import RoomExpiryAlertsPanel from './RoomExpiryAlertsPanel';
 import RoomQuickMeterModal from './RoomQuickMeterModal';
 import RoomMeterPhotoLightbox from './RoomMeterPhotoLightbox';
+import RoomReservationModal from './RoomReservationModal';
 import { extractMeterPhotos } from '@/services/room/roomMeterPhotoService';
 import { evaluateContractExpiry, formatThaiDate } from '@/services/room/roomContractExpiryService';
 
 export default function RoomGrid() {
-  const { rooms, contracts, meterReadings, invoices, contractAlertLogs, selectedMonth } = useRoom();
+  const { rooms, contracts, meterReadings, invoices, reservations, contractAlertLogs, selectedMonth } = useRoom();
 
-  const [contractModal, setContractModal] = useState({ isOpen: false, room: null, contract: null, autoRenew: false });
+  const [contractModal, setContractModal] = useState({ isOpen: false, room: null, contract: null, autoRenew: false, reservation: null });
   const [invoiceModal, setInvoiceModal] = useState({ isOpen: false, invoice: null, room: null, contract: null, reading: null });
   const [billingModal, setBillingModal] = useState({ isOpen: false, roomId: null });
   const [editRoomModal, setEditRoomModal] = useState({ isOpen: false, room: null });
+  const [reservationModal, setReservationModal] = useState({ isOpen: false, room: null, reservation: null });
   const [quickMeterModal, setQuickMeterModal] = useState({ isOpen: false, room: null, contract: null, reading: null, invoice: null });
   const [lightboxState, setLightboxState] = useState({ isOpen: false, room: null, reading: null, contract: null, invoice: null });
   const [sizeFilter, setSizeFilter] = useState('all'); // 'all', '3m', '6m', 'expiring'
@@ -57,6 +60,10 @@ export default function RoomGrid() {
 
   const getRoomInvoice = (roomId) => {
     return invoices.find(i => i.room_id === roomId && i.billing_month === selectedMonth) || null;
+  };
+
+  const getRoomReservation = (room) => {
+    return (reservations || []).find(r => (r.room_id === room.id || r.room_no === room.room_no) && r.status === 'reserved') || null;
   };
 
   // Metrics
@@ -250,9 +257,11 @@ export default function RoomGrid() {
             const contract = getRoomContract(room);
             const reading = getRoomReading(room.id);
             const invoice = getRoomInvoice(room.id);
+            const reservation = !contract ? getRoomReservation(room) : null;
 
             const isOccupied = room.status === 'occupied' || Boolean(contract);
-            const isAvailable = !isOccupied && room.status !== 'maintenance';
+            const isReserved = !isOccupied && (room.status === 'reserved' || Boolean(reservation));
+            const isAvailable = !isOccupied && !isReserved && room.status !== 'maintenance';
             const containerSize = room.container_size || (room.room_no >= '52/34-09' ? '6 เมตร' : '3 เมตร');
             const expiryInfo = contract ? evaluateContractExpiry(contract, room, contractAlertLogs) : null;
             const meterPhotos = extractMeterPhotos(reading);
@@ -263,6 +272,8 @@ export default function RoomGrid() {
                 className={`bg-white rounded-2xl shadow-sm border transition-all duration-200 hover:shadow-md flex flex-col justify-between overflow-hidden ${
                   isOccupied
                     ? 'border-purple-200'
+                    : isReserved
+                    ? 'border-sky-300'
                     : room.status === 'maintenance'
                     ? 'border-red-200 bg-red-50/20'
                     : 'border-emerald-200'
@@ -272,6 +283,8 @@ export default function RoomGrid() {
                 <div className={`p-4 border-b flex items-start justify-between ${
                   isOccupied
                     ? 'bg-gradient-to-r from-purple-50 to-indigo-50 border-purple-100'
+                    : isReserved
+                    ? 'bg-gradient-to-r from-sky-50 to-blue-50 border-sky-200'
                     : room.status === 'maintenance'
                     ? 'bg-red-50 border-red-100'
                     : 'bg-emerald-50/60 border-emerald-100'
@@ -295,11 +308,13 @@ export default function RoomGrid() {
                     <span className={`px-2.5 py-1 rounded-full text-[10px] font-black ${
                       isOccupied
                         ? 'bg-purple-700 text-white shadow-2xs'
+                        : isReserved
+                        ? 'bg-sky-600 text-white shadow-2xs'
                         : room.status === 'maintenance'
                         ? 'bg-red-600 text-white'
                         : 'bg-emerald-600 text-white'
                     }`}>
-                      {isOccupied ? 'เช่าแล้ว' : room.status === 'maintenance' ? 'ปิดซ่อม' : 'ว่าง'}
+                      {isOccupied ? 'เช่าแล้ว' : isReserved ? 'ติดจอง' : room.status === 'maintenance' ? 'ปิดซ่อม' : 'ว่าง'}
                     </span>
 
                     {/* Edit room button */}
@@ -436,11 +451,30 @@ export default function RoomGrid() {
                         </div>
                       </div>
                     </div>
+                  ) : isReserved && reservation ? (
+                    <div className="p-3 rounded-xl bg-sky-50/70 border border-sky-200 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-black text-sky-950 flex items-center gap-1">
+                          <CalendarCheck className="w-4 h-4 text-sky-600 shrink-0" />
+                          <span>ผู้จอง: {reservation.customer_name}</span>
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-sky-600 text-white text-[10px] font-black shrink-0">
+                          มัดจำ ฿{Number(reservation.deposit_amount || 0).toLocaleString()}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-sky-900 flex items-center justify-between gap-2">
+                        <span className="font-mono">โทร. {reservation.phone}</span>
+                        {reservation.expected_move_in_date && (
+                          <span className="font-bold">นัดเข้าอยู่: {formatThaiDate(reservation.expected_move_in_date)}</span>
+                        )}
+                      </div>
+                      {reservation.note && <div className="text-[10px] text-gray-600 truncate">หมายเหตุ: {reservation.note}</div>}
+                    </div>
                   ) : (
                     <div className="py-4 text-center text-gray-400 space-y-1">
                       <div className="text-emerald-600 font-bold text-xs">ห้องเช่าว่างพร้อมให้เช่า</div>
                       <div className="text-[11px] text-gray-500">
-                        ห้องเช่าขนาด {containerSize} • ค่าน้ำ 18 บ. • ค่าไฟ 8 บ.
+                        ห้องเช่าขนาด {containerSize} • ค่าน้ำ {Number(room.water_rate || 18)} บ. • ค่าไฟ {Number(room.elec_rate || 8)} บ.
                       </div>
                     </div>
                   )}
@@ -480,15 +514,53 @@ export default function RoomGrid() {
                         <span>ชำระเงิน</span>
                       </button>
                     </>
-                  ) : (
+                  ) : isReserved && reservation ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setReservationModal({ isOpen: true, room, reservation })}
+                        className="flex-1 min-h-[40px] py-2 px-2.5 bg-white hover:bg-sky-50 text-sky-900 border border-sky-300 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1 cursor-pointer active:scale-95"
+                      >
+                        <CalendarCheck className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                        <span>ดูใบจอง</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setContractModal({ isOpen: true, room, contract: null, autoRenew: false, reservation })}
+                        className="flex-1 min-h-[40px] py-2 px-2.5 bg-purple-700 hover:bg-purple-800 text-white rounded-xl text-xs font-black shadow-sm transition-all flex items-center justify-center gap-1 cursor-pointer active:scale-95"
+                      >
+                        <FileText className="w-3.5 h-3.5 shrink-0" />
+                        <span>ทำสัญญาเข้าอยู่</span>
+                      </button>
+                    </>
+                  ) : contract ? (
                     <button
                       type="button"
-                      onClick={() => setContractModal({ isOpen: true, room, contract: contract || null })}
-                      className="w-full py-2 px-3 bg-purple-700 hover:bg-purple-800 active:scale-95 text-white rounded-xl text-xs font-black shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
+                      onClick={() => setContractModal({ isOpen: true, room, contract, autoRenew: false, reservation: null })}
+                      className="w-full min-h-[40px] py-2 px-3 bg-purple-700 hover:bg-purple-800 active:scale-95 text-white rounded-xl text-xs font-black shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <FileText className="w-4 h-4" />
-                      <span>{contract ? 'ดำเนินการทำสัญญา (รอลงนาม)' : 'ทำสัญญาเช่า (เสียบบัตรประชาชน)'}</span>
+                      <span>ดำเนินการทำสัญญา (รอลงนาม)</span>
                     </button>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setReservationModal({ isOpen: true, room, reservation: null })}
+                        className="min-h-[40px] py-2 px-3 bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-300 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 shrink-0"
+                      >
+                        <CalendarCheck className="w-3.5 h-3.5 text-sky-600" />
+                        <span>จองห้อง</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setContractModal({ isOpen: true, room, contract: null, autoRenew: false, reservation: null })}
+                        className="flex-1 min-h-[40px] py-2 px-3 bg-purple-700 hover:bg-purple-800 active:scale-95 text-white rounded-xl text-xs font-black shadow-md transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <FileText className="w-4 h-4 shrink-0" />
+                        <span>ทำสัญญาเช่า</span>
+                      </button>
+                    </>
                   )}
                 </div>
               </div>
@@ -500,10 +572,21 @@ export default function RoomGrid() {
       {/* Modals */}
       <RoomContractModal
         isOpen={contractModal.isOpen}
-        onClose={() => setContractModal({ isOpen: false, room: null, contract: null, autoRenew: false })}
+        onClose={() => setContractModal({ isOpen: false, room: null, contract: null, autoRenew: false, reservation: null })}
         room={contractModal.room}
         existingContract={contractModal.contract}
         autoRenew={contractModal.autoRenew}
+        reservation={contractModal.reservation}
+      />
+
+      <RoomReservationModal
+        isOpen={reservationModal.isOpen}
+        onClose={() => setReservationModal({ isOpen: false, room: null, reservation: null })}
+        room={reservationModal.room}
+        existingReservation={reservationModal.reservation}
+        onConvertToContract={(resvRoom, resv) => {
+          setContractModal({ isOpen: true, room: resvRoom, contract: null, autoRenew: false, reservation: resv });
+        }}
       />
 
       <RoomInvoiceModal

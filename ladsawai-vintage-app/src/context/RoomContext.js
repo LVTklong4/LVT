@@ -3,6 +3,13 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 import { BANK_ACCOUNTS } from '@/config/bankConfig';
+import {
+  fetchLifecycleRoomData,
+  insertRoomPaymentRecord,
+  createRoomReservationRecord,
+  updateRoomReservationStatus,
+  insertMoveOutSettlementRecord
+} from '@/services/room/roomLifecycleService';
 
 const RoomContext = createContext(null);
 
@@ -30,6 +37,9 @@ export function RoomProvider({ children }) {
   const [contracts, setContracts] = useState([]);
   const [meterReadings, setMeterReadings] = useState([]);
   const [invoices, setInvoices] = useState([]);
+  const [roomPayments, setRoomPayments] = useState([]);
+  const [reservations, setReservations] = useState([]);
+  const [moveOutSettlements, setMoveOutSettlements] = useState([]);
   const [contractAlertLogs, setContractAlertLogs] = useState([]);
   const [alertsExpanded, setAlertsExpanded] = useState(true);
   const [loading, setLoading] = useState(true);
@@ -97,12 +107,13 @@ export function RoomProvider({ children }) {
       const meterColsFull = 'id, room_id, contract_id, billing_month, reading_date, prev_water, curr_water, used_water, water_rate, water_amount, prev_elec, curr_elec, used_elec, elec_rate, elec_amount, meter_photo_url, water_photo_url, elec_photo_url, recorded_by, created_at';
       const meterColsFallback = 'id, room_id, contract_id, billing_month, reading_date, prev_water, curr_water, used_water, water_rate, water_amount, prev_elec, curr_elec, used_elec, elec_rate, elec_amount, meter_photo_url, recorded_by, created_at';
 
-      const [roomsRes, contractsRes, metersResInitial, invoicesRes, alertsRes] = await Promise.all([
+      const [roomsRes, contractsRes, metersResInitial, invoicesRes, alertsRes, lifecycleData] = await Promise.all([
         supabase.from('rooms').select('id, room_no, floor, building, container_size, room_type, rent_price, water_rate, elec_rate, status, note, created_at, updated_at').order('room_no', { ascending: true }),
         supabase.from('room_contracts').select('*').order('created_at', { ascending: false }),
         supabase.from('room_meter_readings').select(meterColsFull).order('reading_date', { ascending: false }),
         supabase.from('room_invoices').select('id, invoice_no, room_id, contract_id, billing_month, issue_date, due_date, rent_amount, water_amount, elec_amount, common_fee, other_fees, discount, total_amount, paid_amount, payment_status, payment_method, payment_date, bank_account, note, created_at, updated_at').order('created_at', { ascending: false }),
-        supabase.from('room_contract_alert_logs').select('id, contract_id, room_id, milestone_days, channel, notified_by, note, notified_at').order('notified_at', { ascending: false })
+        supabase.from('room_contract_alert_logs').select('id, contract_id, room_id, milestone_days, channel, notified_by, note, notified_at').order('notified_at', { ascending: false }),
+        fetchLifecycleRoomData()
       ]);
 
       let metersRes = metersResInitial;
@@ -119,6 +130,9 @@ export function RoomProvider({ children }) {
       setContracts(contractsRes.data || []);
       setMeterReadings(metersRes.data || []);
       setInvoices(invoicesRes.data || []);
+      setRoomPayments(lifecycleData?.roomPayments || []);
+      setReservations(lifecycleData?.reservations || []);
+      setMoveOutSettlements(lifecycleData?.moveOutSettlements || []);
       setContractAlertLogs(!alertsRes.error && alertsRes.data ? alertsRes.data : []);
     } catch (err) {
       console.error('Error fetching room PMS data:', err);
@@ -315,6 +329,18 @@ export function RoomProvider({ children }) {
           .eq('id', contractData.renew_from_contract_id);
       } catch (e) {
         console.warn('Could not mark previous contract renewed:', e.message);
+      }
+    }
+
+    // If converting from a reservation, mark reservation as 'converted'
+    if (contractData.reservation_id) {
+      try {
+        await updateRoomReservationStatus(contractData.reservation_id, 'converted');
+        setReservations(prev =>
+          prev.map(r => (r.id === contractData.reservation_id ? { ...r, status: 'converted' } : r))
+        );
+      } catch (e) {
+        console.warn('Could not mark reservation converted:', e.message);
       }
     }
 
@@ -603,20 +629,23 @@ export function RoomProvider({ children }) {
       updated_at: new Date().toISOString()
     };
 
+    let insertedPayment = null;
     try {
       const { error } = await supabase.from('room_invoices').update(updatePayload).eq('id', invoiceId);
       if (error) throw error;
       if (addAmt > 0) {
-        const { error: payErr } = await supabase.from('room_payments').insert([{
+        insertedPayment = await insertRoomPaymentRecord({
           invoice_id: invoiceId,
+          contract_id: existingInv?.contract_id || null,
           room_id: existingInv?.room_id || null,
           amount: addAmt,
           payment_method: updatePayload.payment_method,
           payment_date: updatePayload.payment_date,
+          payment_type: 'monthly_rent',
           slip_url: updatePayload.slip_url,
-          note: updatePayload.note
-        }]);
-        if (payErr) throw payErr;
+          note: updatePayload.note,
+          recorded_by: paymentData.recorded_by || 'Admin'
+        });
       }
     } catch (e) {
       console.warn('Error saving room payment:', e.message);
@@ -628,8 +657,93 @@ export function RoomProvider({ children }) {
       setLocal(STORAGE_KEYS.INVOICES, next);
       return next;
     });
+    if (insertedPayment) {
+      setRoomPayments(prev => [insertedPayment, ...prev]);
+    }
 
+    return { success: true, payment: insertedPayment };
+  };
+
+  // --- Move-in / Direct Room Payment Action ---
+  const recordRoomPayment = async (paymentPayload) => {
+    const saved = await insertRoomPaymentRecord(paymentPayload);
+    setRoomPayments(prev => [saved, ...prev]);
+    return { success: true, payment: saved };
+  };
+
+  // --- Room Reservation Actions ---
+  const createReservation = async (resvData) => {
+    const saved = await createRoomReservationRecord(resvData);
+    await updateRoom(resvData.room_id, { status: 'reserved' });
+
+    let payment = null;
+    const depositAmt = parseFloat(resvData.deposit_amount) || 0;
+    if (depositAmt > 0) {
+      try {
+        payment = await insertRoomPaymentRecord({
+          invoice_id: null,
+          contract_id: null,
+          room_id: resvData.room_id,
+          amount: depositAmt,
+          payment_method: resvData.payment_method || 'transfer_scb',
+          payment_date: resvData.booking_date ? `${resvData.booking_date}T12:00:00` : new Date().toISOString(),
+          payment_type: 'booking_deposit',
+          slip_url: resvData.slip_url || null,
+          note: `มัดจำจองห้อง ${resvData.room_no} (${resvData.customer_name})`,
+          recorded_by: resvData.created_by || 'Admin'
+        });
+        setRoomPayments(prev => [payment, ...prev]);
+      } catch (err) {
+        console.warn('Reservation created, payment log skipped:', err.message);
+      }
+    }
+
+    setReservations(prev => [saved, ...prev]);
+    return { success: true, reservation: saved, payment };
+  };
+
+  const cancelReservation = async (reservationId, roomId) => {
+    await updateRoomReservationStatus(reservationId, 'cancelled');
+    setReservations(prev =>
+      prev.map(r => (r.id === reservationId ? { ...r, status: 'cancelled' } : r))
+    );
+    const room = rooms.find(r => r.id === roomId);
+    if (room && room.status === 'reserved') {
+      await updateRoom(roomId, { status: 'available' });
+    }
     return { success: true };
+  };
+
+  // --- Move-Out & Deposit Settlement Action ---
+  const completeMoveOutSettlement = async (settlementData) => {
+    const savedSettlement = await insertMoveOutSettlementRecord(settlementData);
+
+    const netRefund = parseFloat(settlementData.net_refund_amount) || 0;
+    if (netRefund !== 0) {
+      try {
+        const payRec = await insertRoomPaymentRecord({
+          invoice_id: null,
+          contract_id: settlementData.contract_id,
+          room_id: settlementData.room_id,
+          amount: netRefund > 0 ? -Math.abs(netRefund) : Math.abs(netRefund),
+          payment_method: settlementData.refund_method || 'transfer_scb',
+          payment_date: settlementData.move_out_date ? `${settlementData.move_out_date}T12:00:00` : new Date().toISOString(),
+          payment_type: 'deposit_refund',
+          slip_url: null,
+          note: netRefund > 0
+            ? `คืนเงินประกันวันย้ายออก ห้อง ${settlementData.room_no} (${settlementData.tenant_name})`
+            : `เก็บส่วนต่างเพิ่มวันย้ายออก ห้อง ${settlementData.room_no} (${settlementData.tenant_name})`,
+          recorded_by: settlementData.processed_by || 'Admin'
+        });
+        setRoomPayments(prev => [payRec, ...prev]);
+      } catch (err) {
+        console.warn('Move-out settlement saved, refund payment log skipped:', err.message);
+      }
+    }
+
+    await terminateContract(settlementData.contract_id, settlementData.room_id);
+    setMoveOutSettlements(prev => [savedSettlement, ...prev]);
+    return { success: true, settlement: savedSettlement };
   };
 
   return (
@@ -639,6 +753,9 @@ export function RoomProvider({ children }) {
         contracts,
         meterReadings,
         invoices,
+        roomPayments,
+        reservations,
+        moveOutSettlements,
         contractAlertLogs,
         alertsExpanded,
         setAlertsExpanded,
@@ -661,7 +778,11 @@ export function RoomProvider({ children }) {
         showToast,
         confirmInfo,
         showConfirm,
-        markInvoicePaid
+        markInvoicePaid,
+        recordRoomPayment,
+        createReservation,
+        cancelReservation,
+        completeMoveOutSettlement
       }}
     >
       {children}

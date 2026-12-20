@@ -4,6 +4,8 @@ import React, { useMemo, useState } from 'react';
 import { useRoom } from '@/context/RoomContext';
 import RoomBillingManagerModal from './RoomBillingManagerModal';
 import RoomInvoiceModal from './RoomInvoiceModal';
+import RoomFinanceSummaryModal from './RoomFinanceSummaryModal';
+import RoomContractModal from './RoomContractModal';
 import { useAuthAdmin } from '@/context/AuthAdminContext';
 import { BANK_ACCOUNTS } from '@/config/bankConfig';
 import { getExpiringContractsSummary } from '@/services/room/roomContractExpiryService';
@@ -16,7 +18,8 @@ import {
   ShieldCheck,
   CreditCard,
   Building,
-  BellRing
+  BellRing,
+  BarChart3
 } from 'lucide-react';
 
 export default function RoomTopBar({ onOpenAddRoom }) {
@@ -24,7 +27,9 @@ export default function RoomTopBar({ onOpenAddRoom }) {
     fetchAllRoomData, loading, rooms, contracts, contractAlertLogs,
     selectedMonth, setSelectedMonth, setAlertsExpanded, showToast
   } = useRoom();
-  const [showBillingManager, setShowBillingManager] = useState(false);
+  const [billingModalState, setBillingModalState] = useState({ isOpen: false, roomId: null });
+  const [showFinanceSummary, setShowFinanceSummary] = useState(false);
+  const [convertContractModal, setConvertContractModal] = useState({ isOpen: false, room: null, reservation: null });
   const [invoiceModal, setInvoiceModal] = useState({ isOpen: false, invoice: null, room: null, contract: null, reading: null });
   const { adminUser } = useAuthAdmin();
 
@@ -154,11 +159,22 @@ export default function RoomTopBar({ onOpenAddRoom }) {
           {/* Billing & Payment Manager Button */}
           <button
             type="button"
-            onClick={() => setShowBillingManager(true)}
-            className="flex items-center gap-1.5 bg-amber-500 hover:bg-amber-600 text-white font-black text-xs px-3 py-1.5 rounded-lg shadow-sm transition-all cursor-pointer active:scale-95"
+            onClick={() => setBillingModalState({ isOpen: true, roomId: null })}
+            className="min-h-[38px] flex items-center gap-1.5 bg-amber-500 hover:bg-amber-600 text-white font-black text-xs px-3 py-1.5 rounded-lg shadow-sm transition-all cursor-pointer active:scale-95"
           >
             <CreditCard className="w-3.5 h-3.5" />
-            <span>จัดการค่าเช่า & ชำระเงิน</span>
+            <span>ค่าเช่า & ชำระเงิน</span>
+          </button>
+
+          {/* Room Finance Summary & History Button */}
+          <button
+            type="button"
+            onClick={() => setShowFinanceSummary(true)}
+            className="min-h-[38px] flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs px-3 py-1.5 rounded-lg shadow-sm transition-all cursor-pointer active:scale-95"
+          >
+            <BarChart3 className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">สรุปบัญชี & ประวัติ</span>
+            <span className="sm:hidden">สรุปบัญชี</span>
           </button>
 
           {/* Refresh Data */}
@@ -195,11 +211,27 @@ export default function RoomTopBar({ onOpenAddRoom }) {
       </div>
 
       <RoomBillingManagerModal
-        isOpen={showBillingManager}
-        onClose={() => setShowBillingManager(false)}
+        isOpen={billingModalState.isOpen}
+        onClose={() => setBillingModalState({ isOpen: false, roomId: null })}
+        initialRoomId={billingModalState.roomId}
         onOpenInvoice={(invoice, room, contract, reading) => {
           setInvoiceModal({ isOpen: true, invoice, room, contract, reading });
         }}
+      />
+
+      <RoomFinanceSummaryModal
+        isOpen={showFinanceSummary}
+        onClose={() => setShowFinanceSummary(false)}
+        onOpenRoomBilling={(roomId) => setBillingModalState({ isOpen: true, roomId })}
+        onConvertReservation={(room, reservation) => setConvertContractModal({ isOpen: true, room, reservation })}
+      />
+
+      <RoomContractModal
+        isOpen={convertContractModal.isOpen}
+        onClose={() => setConvertContractModal({ isOpen: false, room: null, reservation: null })}
+        room={convertContractModal.room}
+        existingContract={null}
+        reservation={convertContractModal.reservation}
       />
 
       <RoomInvoiceModal
