@@ -11,11 +11,11 @@ export default function RoomManagementPage() {
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
       {/* Dedicated Room PMS Top Bar */}
-      <RoomTopBar onOpenAddRoom={() => setIsAddRoomOpen(true)} />
+      <RoomTopBar />
 
       {/* Main Content Area */}
       <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8">
-        <RoomGrid />
+        <RoomGrid onOpenAddRoom={() => setIsAddRoomOpen(true)} />
       </main>
 
       {/* Footer */}

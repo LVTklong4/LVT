@@ -6,32 +6,26 @@ import RoomBillingManagerModal from './RoomBillingManagerModal';
 import RoomInvoiceModal from './RoomInvoiceModal';
 import RoomFinanceSummaryModal from './RoomFinanceSummaryModal';
 import RoomContractModal from './RoomContractModal';
-import { useAuthAdmin } from '@/context/AuthAdminContext';
-import { BANK_ACCOUNTS } from '@/config/bankConfig';
 import { getExpiringContractsSummary } from '@/services/room/roomContractExpiryService';
 import {
-  Home,
-  PlusCircle,
   RefreshCw,
   Calendar,
   ExternalLink,
-  ShieldCheck,
   CreditCard,
   Building,
   BellRing,
   BarChart3
 } from 'lucide-react';
 
-export default function RoomTopBar({ onOpenAddRoom }) {
+export default function RoomTopBar() {
   const {
-    fetchAllRoomData, loading, rooms, contracts, contractAlertLogs,
+    fetchAllRoomData, loading, rooms, contracts, reservations, contractAlertLogs,
     selectedMonth, setSelectedMonth, setAlertsExpanded, showToast
   } = useRoom();
   const [billingModalState, setBillingModalState] = useState({ isOpen: false, roomId: null });
   const [showFinanceSummary, setShowFinanceSummary] = useState(false);
   const [convertContractModal, setConvertContractModal] = useState({ isOpen: false, room: null, reservation: null });
   const [invoiceModal, setInvoiceModal] = useState({ isOpen: false, invoice: null, room: null, contract: null, reading: null });
-  const { adminUser } = useAuthAdmin();
 
   const expirySummary = useMemo(
     () => getExpiringContractsSummary(rooms, contracts, contractAlertLogs),
@@ -50,7 +44,7 @@ export default function RoomTopBar({ onOpenAddRoom }) {
     }, 60);
   };
 
-  // Generate dynamic Thai month options (-6 months to +12 months, supports 2570+)
+  // Dynamic Thai month selector (-6 to +12 months, supports 2570+)
   const monthOptions = useMemo(() => {
     const thaiMonthNames = [
       'มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน',
@@ -73,52 +67,82 @@ export default function RoomTopBar({ onOpenAddRoom }) {
     return opts;
   }, [selectedMonth]);
 
-  const occupiedCount = rooms.filter(r => r.status === 'occupied').length;
-  const availableCount = rooms.filter(r => r.status === 'available').length;
+  // Unified room status counts (matches RoomGrid exactly)
+  const { occupiedCount, reservedCount, availableCount } = useMemo(() => {
+    let occ = 0;
+    let resv = 0;
+    let avail = 0;
+    (rooms || []).forEach((r) => {
+      const hasActiveContract = (contracts || []).some(
+        (c) => (c.room_id === r.id || c.room_no === r.room_no) && c.status === 'active'
+      );
+      const hasReservation = !hasActiveContract && (reservations || []).some(
+        (rv) => (rv.room_id === r.id || rv.room_no === r.room_no) && rv.status === 'reserved'
+      );
+      if (r.status === 'occupied' || hasActiveContract) occ++;
+      else if (r.status === 'reserved' || hasReservation) resv++;
+      else if (r.status !== 'maintenance') avail++;
+    });
+    return { occupiedCount: occ, reservedCount: resv, availableCount: avail };
+  }, [rooms, contracts, reservations]);
 
   return (
-    <header className="bg-gradient-to-r from-purple-950 via-purple-900 to-indigo-950 text-white shadow-lg border-b border-purple-800/50 sticky top-0 z-30">
-      <div className="max-w-7xl mx-auto px-4 py-3 sm:px-6 flex flex-col md:flex-row md:items-center justify-between gap-3">
-        {/* Brand & Portal Title */}
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-purple-700/80 border border-purple-400/30 flex items-center justify-center shadow-inner text-amber-300">
-            <Building className="w-6 h-6" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="font-extrabold text-base sm:text-lg tracking-tight text-white flex items-center gap-2">
-                ระบบจัดการห้องเช่า
-                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-purple-800 text-purple-200 border border-purple-600/40">
+    <header className="bg-gradient-to-r from-purple-950 via-purple-900 to-indigo-950 text-white shadow-md border-b border-purple-800/50 sticky top-0 z-30">
+      <div className="max-w-7xl mx-auto px-4 py-2.5 sm:px-6 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+        {/* Brand & Compact Status (Single-line, never wraps awkwardly) */}
+        <div className="flex items-center justify-between gap-3 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-amber-300 shrink-0">
+              <Building className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h1 className="font-extrabold text-base sm:text-lg tracking-tight text-white whitespace-nowrap">
+                  ระบบจัดการห้องเช่า
+                </h1>
+                <span className="hidden sm:inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/10 text-purple-100 border border-white/15 whitespace-nowrap">
                   ตลาดนัดลาดสวายวินเทจ
                 </span>
-              </h1>
+              </div>
+              <div className="text-[11px] text-purple-200 flex items-center gap-1.5 whitespace-nowrap">
+                <span className="text-emerald-300 font-semibold">เช่าแล้ว {occupiedCount}/{rooms.length} ห้อง</span>
+                {reservedCount > 0 && (
+                  <>
+                    <span>·</span>
+                    <span className="text-sky-300 font-semibold">ติดจอง {reservedCount}</span>
+                  </>
+                )}
+                <span>·</span>
+                <span className="text-purple-200">ว่าง {availableCount}</span>
+              </div>
             </div>
-            <div className="text-[11px] text-purple-200 flex items-center gap-2 mt-0.5">
-              <span>เลขที่ 52/34 หมู่ 5 ต.ลาดสวาย</span>
-              <span>•</span>
-              <span className="text-emerald-300 font-medium">มีผู้เช่า {occupiedCount}/{rooms.length} ห้อง</span>
-              {availableCount > 0 && (
-                <span className="text-amber-300 font-medium">(ว่าง {availableCount} ห้อง)</span>
-              )}
-            </div>
+          </div>
+
+          {/* Mobile quick refresh + market link */}
+          <div className="flex lg:hidden items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={fetchAllRoomData}
+              disabled={loading}
+              className="p-2 rounded-lg bg-white/10 hover:bg-white/20 text-purple-100 cursor-pointer"
+              title="รีเฟรชข้อมูล"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-amber-300' : ''}`} />
+            </button>
+            <a
+              href="/"
+              className="px-2.5 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-purple-100 text-xs font-semibold flex items-center gap-1 whitespace-nowrap"
+            >
+              <span>ตลาด</span>
+              <ExternalLink className="w-3 h-3" />
+            </a>
           </div>
         </div>
 
-        {/* Bank Account Callout Banner (SCB Dedicated) */}
-        <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-purple-900/90 border border-purple-700 text-xs shadow-inner">
-          <CreditCard className="w-4 h-4 text-purple-300 shrink-0" />
-          <div className="text-left">
-            <div className="text-[10px] text-purple-300 font-medium leading-none">บัญชีรับโอนห้องเช่า:</div>
-            <div className="font-bold text-amber-200 text-xs mt-0.5 tracking-wide">
-              {BANK_ACCOUNTS.ROOM.bankName} {BANK_ACCOUNTS.ROOM.accountNumber} ({BANK_ACCOUNTS.ROOM.accountName})
-            </div>
-          </div>
-        </div>
-
-        {/* Actions & Filters */}
-        <div className="flex items-center gap-2 flex-wrap justify-between md:justify-end">
+        {/* Clean Single-Row Action Strip */}
+        <div className="flex items-center gap-2 overflow-x-auto pb-0.5 lg:pb-0 lg:overflow-visible shrink-0">
           {/* Global Billing Month Selector */}
-          <div className="flex items-center gap-1.5 bg-purple-900/90 border border-purple-700 rounded-lg px-2 py-1 min-h-[38px]">
+          <div className="flex items-center gap-1.5 bg-white/10 hover:bg-white/15 border border-white/20 rounded-lg px-2.5 min-h-[38px] shrink-0">
             <Calendar className="w-3.5 h-3.5 text-amber-300 shrink-0" />
             <select
               aria-label="เลือกรอบเดือน"
@@ -134,21 +158,24 @@ export default function RoomTopBar({ onOpenAddRoom }) {
             </select>
           </div>
 
-          {/* Contract Expiry Alert Bell Button */}
+          {/* Compact Alert Bell (Expands badge only when expiring > 0) */}
           <button
             type="button"
             onClick={handleJumpToAlerts}
-            title="แจ้งเตือนสัญญาใกล้หมดอายุ (90/60/30/20/15/7 วัน)"
-            className={`relative min-h-[38px] px-2.5 py-1.5 rounded-lg border text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 ${
+            title={
+              expirySummary.alerts.length > 0
+                ? `สัญญาใกล้หมดอายุ ${expirySummary.alerts.length} ห้อง`
+                : 'สถานะสัญญาเช่าปกติ (ไม่มีห้องใกล้หมดใน 90 วัน)'
+            }
+            className={`min-h-[38px] rounded-lg border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-95 shrink-0 ${
               expirySummary.alerts.length > 0
                 ? expirySummary.urgentCount > 0
-                  ? 'bg-red-600 hover:bg-red-700 border-red-400 text-white shadow-sm'
-                  : 'bg-amber-500/90 hover:bg-amber-500 border-amber-300 text-white shadow-sm'
-                : 'bg-purple-900/80 hover:bg-purple-800 border-purple-700 text-purple-200'
+                  ? 'px-2.5 bg-red-600 hover:bg-red-700 border-red-400 text-white shadow-sm'
+                  : 'px-2.5 bg-amber-500 hover:bg-amber-600 border-amber-300 text-white shadow-sm'
+                : 'w-[38px] bg-white/10 hover:bg-white/20 border-white/20 text-purple-200 hover:text-white'
             }`}
           >
             <BellRing className={`w-4 h-4 ${expirySummary.urgentCount > 0 ? 'animate-bounce' : ''}`} />
-            <span className="hidden sm:inline">สัญญาใกล้หมด</span>
             {expirySummary.alerts.length > 0 && (
               <span className="px-1.5 py-0.5 rounded-full bg-white text-red-700 font-black text-[10px] leading-none">
                 {expirySummary.alerts.length.toLocaleString()}
@@ -156,52 +183,40 @@ export default function RoomTopBar({ onOpenAddRoom }) {
             )}
           </button>
 
-          {/* Billing & Payment Manager Button */}
+          {/* Primary Action: Billing & Payment Manager */}
           <button
             type="button"
             onClick={() => setBillingModalState({ isOpen: true, roomId: null })}
-            className="min-h-[38px] flex items-center gap-1.5 bg-amber-500 hover:bg-amber-600 text-white font-black text-xs px-3 py-1.5 rounded-lg shadow-sm transition-all cursor-pointer active:scale-95"
+            className="min-h-[38px] px-3.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-black text-xs flex items-center gap-1.5 shadow-sm transition-all cursor-pointer active:scale-95 whitespace-nowrap shrink-0"
           >
-            <CreditCard className="w-3.5 h-3.5" />
-            <span>ค่าเช่า & ชำระเงิน</span>
+            <CreditCard className="w-3.5 h-3.5 shrink-0" />
+            <span>ค่าเช่า &amp; ชำระเงิน</span>
           </button>
 
-          {/* Room Finance Summary & History Button */}
+          {/* Secondary Action: Room Finance Summary & History */}
           <button
             type="button"
             onClick={() => setShowFinanceSummary(true)}
-            className="min-h-[38px] flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs px-3 py-1.5 rounded-lg shadow-sm transition-all cursor-pointer active:scale-95"
+            className="min-h-[38px] px-3 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-white font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 whitespace-nowrap shrink-0"
           >
-            <BarChart3 className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">สรุปบัญชี & ประวัติ</span>
-            <span className="sm:hidden">สรุปบัญชี</span>
+            <BarChart3 className="w-3.5 h-3.5 text-purple-200 shrink-0" />
+            <span>สรุปบัญชี</span>
           </button>
 
-          {/* Refresh Data */}
+          {/* Desktop Refresh & Market Portal Link */}
           <button
             type="button"
             onClick={fetchAllRoomData}
             disabled={loading}
-            className="p-1.5 rounded-lg bg-purple-900/80 hover:bg-purple-800 border border-purple-700 text-purple-200 hover:text-white transition-all cursor-pointer active:scale-95"
+            className="hidden lg:flex w-[38px] h-[38px] items-center justify-center rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-purple-200 hover:text-white transition-all cursor-pointer active:scale-95 shrink-0"
             title="รีเฟรชข้อมูล"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-amber-300' : ''}`} />
           </button>
 
-          {/* Add Room Button */}
-          <button
-            type="button"
-            onClick={onOpenAddRoom}
-            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-md transition-all active:scale-95 cursor-pointer"
-          >
-            <PlusCircle className="w-4 h-4" />
-            <span>เพิ่มห้องเช่า</span>
-          </button>
-
-          {/* Link back to Main Market Portal */}
           <a
             href="/"
-            className="px-2.5 py-1.5 rounded-lg bg-purple-950/90 hover:bg-black/40 border border-purple-700/60 text-purple-300 hover:text-white text-xs font-semibold flex items-center gap-1 transition-all"
+            className="hidden lg:flex min-h-[38px] px-3 items-center gap-1 rounded-lg bg-black/25 hover:bg-black/40 border border-white/15 text-purple-200 hover:text-white text-xs font-semibold transition-all whitespace-nowrap shrink-0"
             title="กลับไปยังระบบผังตลาด"
           >
             <span>ระบบตลาด</span>
