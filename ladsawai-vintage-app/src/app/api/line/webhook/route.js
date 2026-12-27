@@ -12,7 +12,9 @@ import {
 } from '@/services/line/lineService';
 import {
   getLineLiffId,
-  isLineSelfServiceEnabled
+  isLineSelfServiceEnabled,
+  isLineTestMode,
+  isLineTestUser
 } from '@/services/line/lineAuthService';
 import { fetchUnifiedCustomerPortfolio } from '@/services/line/lineCustomerDataService';
 import {
@@ -50,6 +52,12 @@ export async function POST(req) {
       // Skip dummy events from LINE Webhook verification tool
       if (!replyToken || replyToken === '00000000000000000000000000000000') continue;
 
+      // STRICT TEST-MODE SILENCE: While LINE_TEST_MODE=true, do NOT reply to ANY real customer!
+      // Only accounts listed in LINE_TEST_USER_IDS receive bot replies.
+      if (isLineTestMode() && !isLineTestUser(userId)) {
+        continue;
+      }
+
       const newFlowEnabled = isLineSelfServiceEnabled(userId);
 
       // Handle Follow / Unblock
@@ -71,20 +79,16 @@ export async function POST(req) {
         const lower = text.toLowerCase();
 
         const isCheckBalance =
-          text.includes('เช็คยอด') ||
-          text.includes('ยอดเงิน') ||
-          text.includes('ค่าเช่า') ||
-          text.includes('ยอดค้าง') ||
-          text.includes('สัญญา') ||
-          text.includes('บิล') ||
-          text.includes('ห้องเช่า') ||
-          text.includes('ฝากของ') ||
+          text === 'เช็คยอด' ||
+          text === 'เช็คยอดล็อค' ||
+          text === 'เช็คยอดค้าง' ||
+          text === 'เช็คยอดค่าเช่า' ||
           lower === 'check';
 
         const isRegister =
-          text.includes('ลงทะเบียน') ||
-          text.includes('ผูกบัญชี') ||
-          text.includes('สมัคร');
+          text === 'ลงทะเบียน' ||
+          text === 'ผูกบัญชี' ||
+          text === 'ผูกเบอร์';
 
         if (isRegister) {
           if (!supabaseAdmin) {

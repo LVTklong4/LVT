@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { formatBookingMonth, monthNamesFull } from '@/utils/thaiDateHelper';
+import { isLineTestMode, isLineTestUser } from './lineAuthService';
 
 const LINE_API_URL = 'https://api.line.me/v2/bot';
 
@@ -59,6 +60,12 @@ export async function replyLineMessage(replyToken, messages) {
 export async function pushLineMessage(toUserId, messages) {
   const token = process.env.LINE_CHANNEL_ACCESS_TOKEN;
   if (!token || !toUserId) return { success: false, error: 'Missing token or toUserId' };
+
+  // Global Test-Mode Hard Gate: never push messages to non-test users while LINE_TEST_MODE=true
+  if (isLineTestMode() && !isLineTestUser(toUserId)) {
+    console.info('[LINE Push Blocked] Skipped push to non-test user while LINE_TEST_MODE=true');
+    return { success: false, blockedByTestMode: true, error: 'Blocked by LINE_TEST_MODE' };
+  }
 
   const messageList = Array.isArray(messages) ? messages : [messages];
 
