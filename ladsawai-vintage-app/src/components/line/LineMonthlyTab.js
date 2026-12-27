@@ -1,7 +1,14 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Store, Copy, Check, Calendar, CreditCard, ChevronDown, History } from 'lucide-react';
+import { Copy, Check, Calendar, CreditCard, ChevronDown, History } from 'lucide-react';
+
+const DAY_LABEL_STYLES = {
+  3: 'bg-[#E9F4ED] text-[#1D5C3B] border-[#1D5C3B]/30',
+  5: 'bg-[#EBF4FA] text-[#1E4E79] border-[#1E4E79]/30',
+  6: 'bg-[#F3ECFA] text-[#4C1D70] border-[#4C1D70]/30',
+  0: 'bg-[#FCECE9] text-[#B93824] border-[#B93824]/30'
+};
 
 function fmtMoney(v) {
   return Number(v || 0).toLocaleString('th-TH', {
@@ -84,6 +91,8 @@ export default function LineMonthlyTab({ monthly = [], onComingSoon }) {
         const isExpanded = Boolean(expandedIds[item.id]);
         const isSettled = item.remaining <= 0;
         const payments = item.payments || [];
+        const dayStalls = Array.isArray(item.dayStalls) ? item.dayStalls : [];
+        const hasMultiStallDay = dayStalls.some(d => String(d.stallsText || '').includes(','));
 
         return (
           <article key={item.id} className="lvt-ticket-card">
@@ -92,24 +101,39 @@ export default function LineMonthlyTab({ monthly = [], onComingSoon }) {
               type="button"
               onClick={() => toggleCard(item.id)}
               aria-expanded={isExpanded}
-              className="w-full text-left px-4 py-3.5 bg-gradient-to-b from-[#FFFDF7] to-[#FAF4E8] flex items-center justify-between gap-2.5 cursor-pointer active:bg-[#F4EBD9] transition-colors"
+              className="w-full text-left px-3.5 py-3 bg-gradient-to-b from-[#FFFDF7] to-[#FAF4E8] flex items-start justify-between gap-2.5 cursor-pointer active:bg-[#F4EBD9] transition-colors"
             >
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-11 h-11 rounded-xl bg-[#3A2214] border-2 border-[#C89B4B] text-[#F7E3B5] flex items-center justify-center shrink-0">
-                  <Store className="w-5 h-5" />
-                </div>
-                <div className="min-w-0">
-                  <div className="text-[17px] font-bold text-[#2A190E] leading-tight truncate">
+              <div className="min-w-0 flex-1">
+                {dayStalls.length > 0 ? (
+                  <div className="flex items-center gap-1 flex-nowrap overflow-hidden">
+                    {dayStalls.map((ds, idx) => (
+                      <React.Fragment key={ds.dayNum}>
+                        {idx > 0 && (
+                          <span className="text-[#C7B293] text-[11px] font-bold shrink-0 select-none">|</span>
+                        )}
+                        <span
+                          className={`inline-flex items-center px-1.5 py-0.5 rounded-md border text-[11.5px] font-extrabold tabular-nums leading-tight min-w-0 truncate ${
+                            DAY_LABEL_STYLES[ds.dayNum] || 'bg-[#F4EDE0] text-[#2A190E] border-[#C7B293]'
+                          }`}
+                          title={`${ds.shortLabel} ${ds.stallsText}`}
+                        >
+                          <span className="truncate">{ds.shortLabel} {ds.stallsText}</span>
+                        </span>
+                      </React.Fragment>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-[16px] font-bold text-[#2A190E] leading-tight truncate">
                     ล็อค {item.stalls}
                   </div>
-                  <div className="text-xs font-medium text-[#6B5747] mt-0.5 truncate">
-                    {item.product || 'ทั่วไป'}
-                  </div>
+                )}
+                <div className="text-xs font-semibold text-[#6B5747] mt-1 truncate">
+                  {item.product || 'ทั่วไป'}
                 </div>
               </div>
 
               <div className="flex flex-col items-end gap-1.5 shrink-0">
-                <span className="bg-[#F7E3B5] border border-[#8A5A2B] text-[#5C3813] text-[12px] font-bold px-2.5 py-0.5 rounded-full whitespace-nowrap">
+                <span className="bg-[#F7E3B5] border border-[#8A5A2B] text-[#5C3813] text-[11.5px] font-bold px-2.5 py-0.5 rounded-full whitespace-nowrap">
                   {item.bookingMonth}
                 </span>
                 <div className="flex items-center gap-1.5">
@@ -123,7 +147,7 @@ export default function LineMonthlyTab({ monthly = [], onComingSoon }) {
                     )
                   )}
                   <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-[#6B5747]">
-                    <span>{isExpanded ? 'ซ่อน' : 'ดูรายละเอียด'}</span>
+                    <span>{isExpanded ? 'ซ่อน' : 'ดูเพิ่ม'}</span>
                     <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
                   </span>
                 </div>
@@ -137,6 +161,17 @@ export default function LineMonthlyTab({ monthly = [], onComingSoon }) {
                 <div className="lvt-ticket-perforation" aria-hidden="true">
                   <div className="lvt-ticket-dashed" />
                 </div>
+
+                {/* Full Per-Day Stall List when any day has multiple stalls */}
+                {hasMultiStallDay && (
+                  <div className="mx-3.5 mb-2.5 px-3 py-2 rounded-[10px] bg-[#FAF4E8] border border-[#DDD0B8] flex flex-wrap gap-x-3 gap-y-1 text-xs">
+                    {dayStalls.map((ds) => (
+                      <span key={ds.dayNum} className="font-bold text-[#2A190E] tabular-nums">
+                        <span className="text-[#6B5747]">{ds.shortLabel}</span> {ds.stallsText}
+                      </span>
+                    ))}
+                  </div>
+                )}
 
                 {/* 3-Column Financial Ledger Grid */}
                 <div className="grid grid-cols-3 mx-3.5 mt-1 mb-3 border-[1.5px] border-[#D8C9B0] rounded-xl bg-[#FCF9F2] overflow-hidden">
@@ -214,34 +249,37 @@ export default function LineMonthlyTab({ monthly = [], onComingSoon }) {
                   </div>
                 )}
 
-                {/* Payment History Ledger for This Month */}
+                {/* Payment History Ledger (3 Fixed Columns) */}
                 <div className="mx-3.5 mb-3 rounded-[10px] border-[1.5px] border-[#DDD0B8] bg-[#FCF9F2] overflow-hidden">
                   <div className="px-3 py-2 bg-[#F4EDE0] border-b border-[#DDD0B8] flex items-center justify-between text-xs font-bold text-[#4A3222]">
                     <span className="inline-flex items-center gap-1.5">
                       <History className="w-3.5 h-3.5 text-[#8A5A2B]" />
-                      ประวัติการชำระรอบนี้
+                      ประวัติการชำระเงิน
                     </span>
                     <span className="text-[11px] text-[#6B5747]">{payments.length} รายการ</span>
                   </div>
 
                   {payments.length === 0 ? (
                     <div className="px-3 py-2.5 text-xs text-[#8C7866] text-center font-medium">
-                      ยังไม่มีประวัติการชำระในรอบเดือนนี้
+                      ยังไม่มีประวัติการชำระเงินในรอบเดือนนี้
                     </div>
                   ) : (
                     <div className="divide-y divide-[#E9DFCE]">
                       {payments.map((p) => (
-                        <div key={p.id} className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="font-bold text-[#2A190E] tabular-nums whitespace-nowrap">
-                              {fmtThaiPayDate(p.paidAt || p.date)}
-                            </span>
-                            <span className="px-2 py-0.5 rounded-md bg-[#F4EDE0] border border-[#DDD0B8] text-[10.5px] font-semibold text-[#5C3813] truncate">
+                        <div
+                          key={p.id}
+                          className="grid grid-cols-[1fr_88px_1fr] items-center px-3 py-2 text-xs gap-2"
+                        >
+                          <span className="font-bold text-[#2A190E] tabular-nums whitespace-nowrap text-left">
+                            {fmtThaiPayDate(p.paidAt || p.date)}
+                          </span>
+                          <div className="flex items-center justify-center px-1.5 border-x border-[#E2D6C1] min-w-0">
+                            <span className="px-2 py-0.5 rounded-md bg-[#F4EDE0] text-[11px] font-semibold text-[#5C3813] truncate">
                               {p.method}
                             </span>
                           </div>
-                          <span className="font-bold text-[#1D5C3B] tabular-nums shrink-0">
-                            +{fmtMoney(p.amount)} บ.
+                          <span className="font-bold text-[#1D5C3B] tabular-nums whitespace-nowrap text-right">
+                            {fmtMoney(p.amount)} บ.
                           </span>
                         </div>
                       ))}

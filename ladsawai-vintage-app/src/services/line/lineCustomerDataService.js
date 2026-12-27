@@ -40,6 +40,63 @@ function phonesMatch(rawPhone, cleanTarget) {
   return normalizeThaiPhoneNumber(rawPhone) === cleanTarget;
 }
 
+const DAY_ORDER = [
+  { num: 3, shortLabel: 'พ.' },
+  { num: 5, shortLabel: 'ศ.' },
+  { num: 6, shortLabel: 'ส.' },
+  { num: 0, shortLabel: 'อา.' }
+];
+
+function extractMonthlyDayStalls(contract) {
+  const byDay = { 3: [], 5: [], 6: [], 0: [] };
+  const add = (dNum, name) => {
+    const clean = cleanStallName(name);
+    if (!clean || !byDay[dNum]) return;
+    if (!byDay[dNum].includes(clean)) byDay[dNum].push(clean);
+  };
+
+  let parsed = null;
+  if (contract?.stall_details) {
+    try {
+      parsed = typeof contract.stall_details === 'string'
+        ? JSON.parse(contract.stall_details)
+        : contract.stall_details;
+    } catch (e) {}
+  }
+
+  if (Array.isArray(parsed) && parsed.length > 0) {
+    parsed.forEach(s => {
+      const sName = s?.name || s?.stall_name || '';
+      const days = Array.isArray(s?.days) ? s.days : [];
+      days.forEach(d => {
+        const n = Number(d);
+        if (byDay[n]) add(n, sName);
+      });
+    });
+  }
+
+  const hasAny = DAY_ORDER.some(d => byDay[d.num].length > 0);
+  if (!hasAny) {
+    const fallbackStalls = cleanStallName(contract?.stalls || '')
+      .split(',')
+      .map(s => s.trim())
+      .filter(Boolean);
+    const sel = String(contract?.selected_days || '').toLowerCase();
+    if (sel.includes('wed') || sel.includes('พุธ')) fallbackStalls.forEach(s => add(3, s));
+    if (sel.includes('fri') || sel.includes('ศุกร์')) fallbackStalls.forEach(s => add(5, s));
+    if (sel.includes('sat') || sel.includes('เสาร์')) fallbackStalls.forEach(s => add(6, s));
+    if (sel.includes('sun') || sel.includes('อาทิตย์')) fallbackStalls.forEach(s => add(0, s));
+  }
+
+  return DAY_ORDER
+    .filter(d => byDay[d.num].length > 0)
+    .map(d => ({
+      dayNum: d.num,
+      shortLabel: d.shortLabel,
+      stallsText: byDay[d.num].join(', ')
+    }));
+}
+
 /**
  * Finds customer identity across all 3 business modules (Monthly, Rooms, Storage)
  * using indexed phone suffix filtering on Supabase instead of full-table scans.
@@ -191,6 +248,7 @@ export async function fetchUnifiedCustomerPortfolio(supabaseAdmin, rawPhone, now
         id: c.id,
         bookerName: c.booker_name || '',
         stalls: cleanStallName(c.stalls || '-'),
+        dayStalls: extractMonthlyDayStalls(c),
         product: c.product || '-',
         bookingMonth: formatBookingMonth(c.booking_month),
         monthKey: getBookingMonthKey(c.booking_month),
