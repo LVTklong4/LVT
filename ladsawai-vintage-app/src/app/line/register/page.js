@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import Script from 'next/script';
-import { Store, Phone, CheckCircle2, AlertCircle, Loader2, UserCheck } from 'lucide-react';
+import { Store, Phone, CheckCircle2, AlertCircle, Loader2, UserCheck, RefreshCw } from 'lucide-react';
 import LineCustomerHub from '@/components/line/LineCustomerHub';
 
 export default function LineRegisterPage() {
@@ -10,14 +10,15 @@ export default function LineRegisterPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  const [idToken, setIdToken] = useState('');
+  const [authTokens, setAuthTokens] = useState({ idToken: '', accessToken: '' });
   const [profile, setProfile] = useState(null);
   const [accountState, setAccountState] = useState(null);
   const [phone, setPhone] = useState('');
   const [successData, setSuccessData] = useState(null);
   const [initialTab, setInitialTab] = useState('overview');
+  const initCalledRef = useRef(false);
 
-  const liffId = process.env.NEXT_PUBLIC_LINE_LIFF_ID || '2008895416-VNkDCPju';
+  const liffId = (process.env.NEXT_PUBLIC_LINE_LIFF_ID || '2008895416-VNkDCPju').trim();
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -27,14 +28,17 @@ export default function LineRegisterPage() {
     }
   }, []);
 
-  const loadAccountSession = useCallback(async (token, fallbackProfile = null) => {
+  const loadAccountSession = useCallback(async (tokens, fallbackProfile = null) => {
+    const bearer = tokens?.idToken || tokens?.accessToken || '';
     const res = await fetch('/api/line/me', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`
+        ...(bearer ? { Authorization: `Bearer ${bearer}` } : {})
       },
       body: JSON.stringify({
+        idToken: tokens?.idToken || '',
+        accessToken: tokens?.accessToken || '',
         displayName: fallbackProfile?.displayName || '',
         pictureUrl: fallbackProfile?.pictureUrl || ''
       })
@@ -47,45 +51,74 @@ export default function LineRegisterPage() {
     return data;
   }, []);
 
-  const initLiff = async () => {
+  const initLiff = useCallback(async (forceRetry = false) => {
     if (typeof window === 'undefined' || !window.liff) return;
+    if (initCalledRef.current && !forceRetry) return;
+    initCalledRef.current = true;
+    setLoading(true);
+    setErrorMsg('');
 
     try {
       await window.liff.init({ liffId });
 
       if (!window.liff.isLoggedIn()) {
-        if (!window.liff.isInClient()) {
-          window.liff.login();
-          return;
-        }
+        window.liff.login({ redirectUri: window.location.href });
+        return;
       }
 
-      const [userProfile, token] = await Promise.all([
-        window.liff.getProfile(),
-        Promise.resolve(window.liff.getIDToken())
-      ]);
+      const idToken = window.liff.getIDToken?.() || '';
+      const accessToken = window.liff.getAccessToken?.() || '';
+      let userProfile = null;
+      try {
+        userProfile = await window.liff.getProfile();
+      } catch (profErr) {
+        console.warn('[LIFF getProfile warning]', profErr);
+      }
 
+      const tokens = { idToken, accessToken };
       setProfile(userProfile);
-      setIdToken(token || '');
+      setAuthTokens(tokens);
 
-      if (token) {
-        await loadAccountSession(token, userProfile);
+      if (idToken || accessToken) {
+        await loadAccountSession(tokens, userProfile);
       } else {
-        setErrorMsg('ไม่พบสิทธิ์ยืนยันตัวตน (openid) กรุณาเปิดผ่านแอป LINE ใหม่อีกครั้ง');
+        setErrorMsg('ไม่พบโทเคนยืนยันตัวตนจาก LINE กรุณากด "เข้าสู่ระบบ LINE ใหม่" ด้านล่าง');
       }
     } catch (err) {
       console.error('[LIFF Init Error]', err);
-      setErrorMsg(err.message || 'ไม่สามารถเชื่อมต่อกับระบบ LINE ได้ กรุณาลองเปิดใหม่อีกครั้ง');
+      setErrorMsg(err?.message || 'ไม่สามารถเชื่อมต่อกับระบบ LINE ได้ กรุณาลองเปิดใหม่อีกครั้ง');
     } finally {
       setLoading(false);
+    }
+  }, [liffId, loadAccountSession]);
+
+  // Handle case where LIFF SDK script was already loaded before React attached onLoad
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.liff && !initCalledRef.current) {
+      initLiff();
+    }
+  }, [initLiff]);
+
+  const handleReloginLiff = () => {
+    if (typeof window !== 'undefined' && window.liff) {
+      try {
+        if (window.liff.isLoggedIn()) {
+          window.liff.logout();
+        }
+        window.liff.login({ redirectUri: window.location.href });
+      } catch (e) {
+        window.location.reload();
+      }
+    } else {
+      window.location.reload();
     }
   };
 
   const handleRefresh = async () => {
-    if (!idToken) return;
+    if (!authTokens.idToken && !authTokens.accessToken) return;
     setRefreshing(true);
     try {
-      await loadAccountSession(idToken, profile);
+      await loadAccountSession(authTokens, profile);
     } catch (err) {
       setErrorMsg(err.message || 'รีเฟรชข้อมูลไม่สำเร็จ');
     } finally {
@@ -94,13 +127,16 @@ export default function LineRegisterPage() {
   };
 
   const handleSwitchTestPhone = async (newPhone) => {
+    const bearer = authTokens.idToken || authTokens.accessToken || '';
     const res = await fetch('/api/line/register', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${idToken}`
+        ...(bearer ? { Authorization: `Bearer ${bearer}` } : {})
       },
       body: JSON.stringify({
+        idToken: authTokens.idToken,
+        accessToken: authTokens.accessToken,
         phone: newPhone,
         displayName: profile?.displayName || '',
         pictureUrl: profile?.pictureUrl || '',
@@ -111,13 +147,14 @@ export default function LineRegisterPage() {
     if (!res.ok || !data.success) {
       throw new Error(data.message || data.error || 'สลับเบอร์ทดสอบไม่สำเร็จ');
     }
-    await loadAccountSession(idToken, profile);
+    await loadAccountSession(authTokens, profile);
   };
 
   const handleRegister = async (e) => {
     e.preventDefault();
-    if (!idToken) {
-      setErrorMsg('กรุณาเปิดหน้านี้ผ่านแอป LINE เพื่อยืนยันตัวตน');
+    const bearer = authTokens.idToken || authTokens.accessToken || '';
+    if (!bearer) {
+      handleReloginLiff();
       return;
     }
 
@@ -135,9 +172,11 @@ export default function LineRegisterPage() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`
+          Authorization: `Bearer ${bearer}`
         },
         body: JSON.stringify({
+          idToken: authTokens.idToken,
+          accessToken: authTokens.accessToken,
           phone: clean,
           displayName: profile?.displayName || '',
           pictureUrl: profile?.pictureUrl || ''
@@ -150,7 +189,7 @@ export default function LineRegisterPage() {
       }
 
       if (data.featureEnabled) {
-        await loadAccountSession(idToken, profile);
+        await loadAccountSession(authTokens, profile);
       } else {
         setSuccessData(data);
       }
@@ -170,6 +209,8 @@ export default function LineRegisterPage() {
     }
   };
 
+  const hasToken = Boolean(authTokens.idToken || authTokens.accessToken);
+
   // Show Unified 3-Category Hub for registered users with Phase 2 enabled
   if (!loading && accountState?.registered && accountState?.featureEnabled) {
     return (
@@ -177,7 +218,7 @@ export default function LineRegisterPage() {
         <Script
           src="https://static.line-scdn.net/liff/edge/2/sdk.js"
           strategy="afterInteractive"
-          onLoad={initLiff}
+          onLoad={() => initLiff()}
         />
         <LineCustomerHub
           profile={accountState.profile || profile}
@@ -197,7 +238,7 @@ export default function LineRegisterPage() {
       <Script
         src="https://static.line-scdn.net/liff/edge/2/sdk.js"
         strategy="afterInteractive"
-        onLoad={initLiff}
+        onLoad={() => initLiff()}
       />
 
       <div className="min-h-[100dvh] bg-[#F5EFE6] flex items-center justify-center p-4">
@@ -237,6 +278,28 @@ export default function LineRegisterPage() {
                   className="w-full min-h-[44px] mt-4 py-2.5 bg-[#8B4513] hover:bg-[#5D4037] text-white rounded-xl font-bold text-sm shadow-md transition-all cursor-pointer"
                 >
                   ปิดหน้านี้
+                </button>
+              </div>
+            ) : !hasToken ? (
+              <div className="py-4 flex flex-col items-center text-center gap-3">
+                <div className="w-12 h-12 rounded-full bg-amber-100 text-amber-800 flex items-center justify-center">
+                  <AlertCircle className="w-6 h-6" />
+                </div>
+                <div className="text-sm font-extrabold text-stone-800">
+                  จำเป็นต้องยืนยันตัวตนผ่าน LINE
+                </div>
+                {errorMsg && (
+                  <div className="w-full p-2.5 bg-red-50 border border-red-200 rounded-xl text-red-700 text-xs font-semibold break-words">
+                    {errorMsg}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={handleReloginLiff}
+                  className="w-full min-h-[48px] py-3 bg-[#06C755] hover:bg-[#05b34c] text-white rounded-xl font-extrabold text-sm shadow-md flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <RefreshCw className="w-4 h-4" />
+                  <span>เข้าสู่ระบบ LINE เพื่อดำเนินการต่อ</span>
                 </button>
               </div>
             ) : (
