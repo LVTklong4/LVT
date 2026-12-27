@@ -5,7 +5,7 @@ import { supabase } from '@/lib/supabase';
 import { authFetch } from '@/lib/authFetch';
 import { cleanupExpiredReceipts } from '@/services/storage/receiptCleanupService';
 
-const TXN_LEDGER_COLS = 'id, booking_ref, date, category, description, total_amount, method, note, officer, timestamp, created_at, stall_amt, elec_amt, storage_amt, bill_type';
+const TXN_LEDGER_COLS = 'id, booking_ref, date, category, description, total_amount, method, note, officer, timestamp, created_at, stall_amt, elec_amt, storage_amt, bill_type, closing_id';
 
 async function runTxnSelectWithFallback(buildQuery) {
   const res = await buildQuery(TXN_LEDGER_COLS);
@@ -118,16 +118,25 @@ export function FinanceProvider({ children }) {
   const fetchFinanceData = useCallback(async (filters = {}) => {
     setLoading(true);
     try {
-      // 0. Fetch closed dates
+      // 0. Fetch closed dates strictly from Supabase via server API (fallback to direct query)
       try {
-        const { data: closings } = await supabase.from('daily_closings').select('date, status');
-        if (closings && closings.length > 0) {
-          const cSet = new Set();
-          closings.forEach(c => {
-            if (c.status === 'CLOSED' || c.date) cSet.add(c.date);
-          });
-          setClosedDates(cSet);
+        let closings = null;
+        try {
+          const apiRes = await authFetch('/api/finance/daily-closing');
+          if (apiRes.ok) {
+            const json = await apiRes.json();
+            if (json.success && Array.isArray(json.data)) closings = json.data;
+          }
+        } catch (_) {}
+        if (!closings) {
+          const { data } = await supabase.from('daily_closings').select('date, status');
+          closings = data || [];
         }
+        const cSet = new Set();
+        closings.forEach(c => {
+          if (c.status === 'CLOSED' && c.date) cSet.add(c.date);
+        });
+        setClosedDates(cSet);
       } catch (err) {
         console.warn('Could not fetch daily closings:', err);
       }
@@ -374,20 +383,6 @@ export function FinanceProvider({ children }) {
           }
         }
 
-        // Check localStorage fallback if still not found
-        if (!prevClosing && typeof window !== 'undefined') {
-          const keys = Object.keys(localStorage).filter(k => k.startsWith('daily_closing_'));
-          const validClosings = keys
-            .map(k => {
-              try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; }
-            })
-            .filter(c => c && c.date && c.date < selectedDate)
-            .sort((a, b) => b.date.localeCompare(a.date));
-          if (validClosings.length > 0) {
-            prevClosing = validClosings[0];
-          }
-        }
-
         if (prevClosing) {
           suggestedFloat = parseFloat(prevClosing.float_amount) || 0;
         }
@@ -448,11 +443,11 @@ export function FinanceProvider({ children }) {
       const bookings = bookingsRes.data || [];
       if (!existingClosing) existingClosing = closingRes.data || null;
 
+      // Clear any stale legacy localStorage record so Supabase is the single source of truth
       if (!existingClosing && typeof window !== 'undefined') {
         try {
-          const local = localStorage.getItem(`daily_closing_${selectedDate}`);
-          if (local) existingClosing = JSON.parse(local);
-        } catch (e) {}
+          localStorage.removeItem(`daily_closing_${selectedDate}`);
+        } catch (_) {}
       }
 
       // If selectedDate itself is already closed, cut off shift items at its closed_at timestamp
@@ -861,78 +856,93 @@ export function FinanceProvider({ children }) {
         closed_at: new Date().toISOString()
       };
 
-      // 1. Insert/Update daily_closings table via server API (bypassing RLS) with local fallback
-      let apiSaved = false;
-      try {
-        const res = await authFetch('/api/finance/daily-closing', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ closingObj })
-        });
-        if (res.ok) {
-          const json = await res.json();
-          if (json.success) apiSaved = true;
-        }
-      } catch (apiErr) {
-        console.warn('API daily_closing save fallback to client supabase:', apiErr.message);
+      // Collect transaction IDs to stamp server-side alongside closing save
+      const txnIdsToStamp = [];
+      if (payload.summary?.todayPaymentItems) {
+        payload.summary.todayPaymentItems.forEach(i => { if (i.id && String(i.id).startsWith('TXN')) txnIdsToStamp.push(i.id); });
+      }
+      if (payload.summary?.includePostClosing && payload.summary?.postClosing?.items) {
+        payload.summary.postClosing.items.forEach(i => { if (i.id && String(i.id).startsWith('TXN')) txnIdsToStamp.push(i.id); });
+      }
+      if (payload.summary?.expenseItems) {
+        payload.summary.expenseItems.forEach(i => { if (i.id) txnIdsToStamp.push(i.id); });
+      }
+      if (payload.summary?.adHocIncomeItems) {
+        payload.summary.adHocIncomeItems.forEach(i => { if (i.id) txnIdsToStamp.push(i.id); });
       }
 
-      if (!apiSaved) {
-        const { error } = await supabase.from('daily_closings').upsert([closingObj]).select();
-        if (error) {
-          console.warn('daily_closings table notice (saving local fallback):', error.message);
-        }
+      // 1. Strict persistence to Supabase via server API (NO silent localStorage fallback!)
+      const res = await authFetch('/api/finance/daily-closing', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ closingObj, txnIdsToStamp })
+      });
+      const json = await res.json().catch(() => ({}));
+
+      if (!res.ok || !json?.success) {
+        const errMsg = json?.error || `บันทึกปิดยอดลงฐานข้อมูลไม่สำเร็จ (HTTP ${res.status})`;
+        throw new Error(errMsg);
       }
+
+      const savedClosing = json.data || closingObj;
 
       if (typeof window !== 'undefined') {
-        localStorage.setItem(`daily_closing_${payload.date}`, JSON.stringify(closingObj));
+        // Remove any legacy localStorage mirror and notify listeners
+        try { localStorage.removeItem(`daily_closing_${payload.date}`); } catch (_) {}
         window.dispatchEvent(new CustomEvent('lvt_market_daily_closing_saved', { detail: { date: payload.date } }));
       }
 
-      // 2. Stamp closing_id on closed transactions (gracefully attempts if column exists)
-      try {
-        const txnIdsToStamp = [];
-        if (payload.summary?.todayPaymentItems) {
-          payload.summary.todayPaymentItems.forEach(i => { if (i.id && String(i.id).startsWith('TXN')) txnIdsToStamp.push(i.id); });
-        }
-        if (payload.summary?.includePostClosing && payload.summary?.postClosing?.items) {
-          payload.summary.postClosing.items.forEach(i => { if (i.id && String(i.id).startsWith('TXN')) txnIdsToStamp.push(i.id); });
-        }
-        if (payload.summary?.expenseItems) {
-          payload.summary.expenseItems.forEach(i => { if (i.id) txnIdsToStamp.push(i.id); });
-        }
-        if (payload.summary?.adHocIncomeItems) {
-          payload.summary.adHocIncomeItems.forEach(i => { if (i.id) txnIdsToStamp.push(i.id); });
-        }
-
-        if (txnIdsToStamp.length > 0) {
-          await supabase
-            .from('transactions')
-            .update({ closing_id: closingObj.id })
-            .in('id', Array.from(new Set(txnIdsToStamp)));
-        }
-      } catch (stampErr) {
-        // Safe ignore if closing_id column does not exist yet
-      }
-
-      // 3. Update in-memory closedDates set immediately
+      // 2. Update in-memory closedDates set ONLY after Supabase confirms save
       setClosedDates(prev => {
         const next = new Set(prev);
         next.add(payload.date);
         return next;
       });
 
-      // 4. Non-blocking auto-cleanup of expired temporary receipt images in Storage
+      // 3. Non-blocking auto-cleanup of expired temporary receipt images in Storage
       //    (Deletes daily/off-grid images <= closed date only; preserves future advance tickets,
       //     keeps monthly/storage 90 days and room receipts 365 days; database records stay untouched)
       cleanupExpiredReceipts({ closingDate: payload.date }).catch((cleanupErr) => {
         console.warn('[ReceiptCleanup] Auto-cleanup skipped:', cleanupErr?.message);
       });
 
-      setDailyClosingData(prev => prev ? { ...prev, existingClosing: closingObj } : prev);
-      return { success: true, data: closingObj };
+      setDailyClosingData(prev => prev ? { ...prev, existingClosing: savedClosing } : prev);
+      return { success: true, data: savedClosing };
     } catch (e) {
       console.error('Error saving daily closing:', e);
+      return { success: false, error: e };
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  // UNLOCK / CANCEL Daily Closing (Admin & SuperAdmin only, strictly persisted in Supabase)
+  const unlockDailyClosing = useCallback(async (targetDate) => {
+    if (!targetDate) return { success: false, error: new Error('ไม่พบวันที่ที่ต้องการปลดล็อก') };
+    setLoading(true);
+    try {
+      const res = await authFetch(`/api/finance/daily-closing?date=${encodeURIComponent(targetDate)}`, {
+        method: 'DELETE'
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.error || `ปลดล็อกการปิดยอดไม่สำเร็จ (HTTP ${res.status})`);
+      }
+
+      if (typeof window !== 'undefined') {
+        try { localStorage.removeItem(`daily_closing_${targetDate}`); } catch (_) {}
+        window.dispatchEvent(new CustomEvent('lvt_market_daily_closing_saved', { detail: { date: targetDate, unlocked: true } }));
+      }
+
+      setClosedDates(prev => {
+        const next = new Set(prev);
+        next.delete(targetDate);
+        return next;
+      });
+      setDailyClosingData(prev => prev ? { ...prev, existingClosing: null } : prev);
+      return { success: true, message: json.message };
+    } catch (e) {
+      console.error('Error unlocking daily closing:', e);
       return { success: false, error: e };
     } finally {
       setLoading(false);
@@ -1080,6 +1090,7 @@ export function FinanceProvider({ children }) {
       fetchFinanceData,
       fetchDailySummary,
       saveDailyClosing,
+      unlockDailyClosing,
       addIncome,
       addExpense,
       deleteIncome,

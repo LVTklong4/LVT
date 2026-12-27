@@ -319,16 +319,7 @@ export function BookingProvider({ children }) {
   };
 
   const isLocalMarketClosed = (dateStr) => {
-    if (closedMarketDate === dateStr) return true;
-    if (typeof window === 'undefined') return false;
-    try {
-      const raw = localStorage.getItem(`daily_closing_${dateStr}`);
-      if (!raw) return false;
-      const parsed = JSON.parse(raw);
-      return parsed?.status === 'CLOSED';
-    } catch {
-      return false;
-    }
+    return closedMarketDate === dateStr;
   };
 
   const initDates = () => {
@@ -400,6 +391,11 @@ export function BookingProvider({ children }) {
           const rec = json?.data;
           if (rec && rec.status === 'CLOSED') {
             setClosedMarketDate(todayStr);
+          } else {
+            setClosedMarketDate(null);
+            if (typeof window !== 'undefined') {
+              try { localStorage.removeItem(`daily_closing_${todayStr}`); } catch (_) {}
+            }
           }
         }
       } catch (err) {
@@ -412,7 +408,11 @@ export function BookingProvider({ children }) {
     const handleClosingSaved = (e) => {
       const savedDate = e?.detail?.date;
       if (savedDate === getLocalTodayStr()) {
-        setClosedMarketDate(savedDate);
+        if (e?.detail?.unlocked) {
+          setClosedMarketDate(null);
+        } else {
+          setClosedMarketDate(savedDate);
+        }
       }
     };
 

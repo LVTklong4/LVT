@@ -4,7 +4,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useFinance } from '@/context/FinanceContext';
 import { useAuthAdmin } from '@/context/AuthAdminContext';
 import { isAdminOrAbove } from '@/utils/rolePermissions';
-import { X, Lock, CheckCircle2, AlertTriangle, RefreshCw, DollarSign, Calendar, FileText, Check, ShieldCheck, Wallet, Printer, TrendingUp } from 'lucide-react';
+import { X, Lock, Unlock, CheckCircle2, AlertTriangle, RefreshCw, DollarSign, Calendar, FileText, Check, ShieldCheck, Wallet, Printer, TrendingUp } from 'lucide-react';
 import DailyClosingRemittancePrint from './DailyClosingRemittancePrint';
 import { generateDailyClosingRemittanceHTML, printDailyRemittanceA4 } from '@/services/finance/dailyClosingPrintService';
 
@@ -14,7 +14,7 @@ function parseNum(val) {
 }
 
 export default function DailyClosingModal({ isOpen, onClose, defaultDate }) {
-  const { fetchDailySummary, saveDailyClosing, loading } = useFinance();
+  const { fetchDailySummary, saveDailyClosing, unlockDailyClosing, loading } = useFinance();
   const { adminUser } = useAuthAdmin();
 
   // Admin role check: Only Admin / Super Admin can view and toggle post-closing cash inclusion
@@ -251,9 +251,27 @@ export default function DailyClosingModal({ isOpen, onClose, defaultDate }) {
     const res = await saveDailyClosing(payload);
     if (res.success) {
       setIsSaved(true);
-      alert(`บันทึกปิดยอดประจำวันที่ ${selectedDate} เรียบร้อยแล้ว!`);
+      await loadData(selectedDate);
+      alert(`บันทึกปิดยอดประจำวันที่ ${selectedDate} ลงฐานข้อมูลเรียบร้อยแล้ว!`);
     } else {
-      alert('เกิดข้อผิดพลาดในการบันทึกปิดยอด: ' + (res.error?.message || 'ข้อผิดพลาดระบบ'));
+      alert('ไม่สามารถบันทึกปิดยอดได้: ' + (res.error?.message || 'ข้อผิดพลาดระบบ'));
+    }
+  };
+
+  const handleUnlockClosing = async () => {
+    if (!isAdmin || !selectedDate) return;
+    const confirmed = window.confirm(
+      `ยืนยันปลดล็อก / ยกเลิกการปิดยอดประจำวันที่ ${selectedDate} หรือไม่?\n\nระบบจะลบใบสรุปปิดยอดของวันนี้ออกจากฐานข้อมูล และเปิดให้บันทึกรายการหรือปิดยอดใหม่ได้อีกครั้ง`
+    );
+    if (!confirmed) return;
+
+    const res = await unlockDailyClosing(selectedDate);
+    if (res.success) {
+      setIsSaved(false);
+      await loadData(selectedDate);
+      alert(res.message || `ปลดล็อกการปิดยอดประจำวันที่ ${selectedDate} เรียบร้อยแล้ว`);
+    } else {
+      alert('ไม่สามารถปลดล็อกการปิดยอดได้: ' + (res.error?.message || 'ข้อผิดพลาดระบบ'));
     }
   };
 
@@ -806,12 +824,13 @@ export default function DailyClosingModal({ isOpen, onClose, defaultDate }) {
                     <input 
                       type="number"
                       value={countedCash}
+                      onFocus={(e) => e.target.select()}
                       onChange={(e) => setCountedCash(e.target.value)}
                       placeholder="0.00"
                       min="0"
                       step="any"
                       required
-                      className="p-2 border-2 border-emerald-600 rounded-lg text-xs bg-white font-black text-center text-emerald-900 focus:ring-2 focus:ring-emerald-500 shadow-xs text-sm"
+                      className="p-2 border-2 border-emerald-600 rounded-lg text-base sm:text-sm bg-white font-black text-center text-emerald-900 focus:ring-2 focus:ring-emerald-500 shadow-xs"
                     />
                     <span className="text-[9px] text-gray-500 font-semibold">ยอดรวมจากตารางนับ หรือ พิมพ์แก้ไขตรงนี้</span>
                   </div>
@@ -869,15 +888,29 @@ export default function DailyClosingModal({ isOpen, onClose, defaultDate }) {
                   />
                 </div>
 
-                {/* Submit Action */}
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full py-3 bg-gradient-to-r from-emerald-800 to-teal-800 hover:from-emerald-900 hover:to-teal-900 text-white rounded-xl text-xs font-extrabold shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 mt-1"
-                >
-                  {isSaved ? <CheckCircle2 className="w-4 h-4 text-emerald-300" /> : <Lock className="w-4 h-4 text-emerald-300" />}
-                  <span>{isSaved ? 'อัปเดตบันทึกปิดยอดประจำวัน' : 'ยืนยันบันทึกปิดยอดประจำวัน (Submit Daily Closing)'}</span>
-                </button>
+                {/* Submit & Admin Unlock Actions */}
+                <div className="flex flex-col sm:flex-row gap-2 mt-1">
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="flex-1 min-h-[44px] py-3 px-4 bg-gradient-to-r from-emerald-800 to-teal-800 hover:from-emerald-900 hover:to-teal-900 text-white rounded-xl text-xs font-extrabold shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                  >
+                    {isSaved ? <CheckCircle2 className="w-4 h-4 text-emerald-300" /> : <Lock className="w-4 h-4 text-emerald-300" />}
+                    <span>{isSaved ? 'อัปเดตบันทึกปิดยอดประจำวัน' : 'ยืนยันบันทึกปิดยอดประจำวัน'}</span>
+                  </button>
+
+                  {isSaved && isAdmin && (
+                    <button
+                      type="button"
+                      disabled={loading}
+                      onClick={handleUnlockClosing}
+                      className="min-h-[44px] py-3 px-4 bg-red-50 hover:bg-red-100 text-red-700 border-2 border-red-300 rounded-xl text-xs font-extrabold transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
+                    >
+                      <Unlock className="w-4 h-4" />
+                      <span>ปลดล็อก / ยกเลิกการปิดยอด</span>
+                    </button>
+                  )}
+                </div>
 
               </form>
             </>

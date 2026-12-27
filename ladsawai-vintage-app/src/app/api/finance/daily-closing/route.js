@@ -70,28 +70,119 @@ export async function POST(req) {
     if (auth.error) return auth.error;
 
     const body = await req.json();
-    const { closingObj } = body;
+    const { closingObj, txnIdsToStamp = [] } = body;
 
     if (!closingObj || !closingObj.date) {
       return NextResponse.json({ success: false, error: 'Missing closingObj or date' }, { status: 400 });
     }
 
     const adminClient = getSupabaseAdmin();
-    const client = adminClient || supabase;
+    if (!adminClient) {
+      return NextResponse.json(
+        { success: false, error: 'ระบบฐานข้อมูลฝั่งเซิร์ฟเวอร์ไม่พร้อมใช้งาน กรุณาติดต่อผู้ดูแลระบบ' },
+        { status: 503 }
+      );
+    }
 
-    const { data, error } = await client
+    const { data, error } = await adminClient
       .from('daily_closings')
       .upsert([closingObj], { onConflict: 'date' })
       .select();
 
     if (error) {
       console.error('[Daily Closing Upsert Error]', error);
-      throw error;
+      return NextResponse.json(
+        { success: false, error: `บันทึกปิดยอดไม่สำเร็จ: ${error.message}` },
+        { status: 500 }
+      );
     }
 
-    return NextResponse.json({ success: true, data: data?.[0] || closingObj });
+    const savedRow = data?.[0];
+    if (!savedRow) {
+      return NextResponse.json(
+        { success: false, error: 'ไม่สามารถยืนยันการบันทึกปิดยอดบนฐานข้อมูลได้' },
+        { status: 500 }
+      );
+    }
+
+    // Stamp closing_id on included transactions server-side
+    const uniqueTxnIds = Array.isArray(txnIdsToStamp)
+      ? Array.from(new Set(txnIdsToStamp.filter(Boolean)))
+      : [];
+    if (uniqueTxnIds.length > 0) {
+      const { error: stampErr } = await adminClient
+        .from('transactions')
+        .update({ closing_id: savedRow.id || `CLOSE-${closingObj.date}` })
+        .in('id', uniqueTxnIds);
+      if (stampErr) {
+        console.warn('[Daily Closing Stamp Warning]', stampErr.message);
+      }
+    }
+
+    return NextResponse.json({ success: true, data: savedRow });
   } catch (err) {
     console.error('[Daily Closing POST Exception]', err);
+    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+  }
+}
+
+export async function DELETE(req) {
+  try {
+    const auth = await requireStaffApiAuth(req, { allowedRoles: ['super_admin', 'admin'] });
+    if (auth.error) return auth.error;
+
+    const { searchParams } = new URL(req.url);
+    const date = (searchParams.get('date') || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      return NextResponse.json({ success: false, error: 'รูปแบบวันที่ไม่ถูกต้อง' }, { status: 400 });
+    }
+
+    const adminClient = getSupabaseAdmin();
+    if (!adminClient) {
+      return NextResponse.json(
+        { success: false, error: 'ระบบฐานข้อมูลฝั่งเซิร์ฟเวอร์ไม่พร้อมใช้งาน' },
+        { status: 503 }
+      );
+    }
+
+    const closingId = `CLOSE-${date}`;
+
+    // 1. Clear closing_id from transactions stamped by this closing
+    const { error: unstampErr } = await adminClient
+      .from('transactions')
+      .update({ closing_id: null })
+      .eq('closing_id', closingId);
+    if (unstampErr) {
+      console.warn('[Daily Closing Unstamp Warning]', unstampErr.message);
+    }
+
+    // 2. Delete the closing record from daily_closings
+    const { error: delErr } = await adminClient
+      .from('daily_closings')
+      .delete()
+      .eq('date', date);
+
+    if (delErr) {
+      console.error('[Daily Closing DELETE Error]', delErr);
+      return NextResponse.json(
+        { success: false, error: `ปลดล็อกการปิดยอดไม่สำเร็จ: ${delErr.message}` },
+        { status: 500 }
+      );
+    }
+
+    // 3. Log audit trail
+    await adminClient.from('activity_logs').insert([{
+      id: `ACT-UNLOCK-CLOSE-${Date.now()}`,
+      timestamp: new Date().toISOString(),
+      officer_name: auth.admin?.name || auth.user?.email || 'Admin',
+      officer_role: auth.admin?.role || 'Admin',
+      action_type: 'DAILY_CLOSING_UNLOCKED',
+      details: `ปลดล็อก/ยกเลิกการปิดยอดประจำวันที่ ${date} (${closingId})`
+    }]);
+
+    return NextResponse.json({ success: true, date, message: `ปลดล็อกการปิดยอดประจำวันที่ ${date} เรียบร้อยแล้ว` });
+  } catch (err) {
+    console.error('[Daily Closing DELETE Exception]', err);
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }
 }
