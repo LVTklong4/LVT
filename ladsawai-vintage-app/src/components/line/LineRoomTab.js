@@ -26,7 +26,7 @@ function fmtThaiPayDate(isoOrDate) {
   }
 }
 
-export default function LineRoomTab({ rooms = [], onComingSoon }) {
+export default function LineRoomTab({ rooms = [], onOpenSlip }) {
   const [copiedAcc, setCopiedAcc] = useState(false);
   const [expandedIds, setExpandedIds] = useState(() =>
     rooms.length === 1 && rooms[0]?.contractId ? { [rooms[0].contractId]: true } : {}
@@ -219,14 +219,28 @@ export default function LineRoomTab({ rooms = [], onComingSoon }) {
                     })
                   )}
 
-                  <button
-                    type="button"
-                    onClick={() => onComingSoon?.(`ส่งสลิปค่าเช่าห้อง ${rm.roomNo}`)}
-                    className="lvt-vintage-btn min-h-[48px] py-2 px-3 text-center cursor-pointer flex flex-col items-center justify-center"
-                  >
-                    <span className="text-[13.5px] font-bold text-[#2A190E]">ส่งสลิปค่าเช่าห้องผ่าน LINE</span>
-                    <span className="text-[11px] font-medium text-[#8C7866]">กำลังเปิดใช้งานเร็วๆ นี้</span>
-                  </button>
+                  {rm.invoices.some(inv => inv.remaining > 0) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const unpaidInv = rm.invoices.find(inv => inv.remaining > 0);
+                        if (!unpaidInv) return;
+                        onOpenSlip?.({
+                          targetType: 'room',
+                          targetId: unpaidInv.id,
+                          targetMonth: unpaidInv.billingMonth,
+                          submissionPurpose: 'payment',
+                          title: `ส่งสลิปค่าเช่าห้อง ${rm.roomNo}`,
+                          subtitle: `งวด ${unpaidInv.billingMonth} • คงเหลือ ${fmtMoney(unpaidInv.remaining)} บ.`,
+                          suggestedAmount: unpaidInv.remaining
+                        });
+                      }}
+                      className="min-h-[48px] py-2.5 px-3 rounded-[10px] border-[1.5px] border-[#3B0764] bg-[#4C1D70] text-[#FAF3E3] shadow-[0_2px_0_#2E064F] text-center cursor-pointer flex flex-col items-center justify-center active:translate-y-px"
+                    >
+                      <span className="text-[13.5px] font-bold">ส่งสลิปชำระค่าเช่าห้อง</span>
+                      <span className="text-[10.5px] text-[#E9D5FF]">คัดลอกเลขบัญชีและแนบสลิป</span>
+                    </button>
+                  )}
                 </div>
               </div>
             )}

@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { Package, Calendar, ChevronDown } from 'lucide-react';
 
-export default function LineStorageTab({ storage = [], onComingSoon }) {
+export default function LineStorageTab({ storage = [], onOpenSlip }) {
   const [expandedIds, setExpandedIds] = useState(() =>
     storage.length === 1 && storage[0]?.id ? { [storage[0].id]: true } : {}
   );
@@ -110,11 +110,21 @@ export default function LineStorageTab({ storage = [], onComingSoon }) {
                   )}
                   <button
                     type="button"
-                    onClick={() => onComingSoon?.(`ต่ออายุฝากของ ล็อค ${item.stallName}`)}
-                    className="lvt-vintage-btn min-h-[48px] py-2 px-3 text-center cursor-pointer flex flex-col items-center justify-center"
+                    onClick={() =>
+                      onOpenSlip?.({
+                        targetType: 'storage',
+                        targetId: item.id,
+                        targetMonth: item.endDate || '',
+                        submissionPurpose: 'payment',
+                        title: `ส่งสลิปค่าฝากของ ล็อค ${item.stallName}`,
+                        subtitle: `${item.ownerName || '-'} • ครบกำหนด ${item.endDate || '-'}`,
+                        suggestedAmount: ''
+                      })
+                    }
+                    className="min-h-[48px] py-2.5 px-3 rounded-[10px] border-[1.5px] border-[#5C2A09] bg-[#8A4212] text-[#FAF3E3] shadow-[0_2px_0_#4A2006] text-center cursor-pointer flex flex-col items-center justify-center active:translate-y-px"
                   >
-                    <span className="text-[13.5px] font-bold text-[#2A190E]">ต่ออายุ / ส่งสลิปฝากของผ่าน LINE</span>
-                    <span className="text-[11px] font-medium text-[#8C7866]">กำลังเปิดใช้งานเร็วๆ นี้</span>
+                    <span className="text-[13.5px] font-bold">ส่งสลิปชำระค่าฝากของ</span>
+                    <span className="text-[10.5px] text-[#FDE68A]">คัดลอกเลขบัญชีและแนบสลิป</span>
                   </button>
                 </div>
               </div>

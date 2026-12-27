@@ -5,11 +5,17 @@ import { Store, Home, Package, RefreshCw, FlaskConical, PhoneCall } from 'lucide
 import LineMonthlyTab from './LineMonthlyTab';
 import LineRoomTab from './LineRoomTab';
 import LineStorageTab from './LineStorageTab';
+import LineLeaveModal from './LineLeaveModal';
+import LineNonRenewalModal from './LineNonRenewalModal';
+import LineSlipSubmitModal from './LineSlipSubmitModal';
 import './lineVintageStyles.css';
+
+const SLIP_MODAL_SESSION_KEY = 'lvt_line_open_slip_modal';
 
 export default function LineCustomerHub({
   profile,
   portfolio,
+  authTokens,
   isTestUser = false,
   initialTab = 'overview',
   onRefresh,
@@ -46,7 +52,30 @@ export default function LineCustomerHub({
   const [testPhoneInput, setTestPhoneInput] = useState('');
   const [switchLoading, setSwitchLoading] = useState(false);
   const [switchError, setSwitchError] = useState('');
-  const [soonNotice, setSoonNotice] = useState('');
+  const [leaveContract, setLeaveContract] = useState(null);
+  const [nonRenewalContract, setNonRenewalContract] = useState(null);
+  const [slipModalConfig, setSlipModalConfig] = useState(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const saved = sessionStorage.getItem(SLIP_MODAL_SESSION_KEY);
+      return saved ? JSON.parse(saved) : null;
+    } catch (_) {
+      return null;
+    }
+  });
+
+  const handleOpenSlipModal = (cfg) => {
+    setSlipModalConfig(cfg);
+    try {
+      if (cfg) sessionStorage.setItem(SLIP_MODAL_SESSION_KEY, JSON.stringify(cfg));
+      else sessionStorage.removeItem(SLIP_MODAL_SESSION_KEY);
+    } catch (_) {}
+  };
+
+  const handleCloseSlipModal = () => {
+    setSlipModalConfig(null);
+    try { sessionStorage.removeItem(SLIP_MODAL_SESSION_KEY); } catch (_) {}
+  };
 
   useEffect(() => {
     if (availableTabs.length > 0 && !availableTabs.some(t => t.id === activeTab)) {
@@ -204,13 +233,18 @@ export default function LineCustomerHub({
           ) : (
             <>
               {activeTab === 'monthly' && (
-                <LineMonthlyTab monthly={monthly} onComingSoon={setSoonNotice} />
+                <LineMonthlyTab
+                  monthly={monthly}
+                  onOpenLeave={(c) => setLeaveContract(c)}
+                  onOpenNonRenewal={(c) => setNonRenewalContract(c)}
+                  onOpenSlip={handleOpenSlipModal}
+                />
               )}
               {activeTab === 'room' && (
-                <LineRoomTab rooms={rooms} onComingSoon={setSoonNotice} />
+                <LineRoomTab rooms={rooms} onOpenSlip={handleOpenSlipModal} />
               )}
               {activeTab === 'storage' && (
-                <LineStorageTab storage={storage} onComingSoon={setSoonNotice} />
+                <LineStorageTab storage={storage} onOpenSlip={handleOpenSlipModal} />
               )}
             </>
           )}
@@ -266,30 +300,32 @@ export default function LineCustomerHub({
         </div>
       )}
 
-      {/* Vintage Modal: Coming Soon Notice */}
-      {soonNotice && (
-        <div
-          className="fixed inset-0 bg-[#22130A]/60 flex items-center justify-center p-4 z-50"
-          role="dialog"
-          aria-modal="true"
-          onClick={(e) => { if (e.target === e.currentTarget) setSoonNotice(''); }}
-        >
-          <div className="lvt-vintage-modal w-full max-w-[360px] p-4.5">
-            <h2 className="text-[17px] font-bold text-[#2A190E] mb-2">กำลังเปิดใช้งานเร็วๆ นี้</h2>
-            <p className="text-sm text-[#6B5747] mb-4 leading-relaxed">
-              ฟีเจอร์ &ldquo;{soonNotice}&rdquo; กำลังเตรียมเปิดใช้งานในรอบถัดไปครับ
-            </p>
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={() => setSoonNotice('')}
-                className="min-h-[44px] px-5 py-2 rounded-lg border-[1.5px] border-[#28160C] bg-[#3A2214] text-[#FAF3E3] text-sm font-bold cursor-pointer"
-              >
-                รับทราบ
-              </button>
-            </div>
-          </div>
-        </div>
+      {/* Real LIFF Action Modals */}
+      {leaveContract && (
+        <LineLeaveModal
+          contract={leaveContract}
+          authTokens={authTokens}
+          onClose={() => setLeaveContract(null)}
+          onSuccess={() => onRefresh?.()}
+        />
+      )}
+
+      {nonRenewalContract && (
+        <LineNonRenewalModal
+          contract={nonRenewalContract}
+          authTokens={authTokens}
+          onClose={() => setNonRenewalContract(null)}
+          onSuccess={() => onRefresh?.()}
+        />
+      )}
+
+      {slipModalConfig && (
+        <LineSlipSubmitModal
+          config={slipModalConfig}
+          authTokens={authTokens}
+          onClose={handleCloseSlipModal}
+          onSuccess={() => onRefresh?.()}
+        />
       )}
     </div>
   );

@@ -224,6 +224,7 @@ export default function LineRegisterPage() {
         <LineCustomerHub
           profile={accountState.profile || profile}
           portfolio={accountState.portfolio}
+          authTokens={authTokens}
           isTestUser={accountState.isTestUser}
           initialTab={initialTab}
           onRefresh={handleRefresh}

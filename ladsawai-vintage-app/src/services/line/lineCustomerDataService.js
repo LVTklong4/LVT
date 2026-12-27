@@ -5,7 +5,9 @@ import {
   getBookingMonthKey,
   getBangkokCurrentMonthKey
 } from './lineService';
-import { calculateInvoiceMinimumDue } from '@/services/monthly/invoiceMinimumDueService';
+import { calculateInvoiceMinimumDue, parseContractYearMonth } from '@/services/monthly/invoiceMinimumDueService';
+import { calculateStallDayPrice, checkIsFullPackage } from '@/services/monthly/monthlyPricingService';
+import { monthNamesFull } from '@/utils/thaiDateHelper';
 
 /**
  * Returns current Date adjusted to Asia/Bangkok wall-clock components.
@@ -95,6 +97,41 @@ function extractMonthlyDayStalls(contract) {
       shortLabel: d.shortLabel,
       stallsText: byDay[d.num].join(', ')
     }));
+}
+
+function estimateFullNextMonthTotal(contract, stallsMaster, nextYear, nextMonth) {
+  if (!contract) return 0;
+  if (contract.customer_type === 'VIP' || contract.customer_type === 'Room') {
+    return parseNumber(contract.total_price);
+  }
+  let details = [];
+  try {
+    details = typeof contract.stall_details === 'string'
+      ? JSON.parse(contract.stall_details || '[]')
+      : (Array.isArray(contract.stall_details) ? contract.stall_details : []);
+  } catch (e) {}
+  if (!Array.isArray(details) || details.length === 0 || !Array.isArray(stallsMaster) || stallsMaster.length === 0) {
+    return parseNumber(contract.total_price);
+  }
+  const isFullPackage = checkIsFullPackage(contract);
+  const lastDay = new Date(nextYear, nextMonth + 1, 0).getDate();
+  const activeDates = new Set();
+  let rentTotal = 0;
+  for (let d = 1; d <= lastDay; d++) {
+    const dow = new Date(nextYear, nextMonth, d).getDay();
+    details.forEach(st => {
+      const days = Array.isArray(st?.days) ? st.days : [];
+      if (!days.includes(dow)) return;
+      const sMaster = stallsMaster.find(
+        s => s.name === st.name || cleanStallName(s.name) === cleanStallName(st.name)
+      );
+      if (!sMaster) return;
+      rentTotal += calculateStallDayPrice(sMaster, dow, contract.customer_type, isFullPackage);
+      activeDates.add(d);
+    });
+  }
+  if (activeDates.size === 0) return parseNumber(contract.total_price);
+  return rentTotal + (activeDates.size * parseNumber(contract.elec_unit || 0) * 10) + parseNumber(contract.storage_fee || 0);
 }
 
 /**
@@ -234,6 +271,27 @@ export async function fetchUnifiedCustomerPortfolio(supabaseAdmin, rawPhone, now
     });
   }
 
+  // Fetch pending LINE slip submissions & non-renewal requests strictly for this exact normalized phone
+  const [pendingSlipsRes, pendingReqRes] = await Promise.all([
+    supabaseAdmin
+      .from('payment_slip_submissions')
+      .select('id, phone, target_type, target_id, source_contract_id, submission_purpose, target_month, declared_amount, status, created_at')
+      .eq('phone', cleanPhone)
+      .eq('status', 'pending')
+      .order('created_at', { ascending: false })
+      .limit(30),
+    supabaseAdmin
+      .from('line_service_requests')
+      .select('id, phone, contract_id, request_type, status, reason, created_at')
+      .eq('phone', cleanPhone)
+      .eq('status', 'pending')
+      .order('created_at', { ascending: false })
+      .limit(20)
+  ]);
+
+  const pendingSlips = (pendingSlipsRes.data || []).filter(s => phonesMatch(s.phone, cleanPhone));
+  const pendingRequests = (pendingReqRes.data || []).filter(r => phonesMatch(r.phone, cleanPhone));
+
   const relevantMonthly = filteredMonthlyRaw.map(c => {
       const total = parseNumber(c.total_price);
       const paid = parseNumber(c.paid_amount);
@@ -244,6 +302,75 @@ export async function fetchUnifiedCustomerPortfolio(supabaseAdmin, rawPhone, now
         stalls: stallsMaster,
         referenceDate: bangkokNow
       });
+
+      // Compute next-month renewal eligibility (ONLY allowed once current month remaining === 0)
+      const ym = parseContractYearMonth(c);
+      let renewalInfo = null;
+      if (ym) {
+        const nextDt = new Date(ym.year, ym.month + 1, 1);
+        const nextY = nextDt.getFullYear();
+        const nextM = nextDt.getMonth();
+        const nextMonthKey = `${nextY}-${String(nextM + 1).padStart(2, '0')}`;
+        const nextMonthLabel = `${monthNamesFull[nextM]} ${nextY + 543}`;
+
+        // Look for an existing next-month contract belonging to this customer
+        const myStallKey = cleanStallName(c.stalls || '').toLowerCase();
+        const nextCandidates = allMatchedMonthly.filter(x => getBookingMonthKey(x.booking_month) === nextMonthKey);
+        const nextContract =
+          nextCandidates.find(x => cleanStallName(x.stalls || '').toLowerCase() === myStallKey) ||
+          nextCandidates[0] ||
+          null;
+
+        const nextTotal = nextContract
+          ? parseNumber(nextContract.total_price)
+          : estimateFullNextMonthTotal(c, stallsMaster, nextY, nextM);
+        const nextPaid = nextContract ? parseNumber(nextContract.paid_amount) : 0;
+        const minAdvance25 = Math.round(nextTotal * 0.25);
+        const advanceShortfall = Math.max(0, minAdvance25 - nextPaid);
+        const isAdvanceMet = minAdvance25 > 0 && nextPaid >= minAdvance25;
+
+        const contractPendingRenewalSlip = pendingSlips.find(
+          s =>
+            s.submission_purpose === 'renewal_advance' &&
+            (s.source_contract_id === c.id || (nextContract && s.target_id === nextContract.id))
+        );
+        const contractPendingNonRenewal = pendingRequests.find(
+          r => r.contract_id === c.id && r.request_type === 'non_renewal'
+        );
+
+        const isNonRenewing = c.renewal_status === 'ไม่ต่อสัญญา' || Boolean(c.move_out_date);
+        const isCurrentMonthOrEarlier = getBookingMonthKey(c.booking_month) <= currentMonthKey;
+
+        renewalInfo = {
+          nextMonthKey,
+          nextMonthLabel,
+          nextContractId: nextContract?.id || null,
+          nextTotal,
+          nextPaid,
+          minAdvance25,
+          advanceShortfall,
+          isAdvanceMet,
+          isConfirmed: isAdvanceMet || c.renewal_status === 'ต่อสัญญาแล้ว',
+          isNonRenewing,
+          hasPendingRenewalSlip: Boolean(contractPendingRenewalSlip),
+          pendingRenewalAmount: contractPendingRenewalSlip ? parseNumber(contractPendingRenewalSlip.declared_amount) : 0,
+          hasPendingNonRenewal: Boolean(contractPendingNonRenewal),
+          // Show renew button ONLY when current month is 100% paid, not yet confirmed, not non-renewing, and on current month
+          canShowRenewButton:
+            isCurrentMonthOrEarlier &&
+            remaining <= 0 &&
+            !isNonRenewing &&
+            !isAdvanceMet &&
+            c.renewal_status !== 'ต่อสัญญาแล้ว' &&
+            !contractPendingRenewalSlip &&
+            !contractPendingNonRenewal
+        };
+      }
+
+      const myPendingSlips = pendingSlips.filter(
+        s => s.target_type === 'monthly' && (s.target_id === c.id || s.source_contract_id === c.id)
+      );
+
       return {
         id: c.id,
         bookerName: c.booker_name || '',
@@ -261,6 +388,8 @@ export async function fetchUnifiedCustomerPortfolio(supabaseAdmin, rawPhone, now
         renewalStatus: c.renewal_status || '',
         moveOutDate: c.move_out_date || null,
         minDue,
+        renewalInfo,
+        pendingSlips: myPendingSlips,
         payments: monthlyPaymentsMap.get(c.id) || []
       };
     });

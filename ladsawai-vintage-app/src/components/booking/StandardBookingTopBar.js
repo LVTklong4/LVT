@@ -31,10 +31,13 @@ import {
   LogOut,
   User,
   Copy,
-  ShieldCheck
+  ShieldCheck,
+  MessageSquare
 } from 'lucide-react';
 
 export default function StandardBookingTopBar({
+  onOpenLineInbox,
+  lineInboxBadgeCount = 0,
   onOpenOffGrid,
   onOpenKlongThom,
   onOpenDailyClosing,
@@ -186,10 +189,15 @@ export default function StandardBookingTopBar({
                 <div className="relative">
                   <button 
                     onClick={() => setShowGearDropdown(!showGearDropdown)}
-                    className="p-1.5 text-[#8B4513] hover:bg-amber-100 rounded-lg transition-colors cursor-pointer" 
+                    className="relative p-1.5 text-[#8B4513] hover:bg-amber-100 rounded-lg transition-colors cursor-pointer" 
                     title="จัดการระบบ"
                   >
                     <Settings className="w-5 h-5" />
+                    {lineInboxBadgeCount > 0 && (
+                      <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[9px] font-black flex items-center justify-center shadow-xs">
+                        {lineInboxBadgeCount > 99 ? '99+' : lineInboxBadgeCount}
+                      </span>
+                    )}
                   </button>
                   
                   {showGearDropdown && (
@@ -197,7 +205,24 @@ export default function StandardBookingTopBar({
                       {/* Backdrop to close click outside */}
                       <div className="fixed inset-0 z-45 bg-transparent" onClick={() => setShowGearDropdown(false)} />
                       
-                      <div className="absolute right-0 top-full mt-1 bg-white border border-amber-200 rounded-lg shadow-xl py-1 w-44 z-50 divide-y divide-amber-50 animate-pop-in">
+                      <div className="absolute right-0 top-full mt-1 bg-white border border-amber-200 rounded-lg shadow-xl py-1 w-52 z-50 divide-y divide-amber-50 animate-pop-in">
+                        <button 
+                          onClick={() => {
+                            setShowGearDropdown(false);
+                            onOpenLineInbox?.();
+                          }} 
+                          className="w-full text-left px-3.5 py-2.5 text-xs hover:bg-emerald-50 text-emerald-900 font-bold flex items-center justify-between gap-2 transition-colors cursor-pointer bg-emerald-50/40"
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
+                            <MessageSquare className="w-4 h-4 text-emerald-700 shrink-0" />
+                            <span className="truncate">ศูนย์รับเรื่องจาก LINE</span>
+                          </span>
+                          {lineInboxBadgeCount > 0 && (
+                            <span className="px-1.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-black leading-none shrink-0">
+                              {lineInboxBadgeCount}
+                            </span>
+                          )}
+                        </button>
                         <button 
                           onClick={() => {
                             setShowGearDropdown(false);

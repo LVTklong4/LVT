@@ -25,6 +25,8 @@ import ActivityLogsModal from './modals/ActivityLogsModal';
 import DailyReceiptPreviewModal from './modals/DailyReceiptPreviewModal';
 import CopyStallMapModal from './modals/CopyStallMapModal';
 import RetroactiveReceiptModal from './modals/RetroactiveReceiptModal';
+import LineInboxModal from '../line-inbox/LineInboxModal';
+import { authFetch } from '@/lib/authFetch';
 import { FinanceProvider } from '@/context/FinanceContext';
 import { KlongThomProvider } from '@/context/KlongThomContext';
 import StallMapGrid from './StallMapGrid';
@@ -92,6 +94,31 @@ export default function StandardBookingLayout() {
 
   // Retroactive Customer Receipt Certificate Modal State
   const [showRetroReceiptModal, setShowRetroReceiptModal] = React.useState(false);
+
+  // Decoupled LINE Self-Service Staff Inbox Modal State
+  const [showLineInboxModal, setShowLineInboxModal] = React.useState(false);
+  const [lineInboxBadgeCount, setLineInboxBadgeCount] = React.useState(0);
+
+  const refreshLineInboxCount = React.useCallback(async () => {
+    if (!adminUser) {
+      setLineInboxBadgeCount(0);
+      return;
+    }
+    try {
+      const res = await authFetch('/api/line/inbox?countsOnly=true');
+      if (!res.ok) return;
+      const json = await res.json();
+      if (json?.success && json.counts) {
+        setLineInboxBadgeCount(Number(json.counts.totalActionable || 0));
+      }
+    } catch (_) {
+      // Fail silently so main market layout is never affected
+    }
+  }, [adminUser]);
+
+  React.useEffect(() => {
+    refreshLineInboxCount();
+  }, [refreshLineInboxCount]);
 
   // State & Handler for copying text from confirm modal (e.g. transfer amount)
   const [copiedConfirmText, setCopiedConfirmText] = React.useState(false);
@@ -241,6 +268,8 @@ export default function StandardBookingLayout() {
       {/* Header & Controls Toolbar */}
       <div className="print:hidden">
         <StandardBookingTopBar
+          onOpenLineInbox={() => setShowLineInboxModal(true)}
+          lineInboxBadgeCount={lineInboxBadgeCount}
           onOpenOffGrid={() => {
             setSelectedOffGridBookingObj(null);
             setShowOffGridBooking(true);
@@ -282,6 +311,8 @@ export default function StandardBookingLayout() {
       {adminUser && (
         <div className="print:hidden">
           <MobileBottomNav
+            onOpenLineInbox={() => setShowLineInboxModal(true)}
+            lineInboxBadgeCount={lineInboxBadgeCount}
             onOpenOffGrid={() => {
               setSelectedOffGridBookingObj(null);
               setShowOffGridBooking(true);
@@ -520,6 +551,18 @@ export default function StandardBookingLayout() {
           <RetroactiveReceiptModal
             isOpen={showRetroReceiptModal}
             onClose={() => setShowRetroReceiptModal(false)}
+          />
+
+          <LineInboxModal
+            isOpen={showLineInboxModal}
+            onClose={() => {
+              setShowLineInboxModal(false);
+              refreshLineInboxCount();
+            }}
+            onDataMutated={() => {
+              fetchBookingsAndStorage();
+              refreshLineInboxCount();
+            }}
           />
         </>
       )}

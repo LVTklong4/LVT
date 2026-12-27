@@ -33,7 +33,7 @@ function fmtThaiPayDate(isoOrDate) {
   }
 }
 
-export default function LineMonthlyTab({ monthly = [], onComingSoon }) {
+export default function LineMonthlyTab({ monthly = [], onOpenLeave, onOpenNonRenewal, onOpenSlip }) {
   const [copiedAcc, setCopiedAcc] = useState(false);
   const [expandedIds, setExpandedIds] = useState(() =>
     monthly.length === 1 && monthly[0]?.id ? { [monthly[0].id]: true } : {}
@@ -287,24 +287,109 @@ export default function LineMonthlyTab({ monthly = [], onComingSoon }) {
                   )}
                 </div>
 
+                {/* Pending Slips Banner */}
+                {Array.isArray(item.pendingSlips) && item.pendingSlips.length > 0 && (
+                  <div className="mx-3.5 mb-3 px-3 py-2 rounded-[10px] bg-[#F7E3B5]/80 border border-[#C89B4B] text-xs text-[#4D3012] font-bold">
+                    ⏳ ส่งสลิปแล้ว {item.pendingSlips.length} รายการ (รอเจ้าหน้าที่ตรวจสอบและอนุมัติ)
+                  </div>
+                )}
+
                 {/* Action Buttons */}
-                <div className="px-3.5 pb-3.5 grid grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => onComingSoon?.(`แจ้งลาหยุด / ต่อล็อค (ล็อค ${item.stalls})`)}
-                    className="lvt-vintage-btn min-h-[48px] py-2 px-2 text-center cursor-pointer flex flex-col items-center justify-center"
-                  >
-                    <span className="text-[13.5px] font-bold text-[#2A190E]">แจ้งลาหยุด / ต่อล็อค</span>
-                    <span className="text-[11px] font-medium text-[#8C7866]">กำลังเปิดใช้งานเร็วๆ นี้</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onComingSoon?.(`ส่งสลิปชำระเงิน (ล็อค ${item.stalls})`)}
-                    className="lvt-vintage-btn min-h-[48px] py-2 px-2 text-center cursor-pointer flex flex-col items-center justify-center"
-                  >
-                    <span className="text-[13.5px] font-bold text-[#2A190E]">ส่งสลิปชำระเงิน</span>
-                    <span className="text-[11px] font-medium text-[#8C7866]">กำลังเปิดใช้งานเร็วๆ นี้</span>
-                  </button>
+                <div className="px-3.5 pb-3 flex flex-col gap-2">
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => onOpenLeave?.(item)}
+                      className="lvt-vintage-btn min-h-[48px] py-2 px-2 text-center cursor-pointer flex flex-col items-center justify-center"
+                    >
+                      <span className="text-[13.5px] font-bold text-[#2A190E]">แจ้งลาหยุด</span>
+                      <span className="text-[10.5px] font-medium text-[#6B5747]">ก่อน 12:00 น. วันตลาด</span>
+                    </button>
+
+                    {!isSettled ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onOpenSlip?.({
+                            targetType: 'monthly',
+                            targetId: item.id,
+                            sourceContractId: item.id,
+                            targetMonth: item.bookingMonth,
+                            submissionPurpose: 'payment',
+                            title: `ส่งสลิปค่าเช่าล็อค ${item.stalls}`,
+                            subtitle: `${item.bookingMonth} • คงเหลือ ${fmtMoney(item.remaining)} บ.`,
+                            suggestedAmount: item.minDue?.totalMinDueToday > 0
+                              ? Math.min(item.remaining, item.minDue.totalMinDueToday)
+                              : item.remaining
+                          })
+                        }
+                        className="min-h-[48px] py-2 px-2 rounded-[10px] border-[1.5px] border-[#28160C] bg-[#3A2214] text-[#FAF3E3] shadow-[0_2px_0_#28160C] text-center cursor-pointer flex flex-col items-center justify-center active:translate-y-px"
+                      >
+                        <span className="text-[13.5px] font-bold">ส่งสลิปชำระเงิน</span>
+                        <span className="text-[10.5px] text-[#F7E3B5]">แนบสลิปรอตรวจ</span>
+                      </button>
+                    ) : item.renewalInfo?.canShowRenewButton ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onOpenSlip?.({
+                            targetType: 'monthly',
+                            targetId: item.renewalInfo.nextContractId || item.id,
+                            sourceContractId: item.id,
+                            targetMonth: item.renewalInfo.nextMonthLabel,
+                            submissionPurpose: 'renewal_advance',
+                            title: `ต่อล็อคเดือนถัดไป (${item.renewalInfo.nextMonthLabel})`,
+                            subtitle: `ล็อค ${item.stalls} • ขั้นต่ำ 25% = ${fmtMoney(item.renewalInfo.advanceShortfall)} บ.`,
+                            suggestedAmount: item.renewalInfo.advanceShortfall,
+                            minRequiredAmount: item.renewalInfo.advanceShortfall,
+                            nextTotal: item.renewalInfo.nextTotal
+                          })
+                        }
+                        className="min-h-[48px] py-2 px-2 rounded-[10px] border-[1.5px] border-[#103220] bg-[#1D5C3B] text-white shadow-[0_2px_0_#103220] text-center cursor-pointer flex flex-col items-center justify-center active:translate-y-px"
+                      >
+                        <span className="text-[13.5px] font-bold">ต่อล็อคเดือนถัดไป</span>
+                        <span className="text-[10.5px] text-[#CBE4D4]">
+                          ขั้นต่ำ 25% ({fmtMoney(item.renewalInfo.advanceShortfall)} บ.)
+                        </span>
+                      </button>
+                    ) : item.renewalInfo?.hasPendingRenewalSlip ? (
+                      <div className="min-h-[48px] py-2 px-2 rounded-[10px] border border-[#C89B4B] bg-[#F7E3B5]/70 text-[#4D3012] text-center flex flex-col items-center justify-center">
+                        <span className="text-xs font-bold">ส่งหลักฐานต่อล็อคแล้ว</span>
+                        <span className="text-[10.5px]">รอเจ้าหน้าที่ตรวจสอบ</span>
+                      </div>
+                    ) : item.renewalInfo?.isConfirmed ? (
+                      <div className="min-h-[48px] py-2 px-2 rounded-[10px] border border-[#1D5C3B]/40 bg-[#E9F4ED] text-[#1D5C3B] text-center flex flex-col items-center justify-center">
+                        <span className="text-xs font-bold">✓ ยืนยันต่อล็อคแล้ว</span>
+                        <span className="text-[10.5px]">{item.renewalInfo.nextMonthLabel}</span>
+                      </div>
+                    ) : item.renewalInfo?.hasPendingNonRenewal ? (
+                      <div className="min-h-[48px] py-2 px-2 rounded-[10px] border border-[#B93824]/40 bg-[#FCECE9] text-[#B93824] text-center flex flex-col items-center justify-center">
+                        <span className="text-xs font-bold">แจ้งไม่ต่อสัญญาแล้ว</span>
+                        <span className="text-[10.5px]">รอเจ้าหน้าที่ตรวจสอบ</span>
+                      </div>
+                    ) : item.renewalInfo?.isNonRenewing ? (
+                      <div className="min-h-[48px] py-2 px-2 rounded-[10px] border border-[#B93824]/40 bg-[#FCECE9] text-[#B93824] text-center flex flex-col items-center justify-center">
+                        <span className="text-xs font-bold">ไม่ต่อสัญญาเดือนหน้า</span>
+                      </div>
+                    ) : (
+                      <div className="min-h-[48px] py-2 px-2 rounded-[10px] border border-[#1D5C3B]/40 bg-[#E9F4ED] text-[#1D5C3B] text-center flex flex-col items-center justify-center">
+                        <span className="text-xs font-bold">✓ ชำระครบแล้ว</span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Secondary Non-Renewal Request Link */}
+                  {!item.renewalInfo?.isNonRenewing &&
+                    !item.renewalInfo?.hasPendingNonRenewal &&
+                    !item.renewalInfo?.isConfirmed && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenNonRenewal?.(item)}
+                        className="w-full py-1.5 text-[11.5px] font-bold text-[#8C7866] hover:text-[#B93824] underline underline-offset-2 text-center cursor-pointer"
+                      >
+                        แจ้งความประสงค์ไม่ต่อสัญญาเดือนถัดไป
+                      </button>
+                    )}
                 </div>
               </div>
             )}

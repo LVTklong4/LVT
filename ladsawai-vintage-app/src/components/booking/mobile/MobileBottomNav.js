@@ -10,10 +10,12 @@ import {
   MapPin, CalendarDays, Package, Banknote, Menu,
   Store, FileText, Settings, Info, LogOut, LogIn,
   X, CheckCircle, ChevronUp, AlertCircle, ClipboardList,
-  Copy, ShieldCheck
+  Copy, ShieldCheck, MessageSquare
 } from 'lucide-react';
 
 export default function MobileBottomNav({
+  onOpenLineInbox,
+  lineInboxBadgeCount = 0,
   onOpenOffGrid,
   onOpenKlongThom,
   onOpenDailyClosing,
@@ -71,6 +73,30 @@ export default function MobileBottomNav({
             </div>
 
             <div className="grid grid-cols-2 gap-2 text-xs font-bold">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMoreMenu(false);
+                  onOpenLineInbox?.();
+                }}
+                className="relative col-span-2 p-3 bg-emerald-50/70 hover:bg-emerald-100/70 active:scale-95 border border-emerald-300 rounded-xl flex items-center justify-between gap-2.5 shadow-2xs transition-all cursor-pointer text-left"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-emerald-700 flex items-center justify-center text-white shrink-0">
+                    <MessageSquare className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-emerald-950 font-black">ศูนย์รับเรื่องจาก LINE</div>
+                    <div className="text-[10px] text-emerald-800/80 font-medium">ตรวจสลิป ต่อล็อค และคำร้องไม่ต่อสัญญา</div>
+                  </div>
+                </div>
+                {lineInboxBadgeCount > 0 && (
+                  <span className="px-2 py-0.5 rounded-full bg-red-600 text-white text-[11px] font-black shrink-0">
+                    {lineInboxBadgeCount}
+                  </span>
+                )}
+              </button>
+
               <button
                 type="button"
                 onClick={() => {
@@ -348,9 +374,16 @@ export default function MobileBottomNav({
         <button
           type="button"
           onClick={() => setShowMoreMenu(true)}
-          className="flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl active:scale-90 transition-all text-[#5D4037] hover:bg-amber-100/50 cursor-pointer"
+          className="relative flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl active:scale-90 transition-all text-[#5D4037] hover:bg-amber-100/50 cursor-pointer"
         >
-          <Menu className="w-5 h-5 text-gray-700" />
+          <span className="relative inline-flex">
+            <Menu className="w-5 h-5 text-gray-700" />
+            {lineInboxBadgeCount > 0 && (
+              <span className="absolute -top-1 -right-2 min-w-[14px] h-3.5 px-1 rounded-full bg-red-600 text-white text-[9px] font-black flex items-center justify-center">
+                {lineInboxBadgeCount > 99 ? '99+' : lineInboxBadgeCount}
+              </span>
+            )}
+          </span>
           <span className="text-[10px] font-black mt-0.5 tracking-tight text-gray-700">เพิ่มเติม</span>
         </button>
       </nav>
