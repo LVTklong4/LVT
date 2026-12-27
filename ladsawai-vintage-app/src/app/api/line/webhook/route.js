@@ -10,6 +10,15 @@ import {
   getBangkokCurrentMonthKey,
   normalizeThaiPhoneNumber
 } from '@/services/line/lineService';
+import {
+  getLineLiffId,
+  isLineSelfServiceEnabled
+} from '@/services/line/lineAuthService';
+import { fetchUnifiedCustomerPortfolio } from '@/services/line/lineCustomerDataService';
+import {
+  buildUnifiedBalanceFlexMessage,
+  buildCustomerQuickReply
+} from '@/services/line/lineRichFlexService';
 
 // Disable Next.js body parser to get raw text for HMAC verification
 export async function POST(req) {
@@ -26,32 +35,33 @@ export async function POST(req) {
     const body = JSON.parse(rawBody);
     const events = body.events || [];
 
-    const liffId = '2008895416-VNkDCPju';
+    const liffId = getLineLiffId();
     const liffUrl = `https://liff.line.me/${liffId}`;
     const supabaseAdmin = getSupabaseAdmin();
 
     // 2. Process each incoming event
     for (const event of events) {
-      // Only reply in 1:1 chats. Group/room members are not necessarily linked
-      // merchants, and account cards must never be posted into shared chats.
-      if (event.source?.type !== 'user') {
-        continue;
-      }
+      // Only reply in 1:1 chats so customer account cards never leak into group chats
+      if (event.source?.type !== 'user') continue;
 
       const userId = event.source?.userId;
       const replyToken = event.replyToken;
 
-      // Skip redelivery / dummy events from LINE Webhook verification tool
-      if (!replyToken || replyToken === '00000000000000000000000000000000') {
-        continue;
-      }
+      // Skip dummy events from LINE Webhook verification tool
+      if (!replyToken || replyToken === '00000000000000000000000000000000') continue;
+
+      const newFlowEnabled = isLineSelfServiceEnabled(userId);
 
       // Handle Follow / Unblock
       if (event.type === 'follow') {
-        await replyLineMessage(replyToken, [{
+        const welcomeMsg = {
           type: 'text',
-          text: 'สวัสดีค่ะ 🙏 ตลาดนัดลาดสวายวินเทจยินดีให้บริการค่ะ หากเป็นผู้ค้ารายเดือนและต้องการตรวจสอบยอด สามารถพิมพ์ "เช็คยอด" ในแชทนี้ได้ค่ะ'
-        }]);
+          text: 'สวัสดีค่ะ 🙏 ตลาดนัดลาดสวายวินเทจยินดีให้บริการค่ะ หากเป็นผู้ค้าประจำหรือผู้เช่าห้อง สามารถพิมพ์ "เช็คยอด" ในแชทนี้ได้เลยค่ะ'
+        };
+        if (newFlowEnabled) {
+          welcomeMsg.quickReply = buildCustomerQuickReply({ liffUrl });
+        }
+        await replyLineMessage(replyToken, [welcomeMsg]);
         continue;
       }
 
@@ -60,20 +70,20 @@ export async function POST(req) {
         const text = (event.message.text || '').trim();
         const lower = text.toLowerCase();
 
-        // Keyword Match: เช็คยอด / ยอดค้าง / ค่าเช่า
-        const isCheckBalance = 
-          text.includes('เช็คยอด') || 
-          text.includes('ยอดเงิน') || 
-          text.includes('ค่าเช่า') || 
-          text.includes('ยอดค้าง') || 
-          text.includes('สัญญา') || 
-          text.includes('บิล') || 
+        const isCheckBalance =
+          text.includes('เช็คยอด') ||
+          text.includes('ยอดเงิน') ||
+          text.includes('ค่าเช่า') ||
+          text.includes('ยอดค้าง') ||
+          text.includes('สัญญา') ||
+          text.includes('บิล') ||
+          text.includes('ห้องเช่า') ||
+          text.includes('ฝากของ') ||
           lower === 'check';
 
-        // Keyword Match: ลงทะเบียน / ผูกบัญชี
-        const isRegister = 
-          text.includes('ลงทะเบียน') || 
-          text.includes('ผูกบัญชี') || 
+        const isRegister =
+          text.includes('ลงทะเบียน') ||
+          text.includes('ผูกบัญชี') ||
           text.includes('สมัคร');
 
         if (isRegister) {
@@ -100,9 +110,13 @@ export async function POST(req) {
             continue;
           }
 
-          await replyLineMessage(replyToken, [
-            lineUser ? buildFlexAlreadyRegistered(lineUser.display_name) : buildFlexUnregistered(liffUrl)
-          ]);
+          const msg = lineUser
+            ? buildFlexAlreadyRegistered(lineUser.display_name)
+            : buildFlexUnregistered(liffUrl);
+          if (newFlowEnabled) {
+            msg.quickReply = buildCustomerQuickReply({ liffUrl });
+          }
+          await replyLineMessage(replyToken, [msg]);
           continue;
         }
 
@@ -116,10 +130,9 @@ export async function POST(req) {
             continue;
           }
 
-          // Look up user in line_users table
           const { data: lineUser, error: userError } = await supabaseAdmin
             .from('line_users')
-            .select('*')
+            .select('line_user_id, phone, display_name')
             .eq('line_user_id', userId)
             .maybeSingle();
 
@@ -132,40 +145,65 @@ export async function POST(req) {
             continue;
           }
 
-          if (!lineUser) {
-            // Unregistered: Prompt to bind phone number
+          if (!lineUser || !lineUser.phone) {
             await replyLineMessage(replyToken, [buildFlexUnregistered(liffUrl)]);
             continue;
           }
 
-          // Registered: Query monthly bookings for this phone number
-          const cleanPhone = normalizeThaiPhoneNumber(lineUser.phone);
-          const { data: bookings, error: bError } = await supabaseAdmin
-            .from('monthly_bookings')
-            .select('id, booker_name, phone, stalls, booking_month, total_price, paid_amount, status, customer_type, timestamp, start_date, product, stall_details, selected_days');
+          // NEW PHASE 2 UNIFIED 3-CATEGORY EXPERIENCE (Test-Mode isolated to owner while LINE_TEST_MODE=true)
+          if (newFlowEnabled) {
+            const portfolio = await fetchUnifiedCustomerPortfolio(supabaseAdmin, lineUser.phone);
+            const unifiedFlex = buildUnifiedBalanceFlexMessage({
+              customerName: portfolio.customerName || lineUser.display_name,
+              monthly: portfolio.monthly,
+              rooms: portfolio.rooms,
+              storage: portfolio.storage,
+              liffUrl
+            });
 
-          if (bError || !bookings) {
-            console.error('[LINE Webhook] Error reading monthly contracts:', bError);
-            await replyLineMessage(replyToken, [
-              {
+            if (!unifiedFlex) {
+              await replyLineMessage(replyToken, [{
                 type: 'text',
-                text: 'ขออภัยค่ะ ระบบกำลังดึงข้อมูลสัญญารายเดือน กรุณาลองใหม่อีกครั้งในอีกสักครู่ค่ะ'
-              }
-            ]);
+                text: `เรียนคุณ ${lineUser.display_name || 'ผู้ค้า'} 🙏\n\nบัญชีนี้ผูกกับเบอร์ ${lineUser.phone} แล้ว แต่ยังไม่พบรายการล็อครายเดือน ห้องเช่า หรือฝากของที่เปิดใช้งานอยู่ค่ะ สามารถกดเปิดศูนย์บริการร้านค้าด้านล่างเพื่อตรวจสอบหรือสลับเบอร์ทดสอบได้ค่ะ`,
+                quickReply: buildCustomerQuickReply({ liffUrl })
+              }]);
+              continue;
+            }
+
+            await replyLineMessage(replyToken, [unifiedFlex]);
             continue;
           }
 
-          // Match phone number (supporting variations with/without dashes)
-          const matchedContracts = bookings.filter(b => {
-            if (!b.phone) return false;
-            return normalizeThaiPhoneNumber(b.phone) === cleanPhone;
-          });
+          // LEGACY FLOW FOR REAL CUSTOMERS (optimized with phone suffix filter instead of full table scan)
+          const cleanPhone = normalizeThaiPhoneNumber(lineUser.phone);
+          const tail4 = cleanPhone.slice(-4);
+          const mid4 = cleanPhone.slice(-8, -4);
+          const phonePattern = cleanPhone.length >= 8 ? `%${mid4}%${tail4}%` : `%${cleanPhone}%`;
+
+          const { data: bookings, error: bError } = await supabaseAdmin
+            .from('monthly_bookings')
+            .select('id, booker_name, phone, stalls, booking_month, total_price, paid_amount, status, customer_type, timestamp, start_date, product, stall_details, selected_days')
+            .ilike('phone', phonePattern)
+            .neq('status', 'ยกเลิก')
+            .limit(40);
+
+          if (bError || !bookings) {
+            console.error('[LINE Webhook] Error reading monthly contracts:', bError);
+            await replyLineMessage(replyToken, [{
+              type: 'text',
+              text: 'ขออภัยค่ะ ระบบกำลังดึงข้อมูลสัญญารายเดือน กรุณาลองใหม่อีกครั้งในอีกสักครู่ค่ะ'
+            }]);
+            continue;
+          }
+
+          const matchedContracts = bookings.filter(
+            b => b.phone && normalizeThaiPhoneNumber(b.phone) === cleanPhone
+          );
 
           const currentMonthKey = getBangkokCurrentMonthKey();
           const relevantContracts = matchedContracts
             .filter(contract => {
               if (contract.status === 'ยกเลิก' || contract.customer_type === 'Regular') return false;
-
               const total = Number(contract.total_price || 0);
               const paid = Number(contract.paid_amount || 0);
               const remaining = Math.max(0, total - paid);
@@ -175,18 +213,14 @@ export async function POST(req) {
             .sort((a, b) => getBookingMonthKey(b.booking_month).localeCompare(getBookingMonthKey(a.booking_month)));
 
           if (relevantContracts.length === 0) {
-            await replyLineMessage(replyToken, [
-              {
-                type: 'text',
-                text: `เรียนคุณ ${lineUser.display_name || 'ผู้ค้า'} 🙏\n\nบัญชีของท่านลงทะเบียนแล้ว แต่ยังไม่พบสัญญารายเดือนที่เปิดใช้งานหรือมียอดค้างชำระค่ะ หากข้อมูลไม่ถูกต้อง กรุณาติดต่อเจ้าหน้าที่ตลาด`
-              }
-            ]);
+            await replyLineMessage(replyToken, [{
+              type: 'text',
+              text: `เรียนคุณ ${lineUser.display_name || 'ผู้ค้า'} 🙏\n\nบัญชีของท่านลงทะเบียนแล้ว แต่ยังไม่พบสัญญารายเดือนที่เปิดใช้งานหรือมียอดค้างชำระค่ะ หากข้อมูลไม่ถูกต้อง กรุณาติดต่อเจ้าหน้าที่ตลาด`
+            }]);
             continue;
           }
 
-          // Render current contracts and outstanding prior months from monthly_bookings only.
           const customerName = relevantContracts[0]?.booker_name || lineUser.display_name;
-
           const flexMsg = buildFlexContractSummary({
             customerName,
             phone: lineUser.phone,
@@ -197,8 +231,6 @@ export async function POST(req) {
           await replyLineMessage(replyToken, [flexMsg]);
           continue;
         }
-
-        // Ignore other messages so free-form customer messages are not auto-replied to.
       }
     }
 

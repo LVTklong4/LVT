@@ -1,0 +1,276 @@
+import { parseNumber, cleanStallName } from '@/utils/numberHelper';
+import { formatBookingMonth } from '@/utils/thaiDateHelper';
+import {
+  normalizeThaiPhoneNumber,
+  getBookingMonthKey,
+  getBangkokCurrentMonthKey
+} from './lineService';
+import { calculateInvoiceMinimumDue } from '@/services/monthly/invoiceMinimumDueService';
+
+/**
+ * Returns current Date adjusted to Asia/Bangkok wall-clock components.
+ */
+export function getBangkokNow(now = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Bangkok',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false
+  }).formatToParts(now);
+
+  const get = (type) => Number(parts.find(p => p.type === type)?.value || 0);
+  return new Date(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second'));
+}
+
+function buildPhoneSuffixPattern(cleanPhone) {
+  const digits = String(cleanPhone || '').replace(/[^0-9]/g, '');
+  if (digits.length < 8) return '';
+  // Last 8 digits match both 0812345678, 081-234-5678, and +66812345678
+  const tail4 = digits.slice(-4);
+  const mid4 = digits.slice(-8, -4);
+  return `%${mid4}%${tail4}%`;
+}
+
+function phonesMatch(rawPhone, cleanTarget) {
+  if (!rawPhone || !cleanTarget) return false;
+  return normalizeThaiPhoneNumber(rawPhone) === cleanTarget;
+}
+
+/**
+ * Finds customer identity across all 3 business modules (Monthly, Rooms, Storage)
+ * using indexed phone suffix filtering on Supabase instead of full-table scans.
+ */
+export async function findCustomerAcrossModules(supabaseAdmin, rawPhone) {
+  const cleanPhone = normalizeThaiPhoneNumber(rawPhone);
+  const pattern = buildPhoneSuffixPattern(cleanPhone);
+  if (!pattern) {
+    return { found: false, customerName: '', categories: [] };
+  }
+
+  const [monthlyRes, roomRes, storageRes] = await Promise.all([
+    supabaseAdmin
+      .from('monthly_bookings')
+      .select('id, booker_name, phone, status, booking_month')
+      .ilike('phone', pattern)
+      .neq('status', 'ยกเลิก')
+      .order('booking_month', { ascending: false })
+      .limit(20),
+    supabaseAdmin
+      .from('room_contracts')
+      .select('id, tenant_name, phone, room_no, status')
+      .ilike('phone', pattern)
+      .order('created_at', { ascending: false })
+      .limit(10),
+    supabaseAdmin
+      .from('storage')
+      .select('id, owner_name, phone, stall_name, status')
+      .ilike('phone', pattern)
+      .order('created_at', { ascending: false })
+      .limit(10)
+  ]);
+
+  const monthlyMatches = (monthlyRes.data || []).filter(r => phonesMatch(r.phone, cleanPhone));
+  const roomMatches = (roomRes.data || []).filter(r => phonesMatch(r.phone, cleanPhone));
+  const storageMatches = (storageRes.data || []).filter(r => phonesMatch(r.phone, cleanPhone));
+
+  const categories = [];
+  if (monthlyMatches.length > 0) categories.push('monthly');
+  if (roomMatches.length > 0) categories.push('room');
+  if (storageMatches.length > 0) categories.push('storage');
+
+  const customerName =
+    monthlyMatches[0]?.booker_name ||
+    roomMatches[0]?.tenant_name ||
+    storageMatches[0]?.owner_name ||
+    '';
+
+  return {
+    found: categories.length > 0,
+    customerName,
+    categories,
+    counts: {
+      monthly: monthlyMatches.length,
+      room: roomMatches.length,
+      storage: storageMatches.length
+    }
+  };
+}
+
+/**
+ * Fetches full unified customer portfolio across Monthly Stalls, Room Rentals, and Storage
+ * for both LINE Webhook ("เช็คยอด") and LIFF Hub.
+ */
+export async function fetchUnifiedCustomerPortfolio(supabaseAdmin, rawPhone, now = new Date()) {
+  const cleanPhone = normalizeThaiPhoneNumber(rawPhone);
+  const pattern = buildPhoneSuffixPattern(cleanPhone);
+  if (!pattern) {
+    return { customerName: '', phone: cleanPhone, monthly: [], rooms: [], storage: [] };
+  }
+
+  const bangkokNow = getBangkokNow(now);
+  const currentMonthKey = getBangkokCurrentMonthKey(now);
+
+  const [monthlyRes, stallsRes, roomContractsRes, storageRes] = await Promise.all([
+    supabaseAdmin
+      .from('monthly_bookings')
+      .select('id, booker_name, phone, stalls, booking_month, total_price, paid_amount, status, customer_type, start_date, product, stall_details, selected_days, elec_unit, storage_fee, renewal_status, move_out_date, note')
+      .ilike('phone', pattern)
+      .neq('status', 'ยกเลิก')
+      .limit(60),
+    supabaseAdmin
+      .from('stalls')
+      .select('name, type, price_wed, price_fri, price_sat, price_sun, price_month'),
+    supabaseAdmin
+      .from('room_contracts')
+      .select('id, contract_no, room_id, room_no, tenant_name, phone, start_date, end_date, rent_amount, water_rate, elec_rate, status')
+      .ilike('phone', pattern)
+      .order('created_at', { ascending: false })
+      .limit(10),
+    supabaseAdmin
+      .from('storage')
+      .select('id, stall_name, owner_name, phone, start_date, end_date, status, note')
+      .ilike('phone', pattern)
+      .order('end_date', { ascending: false })
+      .limit(15)
+  ]);
+
+  const allMatchedMonthly = (monthlyRes.data || []).filter(
+    b => phonesMatch(b.phone, cleanPhone) && b.customer_type !== 'Regular'
+  );
+  const stallsMaster = stallsRes.data || [];
+
+  const relevantMonthly = allMatchedMonthly
+    .filter(c => {
+      const rem = Math.max(0, parseNumber(c.total_price) - parseNumber(c.paid_amount));
+      const mk = getBookingMonthKey(c.booking_month);
+      return rem > 0 || (mk && mk >= currentMonthKey);
+    })
+    .sort((a, b) => getBookingMonthKey(b.booking_month).localeCompare(getBookingMonthKey(a.booking_month)))
+    .map(c => {
+      const total = parseNumber(c.total_price);
+      const paid = parseNumber(c.paid_amount);
+      const remaining = Math.max(0, total - paid);
+      const minDue = calculateInvoiceMinimumDue({
+        item: c,
+        monthlyList: allMatchedMonthly,
+        stalls: stallsMaster,
+        referenceDate: bangkokNow
+      });
+      return {
+        id: c.id,
+        bookerName: c.booker_name || '',
+        stalls: cleanStallName(c.stalls || '-'),
+        product: c.product || '-',
+        bookingMonth: formatBookingMonth(c.booking_month),
+        monthKey: getBookingMonthKey(c.booking_month),
+        startDate: c.start_date,
+        selectedDays: c.selected_days || '',
+        totalPrice: total,
+        paidAmount: paid,
+        remaining,
+        paidPercent: total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 100,
+        renewalStatus: c.renewal_status || '',
+        moveOutDate: c.move_out_date || null,
+        minDue
+      };
+    });
+
+  // Room contracts & invoices
+  const matchedContracts = (roomContractsRes.data || []).filter(
+    rc => phonesMatch(rc.phone, cleanPhone) && !['terminated', 'cancelled', 'ended'].includes(String(rc.status || '').toLowerCase())
+  );
+
+  let rooms = [];
+  if (matchedContracts.length > 0) {
+    const contractIds = matchedContracts.map(c => c.id);
+    const { data: invoices } = await supabaseAdmin
+      .from('room_invoices')
+      .select('id, invoice_no, room_id, contract_id, billing_month, issue_date, due_date, rent_amount, water_amount, elec_amount, common_fee, other_fees, discount, total_amount, paid_amount, payment_status')
+      .in('contract_id', contractIds)
+      .order('billing_month', { ascending: false })
+      .limit(24);
+
+    rooms = matchedContracts.map(rc => {
+      const myInvoices = (invoices || [])
+        .filter(inv => inv.contract_id === rc.id)
+        .filter(inv => {
+          const rem = Math.max(0, parseNumber(inv.total_amount) - parseNumber(inv.paid_amount));
+          return rem > 0 || (inv.billing_month && inv.billing_month >= currentMonthKey);
+        })
+        .slice(0, 3)
+        .map(inv => {
+          const total = parseNumber(inv.total_amount);
+          const paid = parseNumber(inv.paid_amount);
+          return {
+            id: inv.id,
+            invoiceNo: inv.invoice_no || '',
+            billingMonth: formatBookingMonth(inv.billing_month),
+            rawMonth: inv.billing_month,
+            dueDate: inv.due_date || '',
+            rentAmount: parseNumber(inv.rent_amount),
+            waterAmount: parseNumber(inv.water_amount),
+            elecAmount: parseNumber(inv.elec_amount),
+            totalAmount: total,
+            paidAmount: paid,
+            remaining: Math.max(0, total - paid),
+            paymentStatus: inv.payment_status || 'unpaid'
+          };
+        });
+
+      return {
+        contractId: rc.id,
+        contractNo: rc.contract_no || '',
+        roomId: rc.room_id,
+        roomNo: rc.room_no || '-',
+        tenantName: rc.tenant_name || '',
+        startDate: rc.start_date,
+        endDate: rc.end_date,
+        rentAmount: parseNumber(rc.rent_amount),
+        status: rc.status,
+        invoices: myInvoices
+      };
+    });
+  }
+
+  // Storage items (active / non-cancelled)
+  const todayStr = `${bangkokNow.getFullYear()}-${String(bangkokNow.getMonth() + 1).padStart(2, '0')}-${String(bangkokNow.getDate()).padStart(2, '0')}`;
+  const storage = (storageRes.data || [])
+    .filter(st => phonesMatch(st.phone, cleanPhone) && !['ยกเลิก', 'รับคืนแล้ว', 'คืนของแล้ว'].includes(String(st.status || '').trim()))
+    .map(st => {
+      const endStr = st.end_date ? String(st.end_date).split('T')[0] : '';
+      let daysLeft = null;
+      if (endStr) {
+        const diffMs = new Date(`${endStr}T00:00:00`).getTime() - new Date(`${todayStr}T00:00:00`).getTime();
+        daysLeft = Math.round(diffMs / 86400000);
+      }
+      return {
+        id: st.id,
+        stallName: cleanStallName(st.stall_name || '-'),
+        ownerName: st.owner_name || '',
+        startDate: st.start_date ? String(st.start_date).split('T')[0] : '',
+        endDate: endStr,
+        status: st.status || 'ฝากอยู่',
+        note: st.note || '',
+        daysLeft
+      };
+    });
+
+  const customerName =
+    relevantMonthly[0]?.bookerName ||
+    allMatchedMonthly[0]?.booker_name ||
+    rooms[0]?.tenantName ||
+    storage[0]?.ownerName ||
+    '';
+
+  return {
+    customerName,
+    phone: cleanPhone,
+    monthly: relevantMonthly,
+    rooms,
+    storage
+  };
+}

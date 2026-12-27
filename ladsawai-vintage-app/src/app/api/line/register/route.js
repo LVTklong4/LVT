@@ -1,26 +1,38 @@
 import { NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabase';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import {
   pushLineMessage,
   buildFlexRegistrationSuccess,
   normalizeThaiPhoneNumber
 } from '@/services/line/lineService';
+import {
+  authenticateLiffRequest,
+  isLineSelfServiceEnabled,
+  isLineTestUser
+} from '@/services/line/lineAuthService';
+import { findCustomerAcrossModules } from '@/services/line/lineCustomerDataService';
 
 export async function POST(req) {
   try {
-    const body = await req.json();
-    const { lineUserId, phone, displayName, pictureUrl } = body;
+    const body = await req.json().catch(() => ({}));
+    const { phone, allowSwitchPhone = false } = body;
 
-    if (!lineUserId) {
-      return NextResponse.json({ success: false, error: 'กรุณาระบุ LINE User ID' }, { status: 400 });
+    // 1. Verify LIFF ID Token server-side (prevents spoofing another user's lineUserId)
+    const auth = await authenticateLiffRequest(req, body);
+    if (!auth.ok) {
+      return NextResponse.json({ success: false, error: 'unauthorized', message: auth.error }, { status: auth.status });
     }
 
-    if (!phone || phone.trim().length < 9) {
-      return NextResponse.json({ success: false, error: 'กรุณากรอกเบอร์โทรศัพท์ให้ถูกต้อง' }, { status: 400 });
-    }
+    const { lineUserId, displayName, pictureUrl } = auth;
+    const cleanInputPhone = normalizeThaiPhoneNumber(phone);
 
-    const cleanInputPhone = phone.replace(/[^0-9]/g, '');
+    if (!cleanInputPhone || cleanInputPhone.length < 9) {
+      return NextResponse.json({
+        success: false,
+        error: 'invalid_phone',
+        message: 'กรุณากรอกเบอร์โทรศัพท์มือถือ 10 หลักให้ถูกต้อง'
+      }, { status: 400 });
+    }
 
     const supabaseAdmin = getSupabaseAdmin();
     if (!supabaseAdmin) {
@@ -28,7 +40,7 @@ export async function POST(req) {
       return NextResponse.json({
         success: false,
         error: 'server_configuration',
-        message: 'ระบบกำลังปรับปรุงการเชื่อมต่อ กรุณาลองใหม่ภายหลังค่ะ'
+        message: 'ระบบกำลังปรับปรุงการเชื่อมต่อ กรุณาลองใหม่ภายหลัง'
       }, { status: 503 });
     }
 
@@ -40,40 +52,30 @@ export async function POST(req) {
 
     if (existingUserError) throw existingUserError;
 
+    const isTestAccount = isLineTestUser(lineUserId);
     const existingPhone = normalizeThaiPhoneNumber(existingUser?.phone);
-    if (existingPhone && existingPhone === normalizeThaiPhoneNumber(cleanInputPhone)) {
+    if (existingPhone && existingPhone === cleanInputPhone && !(isTestAccount && allowSwitchPhone)) {
       return NextResponse.json({
         success: false,
         error: 'already_registered',
-        message: 'บัญชี LINE นี้ได้ลงทะเบียนผูกกับเบอร์โทรศัพท์นี้แล้วค่ะ'
+        message: 'บัญชี LINE นี้ได้ลงทะเบียนผูกกับเบอร์โทรศัพท์นี้แล้ว'
       }, { status: 409 });
     }
 
-    // 1. Verify that this phone number exists in monthly_bookings
-    const { data: bookings, error: bError } = await supabase
-      .from('monthly_bookings')
-      .select('id, booker_name, phone, stalls, booking_month, total_price, paid_amount')
-      .order('booking_month', { ascending: false });
+    // 2. Verify phone across all 3 modules (Monthly / Room / Storage) using supabaseAdmin
+    const lookup = await findCustomerAcrossModules(supabaseAdmin, cleanInputPhone);
 
-    if (bError) throw bError;
-
-    const matched = (bookings || []).filter(b => {
-      if (!b.phone) return false;
-      return normalizeThaiPhoneNumber(b.phone) === normalizeThaiPhoneNumber(cleanInputPhone);
-    });
-
-    if (matched.length === 0) {
+    if (!lookup.found) {
       return NextResponse.json({
         success: false,
         error: 'not_found',
-        message: 'ไม่พบข้อมูลสัญญารายเดือนที่ตรงกับเบอร์โทรศัพท์นี้ กรุณาตรวจสอบเบอร์ที่เคยแจ้งไว้กับตลาด หรือติดต่อเจ้าหน้าที่ค่ะ'
+        message: 'ไม่พบข้อมูลผู้ค้ารายเดือน ผู้เช่าห้อง หรือฝากของที่ตรงกับเบอร์โทรศัพท์นี้ กรุณาตรวจสอบเบอร์ที่แจ้งไว้กับตลาด หรือติดต่อเจ้าหน้าที่'
       }, { status: 404 });
     }
 
-    const primaryContract = matched[0];
-    const customerName = primaryContract.booker_name || primaryContract.customer_name || displayName || 'ผู้ค้า';
+    const customerName = lookup.customerName || displayName || 'ผู้ค้า';
 
-    // 2. Upsert into line_users table
+    // 3. Upsert into line_users table
     const { error: upsertError } = await supabaseAdmin
       .from('line_users')
       .upsert({
@@ -89,21 +91,29 @@ export async function POST(req) {
       throw upsertError;
     }
 
-    // 3. Send direct push confirmation message into LINE chat
-    const flexSuccess = buildFlexRegistrationSuccess({
-      customerName,
-      phone: cleanInputPhone
-    });
-
-    await pushLineMessage(lineUserId, [flexSuccess]);
+    // 4. Send direct confirmation card only on first-time bind (avoid push spam when test user switches phones)
+    const shouldPushConfirm = !(isTestAccount && allowSwitchPhone);
+    if (shouldPushConfirm) {
+      const flexSuccess = buildFlexRegistrationSuccess({
+        customerName,
+        phone: cleanInputPhone
+      });
+      await pushLineMessage(lineUserId, [flexSuccess]);
+    }
 
     return NextResponse.json({
       success: true,
-      message: 'ผูกบัญชีร้านค้าสำเร็จ',
-      customerName
+      customerName,
+      phone: cleanInputPhone,
+      categories: lookup.categories,
+      featureEnabled: isLineSelfServiceEnabled(lineUserId),
+      message: 'ผูกบัญชี LINE กับข้อมูลร้านค้าเรียบร้อยแล้ว'
     });
   } catch (err) {
-    console.error('[LINE Register Error]', err);
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+    console.error('[LINE Register API Error]', err);
+    return NextResponse.json({
+      success: false,
+      error: err.message || 'เกิดข้อผิดพลาดในการลงทะเบียน'
+    }, { status: 500 });
   }
 }
