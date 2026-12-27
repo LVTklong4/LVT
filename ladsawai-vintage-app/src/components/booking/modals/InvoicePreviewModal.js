@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useMemo } from 'react';
 import { useMonthlyBooking } from '@/context/MonthlyBookingContext';
 import { X, Info, Printer, Copy, Check, Share2, Loader2 } from 'lucide-react';
 import { copyReceiptImage, shareReceiptImage } from '@/utils/receiptImageHelper';
 import { calculateStallDayPrice, checkIsFullPackage } from '@/services/monthly/monthlyPricingService';
+import { calculateInvoiceMinimumDue } from '@/services/monthly/invoiceMinimumDueService';
 
 export default function InvoicePreviewModal() {
   const {
@@ -12,6 +13,7 @@ export default function InvoicePreviewModal() {
     formatBookingMonth,
     getDayOccurrences,
     invoicePreviewItem,
+    monthlyList,
     parseNumber,
     product,
     setInvoicePreviewItem,
@@ -23,6 +25,16 @@ export default function InvoicePreviewModal() {
   const [copying, setCopying] = useState(false);
   const [copied, setCopied] = useState(false);
   const [sharing, setSharing] = useState(false);
+
+  const minDueInfo = useMemo(() => {
+    if (!invoicePreviewItem) return null;
+    return calculateInvoiceMinimumDue({
+      item: invoicePreviewItem,
+      monthlyList,
+      stalls,
+      referenceDate: new Date()
+    });
+  }, [invoicePreviewItem, monthlyList, stalls]);
 
   if (!invoicePreviewItem) return null;
 
@@ -160,8 +172,42 @@ export default function InvoicePreviewModal() {
 
     const grandTotal = parseNumber(invoicePreviewItem.total_price);
     const paidAmount = parseNumber(invoicePreviewItem.paid_amount || 0);
-    const remaining = grandTotal - paidAmount;
+    const remaining = Math.max(0, grandTotal - paidAmount);
     const now = new Date();
+    const printMinDue = calculateInvoiceMinimumDue({
+      item: invoicePreviewItem,
+      monthlyList,
+      stalls,
+      referenceDate: now
+    });
+    const minDueHtml = printMinDue ? `
+      <div class="min-due-box">
+        <div class="min-due-header">
+          <span>ยอดขั้นต่ำ ณ ${printMinDue.dateLabel}</span>
+        </div>
+        <div class="min-due-badge">${printMinDue.badge}</div>
+        ${printMinDue.allFulfilled ? `
+          <div class="min-due-ok">✓ ชำระครบตามเงื่อนไขวันนี้แล้ว</div>
+        ` : `
+          <table class="min-due-table">
+            ${printMinDue.lines.map(line => `
+              <tr>
+                <td class="md-label">
+                  <div>${line.label}</div>
+                  ${line.subtext ? `<div class="md-sub">${line.subtext}</div>` : ''}
+                </td>
+                <td class="md-val">${line.isFulfilled ? 'ครบแล้ว' : `${line.amountDue.toLocaleString(undefined, { minimumFractionDigits: 2 })} บ.`}</td>
+              </tr>
+            `).join('')}
+            <tr class="md-total-row">
+              <td>รวมขั้นต่ำต้องชำระวันนี้:</td>
+              <td class="md-val">${printMinDue.totalMinDueToday.toLocaleString(undefined, { minimumFractionDigits: 2 })} บ.</td>
+            </tr>
+          </table>
+        `}
+        ${printMinDue.footerNote ? `<div class="min-due-note">* ${printMinDue.footerNote}</div>` : ''}
+      </div>
+    ` : '';
     const formattedTransaction = now.toLocaleDateString('th-TH', {
       day: 'numeric',
       month: 'long',
@@ -268,6 +314,60 @@ export default function InvoicePreviewModal() {
               font-size: 12.5pt;
               font-weight: 800;
             }
+            .min-due-box {
+              border: 1.5px dashed #000;
+              padding: 2.5mm;
+              border-radius: 1.5mm;
+              margin-top: 3mm;
+              font-size: 9.5pt;
+              line-height: 1.35;
+            }
+            .min-due-header {
+              font-size: 10pt;
+              font-weight: 800;
+              color: #000;
+            }
+            .min-due-badge {
+              font-size: 8.5pt;
+              font-weight: 700;
+              color: #000;
+              margin-bottom: 1.5mm;
+            }
+            .min-due-table {
+              width: 100%;
+              border-collapse: collapse;
+            }
+            .min-due-table td {
+              padding: 1mm 0;
+              vertical-align: top;
+              font-size: 9.5pt;
+            }
+            .min-due-table td.md-val {
+              text-align: right;
+              font-weight: 800;
+              white-space: nowrap;
+              padding-left: 2mm;
+            }
+            .md-sub {
+              font-size: 8pt;
+              color: #222;
+            }
+            .md-total-row td {
+              border-top: 1px dashed #000;
+              padding-top: 1.5mm;
+              font-size: 10.5pt;
+              font-weight: 800;
+            }
+            .min-due-ok {
+              font-size: 10pt;
+              font-weight: 800;
+              padding: 1mm 0;
+            }
+            .min-due-note {
+              font-size: 8pt;
+              margin-top: 1.5mm;
+              color: #222;
+            }
             .bank-box {
               background: #f0fdf4;
               border: 1px dashed #166534;
@@ -347,6 +447,8 @@ export default function InvoicePreviewModal() {
             </tr>
           </table>
           
+          ${minDueHtml}
+          
           <div class="bank-box">
             <div class="bank-title">ช่องทางการชำระเงิน</div>
             <div class="bank-detail">ธนาคารกสิกรไทย (KBANK)</div>
@@ -379,7 +481,10 @@ export default function InvoicePreviewModal() {
     if (!invoiceRef.current) return;
     setCopying(true);
     try {
-      const summaryText = `ใบแจ้งยอดชำระเงินรายเดือน ล็อค ${cleanStallName(invoicePreviewItem?.stalls || '-')} (${formatBookingMonth(invoicePreviewItem?.booking_month)}) ผู้เช่า ${invoicePreviewItem?.booker_name || '-'}`;
+      const minDueSuffix = minDueInfo && minDueInfo.totalMinDueToday > 0
+        ? ` | ขั้นต่ำวันนี้ ${minDueInfo.totalMinDueToday.toLocaleString(undefined, { minimumFractionDigits: 2 })} บาท`
+        : '';
+      const summaryText = `ใบแจ้งยอดชำระเงินรายเดือน ล็อค ${cleanStallName(invoicePreviewItem?.stalls || '-')} (${formatBookingMonth(invoicePreviewItem?.booking_month)}) ผู้เช่า ${invoicePreviewItem?.booker_name || '-'}${minDueSuffix}`;
       const res = await copyReceiptImage(invoiceRef.current, {
         backgroundColor: '#FFFDF9',
         summaryText,
@@ -425,8 +530,8 @@ export default function InvoicePreviewModal() {
   };
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto">
-            <div className="bg-[#FFFDF9] rounded-xl shadow-2xl w-full max-w-sm border border-[#8B4513]/30 overflow-hidden flex flex-col animate-pop-in text-gray-800 font-sans text-xs">
+    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto">
+            <div className="bg-[#FFFDF9] rounded-xl shadow-2xl w-full max-w-sm max-h-[92dvh] border border-[#8B4513]/30 overflow-hidden flex flex-col animate-pop-in text-gray-800 font-sans text-xs">
               {/* Modal Actions Header */}
               <div className="bg-[#5D4037] text-white px-3.5 py-2 flex justify-between items-center shrink-0 border-b border-[#8B4513] text-xs">
                 <span className="font-extrabold text-xs truncate mr-2">พรีวิวใบแจ้งยอดชำระเงิน</span>
@@ -488,6 +593,8 @@ export default function InvoicePreviewModal() {
                 </div>
               </div>
 
+              {/* Scrollable Wrapper for Preview (keeps full unclipped ref for PNG capture) */}
+              <div className="flex-1 overflow-y-auto">
               {/* Printable Area */}
               <div ref={invoiceRef} id="lvt-invoice-print-area" className="p-6 bg-[#FFFDF9] text-left flex flex-col gap-4">
                 {/* Header Info */}
@@ -651,13 +758,82 @@ export default function InvoicePreviewModal() {
                   <div className="flex justify-between border-t border-dashed pt-1.5 mt-0.5">
                     <span className="text-gray-500">ยอดค้างชำระสุทธิ</span>
                     <span className="text-red-600 text-sm font-extrabold">
-                      {(parseNumber(invoicePreviewItem.total_price) - parseNumber(invoicePreviewItem.paid_amount || 0)).toLocaleString(undefined, {minimumFractionDigits: 2})}
+                      {Math.max(0, parseNumber(invoicePreviewItem.total_price) - parseNumber(invoicePreviewItem.paid_amount || 0)).toLocaleString(undefined, {minimumFractionDigits: 2})}
                     </span>
                   </div>
                 </div>
 
+                {/* Milestone Minimum Due Section (calculated as of today) */}
+                {minDueInfo && (
+                  <div
+                    className={`rounded-lg p-3 flex flex-col gap-1.5 text-xs border ${
+                      minDueInfo.allFulfilled
+                        ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
+                        : 'bg-amber-50/80 border-amber-300/90 text-amber-950'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                      <span className="text-[11px] font-extrabold">
+                        ยอดขั้นต่ำที่ต้องชำระ ณ {minDueInfo.dateLabel}
+                      </span>
+                      <span
+                        className={`text-[9px] font-extrabold px-2 py-0.5 rounded-full border ${
+                          minDueInfo.allFulfilled
+                            ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                            : 'bg-amber-100 text-amber-900 border-amber-300'
+                        }`}
+                      >
+                        {minDueInfo.badge}
+                      </span>
+                    </div>
+
+                    {minDueInfo.allFulfilled ? (
+                      <div className="text-[11px] font-bold text-emerald-700 pt-0.5">
+                        ✓ ชำระครบตามเงื่อนไข ณ วันที่ {minDueInfo.dateLabel} แล้ว
+                      </div>
+                    ) : (
+                      <div className="flex flex-col gap-1.5 pt-1 border-t border-amber-200/80">
+                        {minDueInfo.lines.map((line) => (
+                          <div key={line.key} className="flex flex-col gap-0.5">
+                            <div className="flex justify-between items-baseline gap-2 font-bold">
+                              <span className="text-[11px] text-amber-950">{line.label}</span>
+                              <span
+                                className={`text-xs font-extrabold shrink-0 ${
+                                  line.isFulfilled ? 'text-emerald-700' : 'text-amber-950'
+                                }`}
+                              >
+                                {line.isFulfilled
+                                  ? '✓ ครบแล้ว'
+                                  : line.amountDue.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                              </span>
+                            </div>
+                            {line.subtext && (
+                              <div className="text-[9.5px] text-amber-800/80 font-medium leading-tight">
+                                {line.subtext}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+
+                        <div className="flex justify-between items-baseline border-t border-dashed border-amber-400/80 pt-1.5 mt-0.5 font-extrabold">
+                          <span className="text-[11px] text-amber-950">รวมขั้นต่ำที่ต้องชำระวันนี้</span>
+                          <span className="text-sm text-red-700">
+                            {minDueInfo.totalMinDueToday.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
+                    {minDueInfo.footerNote && (
+                      <div className="text-[9.5px] text-amber-800 font-semibold leading-snug pt-0.5">
+                        * {minDueInfo.footerNote}
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {/* Bank Account Footer Info */}
-                <div className="bg-[#E8F5E9] border border-green-200 rounded-lg p-3 flex flex-col gap-1 mt-2 text-xs font-bold text-green-800">
+                <div className="bg-[#E8F5E9] border border-green-200 rounded-lg p-3 flex flex-col gap-1 mt-1 text-xs font-bold text-green-800">
                   <span className="text-[10px] text-green-700 block mb-0.5 font-bold">ช่องทางการชำระเงิน</span>
                   <div className="flex items-center gap-2">
                     <div className="bg-emerald-600 text-white rounded-full w-5 h-5 flex items-center justify-center text-[10px] font-black shrink-0">K</div>
@@ -668,6 +844,7 @@ export default function InvoicePreviewModal() {
                     ชื่อบัญชี : บจก.เดอะเบสพัฒนาและธุรกิจ
                   </div>
                 </div>
+              </div>
               </div>
             </div>
           </div>
