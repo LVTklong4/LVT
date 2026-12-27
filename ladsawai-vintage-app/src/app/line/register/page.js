@@ -4,6 +4,7 @@ import React, { useState, useCallback, useEffect, useRef } from 'react';
 import Script from 'next/script';
 import { Store, Phone, CheckCircle2, AlertCircle, Loader2, UserCheck, RefreshCw } from 'lucide-react';
 import LineCustomerHub from '@/components/line/LineCustomerHub';
+import '@/components/line/lineVintageStyles.css';
 
 export default function LineRegisterPage() {
   const [loading, setLoading] = useState(true);
@@ -241,14 +242,16 @@ export default function LineRegisterPage() {
         onLoad={() => initLiff()}
       />
 
-      <div className="min-h-[100dvh] bg-[#F5EFE6] flex items-center justify-center p-4">
-        <div className="bg-[#FFFDF9] rounded-2xl shadow-xl w-full max-w-sm border-2 border-[#8B4513] overflow-hidden flex flex-col text-[#4A3B32] animate-pop-in">
-          {/* Header */}
-          <div className="bg-[#5D4037] text-amber-50 px-5 py-4 flex items-center gap-2.5 border-b border-[#8B4513]/30">
-            <Store className="w-5 h-5 text-amber-400 shrink-0" />
+      <div className="lvt-vintage-page flex items-center justify-center p-4">
+        <div className="lvt-ticket-card w-full max-w-sm flex flex-col text-[#2A190E] animate-pop-in">
+          {/* Vintage Espresso Header */}
+          <div className="bg-gradient-to-b from-[#3A2214] to-[#28160C] text-[#FAF3E3] px-5 py-4 flex items-center gap-3 border-b-[3px] border-[#C89B4B]">
+            <div className="w-10 h-10 rounded-xl bg-[#5B3C26] border-2 border-[#C89B4B] flex items-center justify-center text-[#F7E3B5] shrink-0">
+              <Store className="w-5 h-5" />
+            </div>
             <div>
-              <h3 className="font-extrabold text-sm leading-none">ตลาดนัดลาดสวายวินเทจ</h3>
-              <p className="text-[11px] text-amber-200 mt-1">ระบบบริการผู้ค้าและผู้เช่าผ่าน LINE</p>
+              <h3 className="font-bold text-base leading-tight">ตลาดนัดลาดสวายวินเทจ</h3>
+              <p className="text-xs text-[#F7E3B5] mt-0.5">ระบบบริการผู้ค้าและผู้เช่าผ่าน LINE</p>
             </div>
           </div>
 

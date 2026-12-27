@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
-import { Store, Copy, Check, CalendarClock, Receipt } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Store, Copy, Check, Calendar, CreditCard, ChevronDown, History } from 'lucide-react';
 
 function fmtMoney(v) {
   return Number(v || 0).toLocaleString('th-TH', {
@@ -10,157 +10,297 @@ function fmtMoney(v) {
   });
 }
 
-export default function LineMonthlyTab({ monthly = [] }) {
+function fmtThaiPayDate(isoOrDate) {
+  if (!isoOrDate) return '-';
+  try {
+    const dt = new Date(isoOrDate);
+    if (isNaN(dt.getTime())) return String(isoOrDate).split('T')[0];
+    return dt.toLocaleDateString('th-TH', {
+      day: 'numeric',
+      month: 'short',
+      year: '2-digit',
+      timeZone: 'Asia/Bangkok'
+    });
+  } catch (e) {
+    return String(isoOrDate).split('T')[0];
+  }
+}
+
+export default function LineMonthlyTab({ monthly = [], onComingSoon }) {
   const [copiedAcc, setCopiedAcc] = useState(false);
+  const [expandedIds, setExpandedIds] = useState(() =>
+    monthly.length === 1 && monthly[0]?.id ? { [monthly[0].id]: true } : {}
+  );
+
+  useEffect(() => {
+    if (monthly.length === 1 && monthly[0]?.id) {
+      setExpandedIds({ [monthly[0].id]: true });
+    } else {
+      setExpandedIds({});
+    }
+  }, [monthly]);
+
+  const toggleCard = (id) => {
+    setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
 
   const handleCopyAccount = async () => {
     try {
-      await navigator.clipboard.writeText('2041252351');
-      setCopiedAcc(true);
-      setTimeout(() => setCopiedAcc(false), 2000);
-    } catch (e) {}
+      await navigator.clipboard.writeText('204-1-25235-1');
+    } catch (e) {
+      const temp = document.createElement('textarea');
+      temp.value = '204-1-25235-1';
+      temp.style.position = 'fixed';
+      temp.style.opacity = '0';
+      document.body.appendChild(temp);
+      temp.select();
+      try { document.execCommand('copy'); } catch (_) {}
+      document.body.removeChild(temp);
+    }
+    setCopiedAcc(true);
+    setTimeout(() => setCopiedAcc(false), 2000);
   };
 
   if (monthly.length === 0) {
     return (
-      <div className="bg-white rounded-2xl border border-stone-200 p-6 text-center text-stone-500 text-sm">
+      <div className="lvt-ticket-card p-6 text-center text-[#6B5747] text-sm font-semibold">
         ยังไม่มีสัญญาล็อครายเดือนที่เปิดใช้งานหรือค้างชำระในขณะนี้
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3.5">
+      <div className="flex items-center gap-2.5 my-0.5">
+        <span className="h-[1px] flex-1 bg-[#CBB99B]" />
+        <span className="text-xs font-bold text-[#6B5747] tracking-wide">
+          รายการค่าเช่าล็อคของคุณ ({monthly.length})
+        </span>
+        <span className="h-[1px] flex-1 bg-[#CBB99B]" />
+      </div>
+
       {monthly.map((item) => {
         const minDue = item.minDue;
+        const isExpanded = Boolean(expandedIds[item.id]);
+        const isSettled = item.remaining <= 0;
+        const payments = item.payments || [];
+
         return (
-          <div
-            key={item.id}
-            className="bg-white rounded-2xl border border-[#8B4513]/20 shadow-xs overflow-hidden"
-          >
-            {/* Card Header */}
-            <div className="bg-[#FAF3EB] px-4 py-3 border-b border-[#8B4513]/15 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="w-8 h-8 rounded-xl bg-[#8B4513] text-white flex items-center justify-center shrink-0">
-                  <Store className="w-4 h-4" />
+          <article key={item.id} className="lvt-ticket-card">
+            {/* Clickable Vintage Accordion Header */}
+            <button
+              type="button"
+              onClick={() => toggleCard(item.id)}
+              aria-expanded={isExpanded}
+              className="w-full text-left px-4 py-3.5 bg-gradient-to-b from-[#FFFDF7] to-[#FAF4E8] flex items-center justify-between gap-2.5 cursor-pointer active:bg-[#F4EBD9] transition-colors"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-11 h-11 rounded-xl bg-[#3A2214] border-2 border-[#C89B4B] text-[#F7E3B5] flex items-center justify-center shrink-0">
+                  <Store className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
-                  <div className="font-extrabold text-sm text-[#3E2723] truncate">
+                  <div className="text-[17px] font-bold text-[#2A190E] leading-tight truncate">
                     ล็อค {item.stalls}
                   </div>
-                  <div className="text-xs text-stone-500 truncate">
+                  <div className="text-xs font-medium text-[#6B5747] mt-0.5 truncate">
                     {item.product || 'ทั่วไป'}
                   </div>
                 </div>
               </div>
-              <span className="px-2.5 py-1 rounded-full text-xs font-extrabold bg-amber-100 text-amber-900 border border-amber-300 shrink-0">
-                {item.bookingMonth}
-              </span>
-            </div>
 
-            {/* Money Breakdown */}
-            <div className="p-4 flex flex-col gap-3 text-sm">
-              <div className="grid grid-cols-3 gap-2 text-center">
-                <div className="bg-stone-50 rounded-xl p-2">
-                  <div className="text-[11px] text-stone-500">ยอดรวม</div>
-                  <div className="font-extrabold text-stone-800 text-xs mt-0.5">
-                    {fmtMoney(item.totalPrice)}
-                  </div>
-                </div>
-                <div className="bg-emerald-50/70 rounded-xl p-2">
-                  <div className="text-[11px] text-emerald-700">ชำระแล้ว</div>
-                  <div className="font-extrabold text-emerald-700 text-xs mt-0.5">
-                    {fmtMoney(item.paidAmount)}
-                  </div>
-                </div>
-                <div className={`rounded-xl p-2 ${item.remaining > 0 ? 'bg-red-50' : 'bg-emerald-50/70'}`}>
-                  <div className="text-[11px] text-stone-600">คงเหลือ</div>
-                  <div className={`font-extrabold text-xs mt-0.5 ${item.remaining > 0 ? 'text-red-700' : 'text-emerald-700'}`}>
-                    {item.remaining > 0 ? fmtMoney(item.remaining) : 'ครบแล้ว'}
-                  </div>
+              <div className="flex flex-col items-end gap-1.5 shrink-0">
+                <span className="bg-[#F7E3B5] border border-[#8A5A2B] text-[#5C3813] text-[12px] font-bold px-2.5 py-0.5 rounded-full whitespace-nowrap">
+                  {item.bookingMonth}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  {!isExpanded && (
+                    isSettled ? (
+                      <span className="lvt-stamp-settled text-[10px] py-0 px-1.5">ครบแล้ว</span>
+                    ) : (
+                      <span className="text-[11px] font-bold text-[#B93824] bg-[#FCECE9] border border-[#B93824]/30 px-2 py-0.5 rounded-md tabular-nums">
+                        ค้าง {fmtMoney(item.remaining)}
+                      </span>
+                    )
+                  )}
+                  <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-[#6B5747]">
+                    <span>{isExpanded ? 'ซ่อน' : 'ดูรายละเอียด'}</span>
+                    <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
+                  </span>
                 </div>
               </div>
+            </button>
 
-              {/* Milestone Minimum Due */}
-              {minDue && (
-                <div
-                  className={`rounded-xl p-3 border text-xs flex flex-col gap-1.5 ${
-                    minDue.allFulfilled
-                      ? 'bg-emerald-50/80 border-emerald-200 text-emerald-900'
-                      : 'bg-amber-50/90 border-amber-300 text-amber-950'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <span className="font-extrabold flex items-center gap-1">
-                      <CalendarClock className="w-3.5 h-3.5" />
-                      ยอดขั้นต่ำ ณ {minDue.dateLabel}
-                    </span>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/80 border border-amber-200">
-                      {minDue.badge}
+            {/* Expandable Ticket Details */}
+            {isExpanded && (
+              <div>
+                {/* Perforated Ticket Divider */}
+                <div className="lvt-ticket-perforation" aria-hidden="true">
+                  <div className="lvt-ticket-dashed" />
+                </div>
+
+                {/* 3-Column Financial Ledger Grid */}
+                <div className="grid grid-cols-3 mx-3.5 mt-1 mb-3 border-[1.5px] border-[#D8C9B0] rounded-xl bg-[#FCF9F2] overflow-hidden">
+                  <div className="py-2.5 px-1.5 text-center flex flex-col items-center justify-center gap-0.5">
+                    <span className="text-[11.5px] font-semibold text-[#6B5747]">ยอดรวม</span>
+                    <span className="text-[15.5px] font-bold text-[#2A190E] tabular-nums">
+                      {fmtMoney(item.totalPrice)}
                     </span>
                   </div>
+                  <div className="py-2.5 px-1.5 text-center flex flex-col items-center justify-center gap-0.5 border-l-[1.5px] border-[#D8C9B0] bg-[#E9F4ED]">
+                    <span className="text-[11.5px] font-semibold text-[#6B5747]">ชำระแล้ว</span>
+                    <span className="text-[15.5px] font-bold text-[#1D5C3B] tabular-nums">
+                      {fmtMoney(item.paidAmount)}
+                    </span>
+                  </div>
+                  <div
+                    className={`py-2.5 px-1.5 text-center flex flex-col items-center justify-center gap-0.5 border-l-[1.5px] border-[#D8C9B0] ${
+                      isSettled ? 'bg-[#E9F4ED]' : 'bg-[#FCECE9]'
+                    }`}
+                  >
+                    <span className="text-[11.5px] font-semibold text-[#6B5747]">คงเหลือ</span>
+                    {isSettled ? (
+                      <span className="lvt-stamp-settled">ครบแล้ว</span>
+                    ) : (
+                      <span className="text-[15.5px] font-bold text-[#B93824] tabular-nums">
+                        {fmtMoney(item.remaining)}
+                      </span>
+                    )}
+                  </div>
+                </div>
 
-                  {minDue.allFulfilled ? (
-                    <div className="font-bold text-emerald-700">
-                      ✓ ชำระครบตามเงื่อนไขวันนี้แล้ว
+                {/* Milestone Minimum Due Condition Box */}
+                {minDue && (
+                  <div
+                    className="mx-3.5 mb-3 px-3 py-2.5 bg-[#F4EDE0] border-[1.5px] border-[#D7C7AC] rounded-[10px] flex flex-col gap-1.5"
+                    style={{ borderLeftWidth: '5px', borderLeftColor: minDue.allFulfilled ? '#1D5C3B' : '#B93824' }}
+                  >
+                    <div className="flex items-center justify-between flex-wrap gap-1.5">
+                      <span className="inline-flex items-center gap-1.5 text-[13px] font-bold text-[#2A190E]">
+                        <Calendar className="w-4 h-4 text-[#3A2214] shrink-0" />
+                        ยอดขั้นต่ำ ณ {minDue.dateLabel}
+                      </span>
+                      <span className="text-[11px] font-bold text-[#5E3A14] bg-[#F6E4B8] border border-[#C89B4B] rounded-full px-2.5 py-0.5">
+                        {minDue.badge}
+                      </span>
                     </div>
-                  ) : (
-                    <>
-                      <div className="flex flex-col gap-1 pt-1 border-t border-amber-200/80">
+
+                    {minDue.allFulfilled ? (
+                      <div className="inline-flex items-center gap-1.5 text-[13px] font-bold text-[#1D5C3B]">
+                        <Check className="w-4 h-4 stroke-[2.6]" />
+                        ชำระครบตามเงื่อนไขวันนี้แล้ว
+                      </div>
+                    ) : (
+                      <div className="flex flex-col gap-1 pt-1 border-t border-[#D7C7AC] text-xs">
                         {minDue.lines.map((line) => (
-                          <div key={line.key} className="flex justify-between gap-2">
-                            <span className="text-amber-950 font-semibold">{line.label}</span>
-                            <span className={`font-extrabold shrink-0 ${line.isFulfilled ? 'text-emerald-700' : 'text-amber-950'}`}>
+                          <div key={line.key} className="flex justify-between items-baseline gap-2">
+                            <span className="font-semibold text-[#2A190E]">{line.label}</span>
+                            <span
+                              className={`font-bold tabular-nums shrink-0 ${
+                                line.isFulfilled ? 'text-[#1D5C3B]' : 'text-[#2A190E]'
+                              }`}
+                            >
                               {line.isFulfilled ? 'ครบแล้ว' : `${fmtMoney(line.amountDue)} บ.`}
                             </span>
                           </div>
                         ))}
+                        <div className="flex justify-between items-baseline border-t border-dashed border-[#B7A284] pt-1.5 mt-0.5 font-bold">
+                          <span className="text-[#2A190E]">รวมขั้นต่ำที่ต้องชำระวันนี้</span>
+                          <span className="text-sm text-[#B93824] tabular-nums">
+                            {fmtMoney(minDue.totalMinDueToday)} บ.
+                          </span>
+                        </div>
                       </div>
-                      <div className="flex justify-between items-baseline border-t border-dashed border-amber-400 pt-1.5 font-extrabold">
-                        <span>รวมขั้นต่ำที่ต้องชำระวันนี้</span>
-                        <span className="text-sm text-red-700">{fmtMoney(minDue.totalMinDueToday)} บาท</span>
-                      </div>
-                    </>
+                    )}
+                  </div>
+                )}
+
+                {/* Payment History Ledger for This Month */}
+                <div className="mx-3.5 mb-3 rounded-[10px] border-[1.5px] border-[#DDD0B8] bg-[#FCF9F2] overflow-hidden">
+                  <div className="px-3 py-2 bg-[#F4EDE0] border-b border-[#DDD0B8] flex items-center justify-between text-xs font-bold text-[#4A3222]">
+                    <span className="inline-flex items-center gap-1.5">
+                      <History className="w-3.5 h-3.5 text-[#8A5A2B]" />
+                      ประวัติการชำระรอบนี้
+                    </span>
+                    <span className="text-[11px] text-[#6B5747]">{payments.length} รายการ</span>
+                  </div>
+
+                  {payments.length === 0 ? (
+                    <div className="px-3 py-2.5 text-xs text-[#8C7866] text-center font-medium">
+                      ยังไม่มีประวัติการชำระในรอบเดือนนี้
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-[#E9DFCE]">
+                      {payments.map((p) => (
+                        <div key={p.id} className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="font-bold text-[#2A190E] tabular-nums whitespace-nowrap">
+                              {fmtThaiPayDate(p.paidAt || p.date)}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-md bg-[#F4EDE0] border border-[#DDD0B8] text-[10.5px] font-semibold text-[#5C3813] truncate">
+                              {p.method}
+                            </span>
+                          </div>
+                          <span className="font-bold text-[#1D5C3B] tabular-nums shrink-0">
+                            +{fmtMoney(p.amount)} บ.
+                          </span>
+                        </div>
+                      ))}
+                    </div>
                   )}
                 </div>
-              )}
 
-              {/* Upcoming Phase 2B/2C Service Indicators (honest disabled status until wired) */}
-              <div className="grid grid-cols-2 gap-2 pt-1">
-                <div className="px-3 py-2.5 rounded-xl bg-stone-100 border border-stone-200 text-stone-500 text-xs font-bold text-center">
-                  แจ้งลาหยุด / ต่อล็อค
-                  <div className="text-[10px] font-medium text-stone-400 mt-0.5">กำลังเปิดใช้งานเร็วๆ นี้</div>
-                </div>
-                <div className="px-3 py-2.5 rounded-xl bg-stone-100 border border-stone-200 text-stone-500 text-xs font-bold text-center">
-                  ส่งสลิปชำระเงิน
-                  <div className="text-[10px] font-medium text-stone-400 mt-0.5">กำลังเปิดใช้งานเร็วๆ นี้</div>
+                {/* Action Buttons */}
+                <div className="px-3.5 pb-3.5 grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => onComingSoon?.(`แจ้งลาหยุด / ต่อล็อค (ล็อค ${item.stalls})`)}
+                    className="lvt-vintage-btn min-h-[48px] py-2 px-2 text-center cursor-pointer flex flex-col items-center justify-center"
+                  >
+                    <span className="text-[13.5px] font-bold text-[#2A190E]">แจ้งลาหยุด / ต่อล็อค</span>
+                    <span className="text-[11px] font-medium text-[#8C7866]">กำลังเปิดใช้งานเร็วๆ นี้</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onComingSoon?.(`ส่งสลิปชำระเงิน (ล็อค ${item.stalls})`)}
+                    className="lvt-vintage-btn min-h-[48px] py-2 px-2 text-center cursor-pointer flex flex-col items-center justify-center"
+                  >
+                    <span className="text-[13.5px] font-bold text-[#2A190E]">ส่งสลิปชำระเงิน</span>
+                    <span className="text-[11px] font-medium text-[#8C7866]">กำลังเปิดใช้งานเร็วๆ นี้</span>
+                  </button>
                 </div>
               </div>
-            </div>
-          </div>
+            )}
+          </article>
         );
       })}
 
-      {/* Bank Transfer Box */}
-      <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex items-center justify-between gap-3">
-        <div className="text-xs text-emerald-950">
-          <div className="font-bold text-emerald-700 flex items-center gap-1">
-            <Receipt className="w-3.5 h-3.5" /> ช่องทางโอนเงินค่าเช่าล็อค
+      {/* Forest Green Bank Transfer Channel Card */}
+      <section className="lvt-bank-card flex items-center justify-between gap-3 mt-1" aria-label="ช่องทางโอนเงินค่าเช่าล็อค">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[#CBE4D4]">
+            <CreditCard className="w-4 h-4 shrink-0" />
+            <span>ช่องทางโอนเงินค่าเช่าล็อค (กสิกรไทย)</span>
           </div>
-          <div className="font-black text-base mt-0.5 tracking-wide">204-1-25235-1</div>
-          <div className="text-[11px] font-semibold text-emerald-800">
-            ธนาคารกสิกรไทย • บจก.เดอะเบสพัฒนาและธุรกิจ
+          <div className="text-[20px] font-bold tracking-wide text-white tabular-nums mt-0.5">
+            204-1-25235-1
+          </div>
+          <div className="text-[11.5px] font-medium text-[#CBE4D4]">
+            บจก.เดอะเบสพัฒนาและธุรกิจ
           </div>
         </div>
         <button
           type="button"
           onClick={handleCopyAccount}
-          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center gap-1.5 shrink-0 cursor-pointer active:scale-95"
+          className={`min-h-[44px] px-3.5 py-2 rounded-[10px] border-[1.5px] text-[13.5px] font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-all ${
+            copiedAcc
+              ? 'bg-white text-[#1D5C3B] border-white'
+              : 'bg-[#F7E3B5] text-[#28160C] border-[#9B712B] shadow-[0_2px_0_#8E6524]'
+          }`}
         >
           {copiedAcc ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
           <span>{copiedAcc ? 'คัดลอกแล้ว' : 'คัดลอกเลข'}</span>
         </button>
-      </div>
+      </section>
     </div>
   );
 }

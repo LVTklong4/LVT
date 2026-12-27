@@ -1,77 +1,125 @@
 'use client';
 
-import React from 'react';
-import { Package, Calendar } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Package, Calendar, ChevronDown } from 'lucide-react';
 
-export default function LineStorageTab({ storage = [] }) {
+export default function LineStorageTab({ storage = [], onComingSoon }) {
+  const [expandedIds, setExpandedIds] = useState(() =>
+    storage.length === 1 && storage[0]?.id ? { [storage[0].id]: true } : {}
+  );
+
+  useEffect(() => {
+    if (storage.length === 1 && storage[0]?.id) {
+      setExpandedIds({ [storage[0].id]: true });
+    } else {
+      setExpandedIds({});
+    }
+  }, [storage]);
+
+  const toggleCard = (id) => {
+    setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
   if (storage.length === 0) {
     return (
-      <div className="bg-white rounded-2xl border border-stone-200 p-6 text-center text-stone-500 text-sm">
+      <div className="lvt-ticket-card p-6 text-center text-[#6B5747] text-sm font-semibold">
         ไม่พบรายการฝากของที่เปิดใช้งานอยู่
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3.5">
+      <div className="flex items-center gap-2.5 my-0.5">
+        <span className="h-[1px] flex-1 bg-[#CBB99B]" />
+        <span className="text-xs font-bold text-[#6B5747] tracking-wide">
+          รายการฝากของของคุณ ({storage.length})
+        </span>
+        <span className="h-[1px] flex-1 bg-[#CBB99B]" />
+      </div>
+
       {storage.map((item) => {
+        const isExpanded = Boolean(expandedIds[item.id]);
         const isOverdue = typeof item.daysLeft === 'number' && item.daysLeft < 0;
         const isExpiringSoon = typeof item.daysLeft === 'number' && item.daysLeft >= 0 && item.daysLeft <= 2;
 
         return (
-          <div
-            key={item.id}
-            className={`bg-white rounded-2xl border shadow-xs overflow-hidden ${
-              isOverdue ? 'border-red-300' : isExpiringSoon ? 'border-amber-300' : 'border-orange-200'
-            }`}
-          >
-            <div className="bg-orange-50 px-4 py-3 border-b border-orange-200/70 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-orange-600 text-white flex items-center justify-center shrink-0">
-                  <Package className="w-4 h-4" />
+          <article key={item.id} className="lvt-ticket-card">
+            <button
+              type="button"
+              onClick={() => toggleCard(item.id)}
+              aria-expanded={isExpanded}
+              className="w-full text-left px-4 py-3.5 bg-gradient-to-b from-[#FFFDF7] to-[#FAF4E8] flex items-center justify-between gap-2.5 cursor-pointer"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-11 h-11 rounded-xl bg-[#8A4212] border-2 border-[#C89B4B] text-[#F7E3B5] flex items-center justify-center shrink-0">
+                  <Package className="w-5 h-5" />
                 </div>
-                <div>
-                  <div className="font-extrabold text-sm text-orange-950">ฝากของ ล็อค {item.stallName}</div>
-                  <div className="text-[11px] text-orange-700 font-semibold">{item.ownerName || '-'}</div>
+                <div className="min-w-0">
+                  <div className="text-[17px] font-bold text-[#2A190E] leading-tight truncate">
+                    ฝากของ ล็อค {item.stallName}
+                  </div>
+                  <div className="text-xs font-medium text-[#6B5747] mt-0.5 truncate">
+                    {item.ownerName || '-'}
+                  </div>
                 </div>
               </div>
-              <span
-                className={`px-2.5 py-1 rounded-full text-xs font-extrabold ${
-                  isOverdue
-                    ? 'bg-red-100 text-red-800 border border-red-200'
-                    : isExpiringSoon
-                      ? 'bg-amber-100 text-amber-900 border border-amber-300'
-                      : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-                }`}
-              >
-                {isOverdue
-                  ? `เกินกำหนด ${Math.abs(item.daysLeft)} วัน`
-                  : typeof item.daysLeft === 'number'
-                    ? `เหลือ ${item.daysLeft} วัน`
-                    : item.status}
-              </span>
-            </div>
 
-            <div className="p-4 flex flex-col gap-2 text-xs text-stone-700">
-              <div className="flex items-center justify-between">
-                <span className="text-stone-500 flex items-center gap-1">
-                  <Calendar className="w-3.5 h-3.5" /> ระยะเวลาฝาก
+              <div className="flex flex-col items-end gap-1.5 shrink-0">
+                <span
+                  className={`px-2.5 py-0.5 rounded-full text-[11.5px] font-bold border whitespace-nowrap ${
+                    isOverdue
+                      ? 'bg-[#FCECE9] text-[#B93824] border-[#B93824]/40'
+                      : isExpiringSoon
+                        ? 'bg-[#F7E3B5] text-[#5C3813] border-[#8A5A2B]'
+                        : 'bg-[#E9F4ED] text-[#1D5C3B] border-[#1D5C3B]/40'
+                  }`}
+                >
+                  {isOverdue
+                    ? `เกินกำหนด ${Math.abs(item.daysLeft)} วัน`
+                    : typeof item.daysLeft === 'number'
+                      ? `เหลือ ${item.daysLeft} วัน`
+                      : item.status}
                 </span>
-                <span className="font-bold text-stone-900">
-                  {item.startDate || '-'} ถึง {item.endDate || '-'}
+                <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-[#6B5747]">
+                  <span>{isExpanded ? 'ซ่อน' : 'ดูรายละเอียด'}</span>
+                  <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
                 </span>
               </div>
-              {item.note && (
-                <div className="text-[11px] text-stone-500 bg-stone-50 rounded-lg p-2 border border-stone-100">
-                  หมายเหตุ: {item.note}
+            </button>
+
+            {isExpanded && (
+              <div>
+                <div className="lvt-ticket-perforation" aria-hidden="true">
+                  <div className="lvt-ticket-dashed" />
                 </div>
-              )}
-              <div className="px-3 py-2.5 mt-1 rounded-xl bg-stone-100 border border-stone-200 text-stone-500 text-xs font-bold text-center">
-                ต่ออายุ / ส่งสลิปฝากของผ่าน LINE
-                <div className="text-[10px] font-medium text-stone-400 mt-0.5">กำลังเปิดใช้งานในขั้นตอนถัดไป</div>
+
+                <div className="px-3.5 pb-3.5 flex flex-col gap-2.5 text-xs text-[#2A190E]">
+                  <div className="px-3 py-2.5 rounded-[10px] bg-[#F4EDE0] border border-[#D7C7AC] flex items-center justify-between gap-2">
+                    <span className="text-[#6B5747] font-semibold inline-flex items-center gap-1.5">
+                      <Calendar className="w-3.5 h-3.5 text-[#3A2214]" /> ระยะเวลาฝาก
+                    </span>
+                    <span className="font-bold tabular-nums">
+                      {item.startDate || '-'} ถึง {item.endDate || '-'}
+                    </span>
+                  </div>
+                  {item.note && (
+                    <div className="text-xs text-[#6B5747] bg-[#FCF9F2] rounded-[10px] p-2.5 border border-[#DDD0B8]">
+                      หมายเหตุ: {item.note}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onComingSoon?.(`ต่ออายุฝากของ ล็อค ${item.stallName}`)}
+                    className="lvt-vintage-btn min-h-[48px] py-2 px-3 text-center cursor-pointer flex flex-col items-center justify-center"
+                  >
+                    <span className="text-[13.5px] font-bold text-[#2A190E]">ต่ออายุ / ส่งสลิปฝากของผ่าน LINE</span>
+                    <span className="text-[11px] font-medium text-[#8C7866]">กำลังเปิดใช้งานเร็วๆ นี้</span>
+                  </button>
+                </div>
               </div>
-            </div>
-          </div>
+            )}
+          </article>
         );
       })}
     </div>

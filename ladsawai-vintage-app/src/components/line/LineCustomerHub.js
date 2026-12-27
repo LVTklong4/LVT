@@ -1,10 +1,11 @@
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
-import { Store, Home, Package, RefreshCw, FlaskConical, PhoneCall, X } from 'lucide-react';
+import { Store, Home, Package, RefreshCw, FlaskConical, PhoneCall } from 'lucide-react';
 import LineMonthlyTab from './LineMonthlyTab';
 import LineRoomTab from './LineRoomTab';
 import LineStorageTab from './LineStorageTab';
+import './lineVintageStyles.css';
 
 export default function LineCustomerHub({
   profile,
@@ -23,15 +24,15 @@ export default function LineCustomerHub({
     const tabs = [];
     if (monthly.length > 0) {
       const debtCount = monthly.filter(m => m.remaining > 0).length;
-      tabs.push({ id: 'monthly', label: 'ล็อครายเดือน', count: monthly.length, debtCount, icon: Store, color: 'amber' });
+      tabs.push({ id: 'monthly', label: 'ล็อครายเดือน', count: monthly.length, debtCount, icon: Store, color: 'espresso' });
     }
     if (rooms.length > 0) {
       const debtCount = rooms.reduce((s, r) => s + r.invoices.filter(i => i.remaining > 0).length, 0);
-      tabs.push({ id: 'room', label: 'ห้องเช่า', count: rooms.length, debtCount, icon: Home, color: 'purple' });
+      tabs.push({ id: 'room', label: 'ห้องเช่า', count: rooms.length, debtCount, icon: Home, color: 'plum' });
     }
     if (storage.length > 0) {
       const warnCount = storage.filter(s => typeof s.daysLeft === 'number' && s.daysLeft <= 2).length;
-      tabs.push({ id: 'storage', label: 'ฝากของ', count: storage.length, debtCount: warnCount, icon: Package, color: 'orange' });
+      tabs.push({ id: 'storage', label: 'ฝากของ', count: storage.length, debtCount: warnCount, icon: Package, color: 'terracotta' });
     }
     return tabs;
   }, [monthly, rooms, storage]);
@@ -41,10 +42,11 @@ export default function LineCustomerHub({
     return availableTabs[0]?.id || 'monthly';
   });
 
-  const [showSwitchBox, setShowSwitchBox] = useState(false);
+  const [showPhoneModal, setShowPhoneModal] = useState(false);
   const [testPhoneInput, setTestPhoneInput] = useState('');
   const [switchLoading, setSwitchLoading] = useState(false);
   const [switchError, setSwitchError] = useState('');
+  const [soonNotice, setSoonNotice] = useState('');
 
   useEffect(() => {
     if (availableTabs.length > 0 && !availableTabs.some(t => t.id === activeTab)) {
@@ -52,18 +54,24 @@ export default function LineCustomerHub({
     }
   }, [availableTabs, activeTab]);
 
+  const handleOpenSwitchModal = () => {
+    setTestPhoneInput(profile?.phone || '');
+    setSwitchError('');
+    setShowPhoneModal(true);
+  };
+
   const handleSubmitSwitchPhone = async (e) => {
     e.preventDefault();
     const clean = testPhoneInput.replace(/[^0-9]/g, '');
     if (clean.length < 9) {
-      setSwitchError('กรุณากรอกเบอร์มือถือ 10 หลัก');
+      setSwitchError('กรุณากรอกเบอร์มือถือ 10 หลักให้ถูกต้อง');
       return;
     }
     setSwitchLoading(true);
     setSwitchError('');
     try {
       await onSwitchTestPhone(clean);
-      setShowSwitchBox(false);
+      setShowPhoneModal(false);
       setTestPhoneInput('');
     } catch (err) {
       setSwitchError(err.message || 'เปลี่ยนเบอร์ทดสอบไม่สำเร็จ');
@@ -72,156 +80,217 @@ export default function LineCustomerHub({
     }
   };
 
+  const displayName = portfolio?.customerName || profile?.displayName || 'ผู้ค้าประจำ';
+  const initialChar = displayName.trim().charAt(0) || 'L';
+
   return (
-    <div className="min-h-[100dvh] bg-[#F5EFE6] text-[#4A3B32] flex flex-col">
-      {/* Top Identity Header */}
-      <div className="bg-[#5D4037] text-white px-4 py-3.5 shadow-md sticky top-0 z-20">
-        <div className="max-w-md mx-auto flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            {profile?.pictureUrl ? (
-              <img
-                src={profile.pictureUrl}
-                alt="LINE"
-                className="w-10 h-10 rounded-full border-2 border-amber-300 object-cover shrink-0"
-              />
-            ) : (
-              <div className="w-10 h-10 rounded-full bg-amber-800 border-2 border-amber-300 flex items-center justify-center font-black shrink-0">
-                L
-              </div>
-            )}
-            <div className="min-w-0">
-              <div className="text-[11px] text-amber-200 font-bold leading-tight">
-                ตลาดนัดลาดสวายวินเทจ
-              </div>
-              <div className="font-extrabold text-sm truncate">
-                {portfolio?.customerName || profile?.displayName || 'ผู้ค้าประจำ'}
-              </div>
-              {profile?.phone && (
-                <div className="text-[11px] text-amber-100/80 font-mono">{profile.phone}</div>
+    <div className="lvt-vintage-page">
+      <div className="lvt-vintage-shell">
+        {/* 1. Vintage Espresso & Brass Header */}
+        <header className="lvt-vintage-header">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              {profile?.pictureUrl ? (
+                <img
+                  src={profile.pictureUrl}
+                  alt="LINE"
+                  className="w-12 h-12 rounded-full border-[2.5px] border-[#C89B4B] object-cover shrink-0 shadow-md"
+                />
+              ) : (
+                <div className="w-12 h-12 rounded-full border-[2.5px] border-[#C89B4B] bg-[#5B3C26] text-[#F7E3B5] flex items-center justify-center font-bold text-lg shrink-0 shadow-md">
+                  {initialChar}
+                </div>
               )}
+              <div className="min-w-0">
+                <div className="text-[12px] font-semibold text-[#F7E3B5] tracking-wide">
+                  ตลาดนัดลาดสวายวินเทจ
+                </div>
+                <div className="text-[17px] font-bold text-white leading-tight truncate">
+                  {displayName}
+                </div>
+                {profile?.phone && (
+                  <div className="text-[13px] text-[#E3D3BA] tabular-nums mt-0.5">
+                    {profile.phone}
+                  </div>
+                )}
+              </div>
             </div>
+
+            <button
+              type="button"
+              onClick={onRefresh}
+              disabled={refreshing}
+              className="w-11 h-11 rounded-[10px] border-[1.5px] border-[#C89B4B]/70 bg-white/10 hover:bg-white/20 text-[#FAF3E3] inline-flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition-all"
+              aria-label="รีเฟรชข้อมูล"
+            >
+              <RefreshCw className={`w-5 h-5 ${refreshing ? 'animate-spin' : ''}`} />
+            </button>
           </div>
+        </header>
 
-          <button
-            type="button"
-            onClick={onRefresh}
-            disabled={refreshing}
-            className="min-w-[44px] min-h-[44px] rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer active:scale-95"
-            aria-label="รีเฟรชข้อมูล"
-          >
-            <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
-          </button>
-        </div>
-      </div>
-
-      {/* Main Content Container */}
-      <div className="max-w-md w-full mx-auto p-4 flex-1 flex flex-col gap-3.5">
-        {/* Owner Test-Mode Banner (visible ONLY to LINE_TEST_USER_IDS) */}
-        {isTestUser && (
-          <div className="bg-amber-100/90 border border-amber-400 rounded-2xl p-3 text-xs text-amber-950 flex flex-col gap-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-extrabold flex items-center gap-1.5">
-                <FlaskConical className="w-4 h-4 text-amber-800 shrink-0" />
-                โหมดทดสอบเฉพาะ LINE ส่วนตัวคุณ
-              </span>
+        {/* Main Content */}
+        <main className="p-3.5 pb-6 flex-1 flex flex-col gap-3.5">
+          {/* 2. Owner Test Mode Banner (visible ONLY to LINE_TEST_USER_IDS) */}
+          {isTestUser && (
+            <section
+              className="bg-[#F7E3B5] border-[1.5px] border-[#8A5A2B] rounded-xl px-3 py-2.5 flex items-center justify-between gap-2.5 shadow-[0_2px_0_rgba(138,90,43,0.25)]"
+              aria-label="โหมดทดสอบ"
+            >
+              <div className="flex items-center gap-2 text-[12.5px] font-bold text-[#4D3012] min-w-0">
+                <FlaskConical className="w-4 h-4 text-[#7A4B1A] shrink-0" />
+                <span className="truncate">โหมดทดสอบเฉพาะ LINE ส่วนตัวคุณ</span>
+              </div>
               <button
                 type="button"
-                onClick={() => {
-                  setShowSwitchBox(prev => !prev);
-                  setSwitchError('');
-                }}
-                className="min-h-[36px] px-2.5 py-1 rounded-lg bg-amber-800 text-white font-bold text-[11px] cursor-pointer shrink-0"
+                onClick={handleOpenSwitchModal}
+                className="min-h-[38px] px-3 py-1.5 rounded-lg border-[1.5px] border-[#4A290E] bg-[#783D12] hover:bg-[#8B4816] text-[#FFF9EE] text-xs font-bold whitespace-nowrap shadow-[0_2px_0_#3E1F09] cursor-pointer active:translate-y-px"
               >
-                {showSwitchBox ? 'ปิด' : 'เปลี่ยนเบอร์ทดสอบ'}
+                เปลี่ยนเบอร์ทดสอบ
+              </button>
+            </section>
+          )}
+
+          {/* 3. Dynamic Category Tabs (shown automatically when customer holds > 1 category) */}
+          {availableTabs.length > 1 && (
+            <div
+              className="grid gap-1.5 p-1.5 bg-[#FFFDF7] rounded-2xl border-2 border-[#4A3222] shadow-[0_3px_0_#CDBBA0]"
+              style={{ gridTemplateColumns: `repeat(${availableTabs.length}, minmax(0, 1fr))` }}
+            >
+              {availableTabs.map((tab) => {
+                const Icon = tab.icon;
+                const isActive = activeTab === tab.id;
+                const activeClass =
+                  tab.color === 'plum'
+                    ? 'bg-[#4C1D70] text-[#FAF3E3] border border-[#C89B4B]'
+                    : tab.color === 'terracotta'
+                      ? 'bg-[#8A4212] text-[#FAF3E3] border border-[#C89B4B]'
+                      : 'bg-[#3A2214] text-[#FAF3E3] border border-[#C89B4B]';
+
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`min-h-[46px] px-2 py-1.5 rounded-xl text-xs font-bold flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer ${
+                      isActive ? activeClass : 'text-[#4A3222] hover:bg-[#F4EDE0]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1">
+                      <Icon className="w-3.5 h-3.5" />
+                      <span>{tab.label}</span>
+                    </div>
+                    <span className={`text-[10.5px] font-semibold ${isActive ? 'text-[#F7E3B5]' : 'text-[#8C7866]'}`}>
+                      {tab.count} รายการ{tab.debtCount > 0 ? ` • ค้าง ${tab.debtCount}` : ''}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* 4. Category Views or Empty State */}
+          {availableTabs.length === 0 ? (
+            <div className="lvt-ticket-card p-6 text-center flex flex-col items-center gap-2">
+              <PhoneCall className="w-8 h-8 text-[#8A5A2B]" />
+              <div className="font-bold text-sm text-[#2A190E]">
+                ยังไม่พบรายการที่เปิดใช้งานในเบอร์ {profile?.phone || '-'}
+              </div>
+              <p className="text-xs text-[#6B5747]">
+                {isTestUser
+                  ? 'กดปุ่ม "เปลี่ยนเบอร์ทดสอบ" ด้านบน เพื่อลองดูหน้าจอด้วยเบอร์ลูกค้ารายเดือน หรือผู้เช่าห้องได้เลยครับ'
+                  : 'หากข้อมูลไม่ถูกต้อง กรุณาติดต่อสำนักงานตลาดนัดลาดสวายวินเทจ'}
+              </p>
+            </div>
+          ) : (
+            <>
+              {activeTab === 'monthly' && (
+                <LineMonthlyTab monthly={monthly} onComingSoon={setSoonNotice} />
+              )}
+              {activeTab === 'room' && (
+                <LineRoomTab rooms={rooms} onComingSoon={setSoonNotice} />
+              )}
+              {activeTab === 'storage' && (
+                <LineStorageTab storage={storage} onComingSoon={setSoonNotice} />
+              )}
+            </>
+          )}
+        </main>
+      </div>
+
+      {/* Vintage Modal: Switch Test Phone */}
+      {showPhoneModal && (
+        <div
+          className="fixed inset-0 bg-[#22130A]/60 flex items-center justify-center p-4 z-50"
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => { if (e.target === e.currentTarget) setShowPhoneModal(false); }}
+        >
+          <form onSubmit={handleSubmitSwitchPhone} className="lvt-vintage-modal w-full max-w-[380px] p-4.5">
+            <h2 className="text-[17px] font-bold text-[#2A190E] mb-1.5">เปลี่ยนเบอร์ทดสอบ</h2>
+            <p className="text-xs text-[#6B5747] mb-3 leading-relaxed">
+              ระบุเบอร์มือถือของลูกค้ารายเดือน / ห้องเช่า / หรือลูกค้าที่มีหลายหมวด เพื่อจำลองมุมมองหน้าจอ (ไม่ส่งข้อความไปหาลูกค้าจริง)
+            </p>
+            <input
+              type="tel"
+              inputMode="tel"
+              maxLength={10}
+              pattern="0[0-9]{9}"
+              placeholder="เช่น 0812345678"
+              value={testPhoneInput}
+              onChange={(e) => setTestPhoneInput(e.target.value.replace(/[^0-9]/g, '').slice(0, 10))}
+              className="w-full min-h-[46px] px-3 py-2.5 text-base font-bold tabular-nums border-[1.5px] border-[#4A3222] rounded-[10px] bg-[#FCF9F2] text-[#2A190E] focus:outline-none focus:ring-2 focus:ring-[#C89B4B] mb-3"
+              autoFocus
+            />
+            {switchError && (
+              <div className="text-xs font-bold text-[#B93824] bg-[#FCECE9] border border-[#B93824]/30 rounded-lg px-2.5 py-2 mb-3">
+                {switchError}
+              </div>
+            )}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowPhoneModal(false)}
+                className="min-h-[44px] px-4 py-2 rounded-lg border-[1.5px] border-[#4A3222] bg-[#F4EDE0] text-[#2A190E] text-sm font-bold cursor-pointer"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="submit"
+                disabled={switchLoading}
+                className="min-h-[44px] px-5 py-2 rounded-lg border-[1.5px] border-[#28160C] bg-[#3A2214] text-[#FAF3E3] text-sm font-bold cursor-pointer disabled:opacity-50"
+              >
+                {switchLoading ? 'กำลังสลับ...' : 'บันทึก'}
               </button>
             </div>
+          </form>
+        </div>
+      )}
 
-            {showSwitchBox && (
-              <form onSubmit={handleSubmitSwitchPhone} className="flex flex-col gap-2 pt-1 border-t border-amber-300">
-                <div className="text-[11px] text-amber-900">
-                  ใส่เบอร์จริงของลูกค้าที่มีเฉพาะรายเดือน / ห้องเช่า / หรือมีทั้ง 2 อย่าง เพื่อจำลองมุมมองหน้าจอ (ไม่ส่งข้อความไปหาลูกค้าจริง)
-                </div>
-                <div className="flex gap-2">
-                  <input
-                    type="tel"
-                    inputMode="tel"
-                    maxLength={10}
-                    pattern="0[0-9]{9}"
-                    placeholder="เช่น 0812345678"
-                    value={testPhoneInput}
-                    onChange={(e) => setTestPhoneInput(e.target.value.replace(/[^0-9]/g, '').slice(0, 10))}
-                    className="flex-1 min-h-[44px] px-3 py-2 rounded-xl bg-white border border-amber-400 text-base font-bold text-stone-900 focus:outline-none"
-                  />
-                  <button
-                    type="submit"
-                    disabled={switchLoading}
-                    className="min-h-[44px] px-4 rounded-xl bg-[#5D4037] text-white font-bold text-xs cursor-pointer disabled:opacity-50"
-                  >
-                    {switchLoading ? 'กำลังสลับ...' : 'สลับเบอร์'}
-                  </button>
-                </div>
-                {switchError && <div className="text-red-700 font-bold text-[11px]">{switchError}</div>}
-              </form>
-            )}
-          </div>
-        )}
-
-        {/* Dynamic Category Tabs (shown automatically when customer holds > 1 category) */}
-        {availableTabs.length > 1 && (
-          <div className="grid gap-1.5 p-1 bg-white rounded-2xl border border-stone-200 shadow-xs" style={{ gridTemplateColumns: `repeat(${availableTabs.length}, minmax(0, 1fr))` }}>
-            {availableTabs.map((tab) => {
-              const Icon = tab.icon;
-              const isActive = activeTab === tab.id;
-              const activeClass =
-                tab.color === 'purple'
-                  ? 'bg-purple-700 text-white shadow-sm'
-                  : tab.color === 'orange'
-                    ? 'bg-orange-600 text-white shadow-sm'
-                    : 'bg-[#8B4513] text-white shadow-sm';
-
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`min-h-[44px] px-2 py-2 rounded-xl text-xs font-extrabold flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer ${
-                    isActive ? activeClass : 'text-stone-600 hover:bg-stone-50'
-                  }`}
-                >
-                  <div className="flex items-center gap-1">
-                    <Icon className="w-3.5 h-3.5" />
-                    <span>{tab.label}</span>
-                  </div>
-                  <span className={`text-[10px] font-bold ${isActive ? 'text-white/90' : 'text-stone-400'}`}>
-                    {tab.count} รายการ{tab.debtCount > 0 ? ` • ค้าง ${tab.debtCount}` : ''}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        {/* Empty State if linked phone has no active contracts in any module */}
-        {availableTabs.length === 0 ? (
-          <div className="bg-white rounded-2xl border border-stone-200 p-6 text-center flex flex-col items-center gap-2">
-            <PhoneCall className="w-8 h-8 text-amber-700" />
-            <div className="font-extrabold text-sm text-stone-800">
-              ยังไม่พบรายการที่เปิดใช้งานในเบอร์ {profile?.phone || '-'}
-            </div>
-            <p className="text-xs text-stone-500">
-              {isTestUser
-                ? 'กดปุ่ม "เปลี่ยนเบอร์ทดสอบ" ด้านบน เพื่อลองดูหน้าจอด้วยเบอร์ของลูกค้ารายเดือน หรือผู้เช่าห้องได้เลยครับ'
-                : 'หากข้อมูลไม่ถูกต้อง กรุณาติดต่อสำนักงานตลาดนัดลาดสวายวินเทจ'}
+      {/* Vintage Modal: Coming Soon Notice */}
+      {soonNotice && (
+        <div
+          className="fixed inset-0 bg-[#22130A]/60 flex items-center justify-center p-4 z-50"
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => { if (e.target === e.currentTarget) setSoonNotice(''); }}
+        >
+          <div className="lvt-vintage-modal w-full max-w-[360px] p-4.5">
+            <h2 className="text-[17px] font-bold text-[#2A190E] mb-2">กำลังเปิดใช้งานเร็วๆ นี้</h2>
+            <p className="text-sm text-[#6B5747] mb-4 leading-relaxed">
+              ฟีเจอร์ &ldquo;{soonNotice}&rdquo; กำลังเตรียมเปิดใช้งานในรอบถัดไปครับ
             </p>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setSoonNotice('')}
+                className="min-h-[44px] px-5 py-2 rounded-lg border-[1.5px] border-[#28160C] bg-[#3A2214] text-[#FAF3E3] text-sm font-bold cursor-pointer"
+              >
+                รับทราบ
+              </button>
+            </div>
           </div>
-        ) : (
-          <>
-            {activeTab === 'monthly' && <LineMonthlyTab monthly={monthly} />}
-            {activeTab === 'room' && <LineRoomTab rooms={rooms} />}
-            {activeTab === 'storage' && <LineStorageTab storage={storage} />}
-          </>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

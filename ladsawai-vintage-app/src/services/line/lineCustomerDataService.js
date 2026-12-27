@@ -143,14 +143,41 @@ export async function fetchUnifiedCustomerPortfolio(supabaseAdmin, rawPhone, now
   );
   const stallsMaster = stallsRes.data || [];
 
-  const relevantMonthly = allMatchedMonthly
+  const filteredMonthlyRaw = allMatchedMonthly
     .filter(c => {
       const rem = Math.max(0, parseNumber(c.total_price) - parseNumber(c.paid_amount));
       const mk = getBookingMonthKey(c.booking_month);
       return rem > 0 || (mk && mk >= currentMonthKey);
     })
-    .sort((a, b) => getBookingMonthKey(b.booking_month).localeCompare(getBookingMonthKey(a.booking_month)))
-    .map(c => {
+    .sort((a, b) => getBookingMonthKey(b.booking_month).localeCompare(getBookingMonthKey(a.booking_month)));
+
+  // Fetch slim payment history for each visible monthly contract (no slip_url blobs)
+  const monthlyPaymentsMap = new Map();
+  const monthlyIds = filteredMonthlyRaw.map(c => c.id).filter(Boolean);
+  if (monthlyIds.length > 0) {
+    const { data: mTxns } = await supabaseAdmin
+      .from('transactions')
+      .select('id, booking_ref, date, timestamp, created_at, total_amount, method, category, bill_type')
+      .in('booking_ref', monthlyIds)
+      .order('timestamp', { ascending: false });
+
+    (mTxns || []).forEach(t => {
+      if (t.bill_type === 'รายจ่าย' || t.bill_type === 'expenses') return;
+      const amt = parseNumber(t.total_amount);
+      if (amt <= 0) return;
+      const list = monthlyPaymentsMap.get(t.booking_ref) || [];
+      list.push({
+        id: t.id,
+        paidAt: t.timestamp || t.created_at || t.date || '',
+        date: t.date || '',
+        amount: amt,
+        method: t.method || 'โอนเงิน'
+      });
+      monthlyPaymentsMap.set(t.booking_ref, list);
+    });
+  }
+
+  const relevantMonthly = filteredMonthlyRaw.map(c => {
       const total = parseNumber(c.total_price);
       const paid = parseNumber(c.paid_amount);
       const remaining = Math.max(0, total - paid);
@@ -175,7 +202,8 @@ export async function fetchUnifiedCustomerPortfolio(supabaseAdmin, rawPhone, now
         paidPercent: total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 100,
         renewalStatus: c.renewal_status || '',
         moveOutDate: c.move_out_date || null,
-        minDue
+        minDue,
+        payments: monthlyPaymentsMap.get(c.id) || []
       };
     });
 
@@ -193,6 +221,29 @@ export async function fetchUnifiedCustomerPortfolio(supabaseAdmin, rawPhone, now
       .in('contract_id', contractIds)
       .order('billing_month', { ascending: false })
       .limit(24);
+
+    const visibleInvoiceIds = (invoices || []).map(i => i.id).filter(Boolean);
+    const roomPaymentsMap = new Map();
+    if (visibleInvoiceIds.length > 0) {
+      const { data: rPays } = await supabaseAdmin
+        .from('room_payments')
+        .select('id, invoice_id, amount, payment_method, payment_date, created_at')
+        .in('invoice_id', visibleInvoiceIds)
+        .order('payment_date', { ascending: false });
+
+      (rPays || []).forEach(p => {
+        const amt = parseNumber(p.amount);
+        if (amt <= 0) return;
+        const list = roomPaymentsMap.get(p.invoice_id) || [];
+        list.push({
+          id: p.id,
+          paidAt: p.payment_date || p.created_at || '',
+          amount: amt,
+          method: p.payment_method || 'โอนเงิน'
+        });
+        roomPaymentsMap.set(p.invoice_id, list);
+      });
+    }
 
     rooms = matchedContracts.map(rc => {
       const myInvoices = (invoices || [])
@@ -217,7 +268,8 @@ export async function fetchUnifiedCustomerPortfolio(supabaseAdmin, rawPhone, now
             totalAmount: total,
             paidAmount: paid,
             remaining: Math.max(0, total - paid),
-            paymentStatus: inv.payment_status || 'unpaid'
+            paymentStatus: inv.payment_status || 'unpaid',
+            payments: roomPaymentsMap.get(inv.id) || []
           };
         });
 
