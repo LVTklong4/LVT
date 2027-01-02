@@ -40,6 +40,7 @@ export default function MonthlyManagerMobile({ onClose }) {
     fetchMonthlyTransactions,
     activeMonthlyTransactions,
     loadingMonthlyTxns,
+    setFullScreenSlipUrl,
     stalls,
     orphanBookingsCount,
     loadingCleanup,
@@ -602,6 +603,26 @@ export default function MonthlyManagerMobile({ onClose }) {
                               </div>
                             )}
                             {txn.note && <div className="text-[10px] text-gray-400 mt-0.5">{txn.note}</div>}
+                            {(() => {
+                              const isCashOrDiscount = txn.method === 'เงินสด' || txn.method === 'Cash' || txn.method === 'ส่วนลด';
+                              const hasValidSlip = !isCashOrDiscount && txn.slip_url && typeof txn.slip_url === 'string' && (
+                                txn.slip_url.startsWith('http://') ||
+                                txn.slip_url.startsWith('https://') ||
+                                txn.slip_url.startsWith('data:image/') ||
+                                txn.slip_url.startsWith('blob:') ||
+                                txn.slip_url.startsWith('line/')
+                              );
+                              if (!hasValidSlip || typeof setFullScreenSlipUrl !== 'function') return null;
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => setFullScreenSlipUrl(txn.slip_url)}
+                                  className="mt-1.5 inline-flex items-center gap-1 px-2 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-md font-bold text-[10px] cursor-pointer"
+                                >
+                                  📎 ดูรูปภาพสลิป
+                                </button>
+                              );
+                            })()}
                           </div>
                           <div className="flex items-center gap-1.5 shrink-0">
                             <strong className="text-emerald-700 font-mono text-xs">

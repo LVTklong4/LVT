@@ -517,7 +517,8 @@ export default function MonthlyMgmtModal() {
                                   txn.slip_url.startsWith('http://') || 
                                   txn.slip_url.startsWith('https://') || 
                                   txn.slip_url.startsWith('data:image/') || 
-                                  txn.slip_url.startsWith('blob:')
+                                  txn.slip_url.startsWith('blob:') ||
+                                  txn.slip_url.startsWith('line/')
                                 );
 
                                 if (!hasValidSlip) return null;

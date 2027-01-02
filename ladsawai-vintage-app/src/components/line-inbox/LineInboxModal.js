@@ -53,7 +53,8 @@ export default function LineInboxModal({ isOpen, onClose, onDataMutated }) {
       document.body.removeChild(ta);
     }
     setCopiedReply(true);
-    setTimeout(() => setCopiedReply(false), 2500);
+    setReplyPack(null);
+    showToast('ok', 'คัดลอกข้อความแจ้งลูกค้าเรียบร้อยแล้ว พร้อมนำไปวางในแชท LINE OA');
   };
 
   const showToast = (type, text) => {
