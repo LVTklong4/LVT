@@ -1,4 +1,5 @@
 import { BANK_ACCOUNTS } from '@/config/bankConfig';
+import { DEFAULT_ROOM_WATER_RATE, DEFAULT_ROOM_ELEC_RATE } from '@/config/roomRatesConfig';
 import { formatThaiDate } from './roomContractExpiryService.js';
 
 function esc(str) {
@@ -183,8 +184,8 @@ export function printRoomMonthlyReceipt80mm({ invoice, room, contract, txns = []
   const paid = Number(invoice?.paid_amount || 0);
   const remaining = Math.max(0, total - paid);
   const pct = total > 0 ? Math.round((paid / total) * 100) : 0;
-  const wRate = Number(contract?.water_rate ?? room?.water_rate ?? 18);
-  const eRate = Number(contract?.elec_rate ?? room?.elec_rate ?? 8);
+  const wRate = Number(reading?.water_rate ?? contract?.water_rate ?? room?.water_rate ?? DEFAULT_ROOM_WATER_RATE);
+  const eRate = Number(reading?.elec_rate ?? contract?.elec_rate ?? room?.elec_rate ?? DEFAULT_ROOM_ELEC_RATE);
   const wAmt = Number(invoice?.water_amount || 0);
   const eAmt = Number(invoice?.elec_amount || 0);
   const wUnits = reading?.used_water != null ? Number(reading.used_water) : (wRate > 0 ? Math.round((wAmt / wRate) * 10) / 10 : 0);
@@ -251,8 +252,8 @@ export function printRoomMonthlyReceipt80mm({ invoice, room, contract, txns = []
 export function printRoomInvoice80mm({ invoice, room, contract, reading = null, isPaid = false }) {
   const monthDisplay = formatFullThaiMonth(invoice?.billing_month);
   const qrUrl = `${getOrigin()}/scb-qr.jpg`;
-  const wRate = Number(reading?.water_rate ?? contract?.water_rate ?? room?.water_rate ?? 18);
-  const eRate = Number(reading?.elec_rate ?? contract?.elec_rate ?? room?.elec_rate ?? 8);
+  const wRate = Number(reading?.water_rate ?? contract?.water_rate ?? room?.water_rate ?? DEFAULT_ROOM_WATER_RATE);
+  const eRate = Number(reading?.elec_rate ?? contract?.elec_rate ?? room?.elec_rate ?? DEFAULT_ROOM_ELEC_RATE);
   const wUnits = reading?.used_water != null ? Number(reading.used_water) : (wRate > 0 ? Math.round((Number(invoice?.water_amount || 0) / wRate) * 10) / 10 : 0);
   const eUnits = reading?.used_elec != null ? Number(reading.used_elec) : (eRate > 0 ? Math.round((Number(invoice?.elec_amount || 0) / eRate) * 10) / 10 : 0);
 
@@ -264,6 +265,7 @@ export function printRoomInvoice80mm({ invoice, room, contract, reading = null, 
          <img src="${esc(qrUrl)}" alt="SCB QR" class="qr-img" />
          <div class="promptpay-tag">PromptPay พร้อมเพย์</div>
          <div class="sub-note">* กรุณาส่งสลิปหลังชำระเงินทุกครั้ง</div>
+         <div class="sub-note" style="margin-top:1.5mm; font-weight:700;">ขอบคุณที่ใช้บริการ ตลาดนัดลาดสวายวินเทจ</div>
        </div>`
     : `<div class="center">
          <div>ชำระเงินเรียบร้อยแล้ว</div>
@@ -360,6 +362,7 @@ export function printRoomDepositReceipt80mm({
     <div class="center sub-note">
       <div>* เฉพาะเงินประกันตามสัญญา (ไม่รวมค่าเช่ารายเดือน)</div>
       <div>กรุณาเก็บใบเสร็จไว้เป็นหลักฐานวันคืนเงินประกัน</div>
+      <div style="margin-top:1.5mm; font-weight:700;">ขอบคุณที่ใช้บริการ ตลาดนัดลาดสวายวินเทจ</div>
     </div>
   `;
 
@@ -400,7 +403,10 @@ export function printRoomReservationReceipt80mm({ reservation }) {
     </table>
     ${reservation.note ? `<div class="sub-note" style="margin-top:2mm;">หมายเหตุ: ${esc(reservation.note)}</div>` : ''}
     <div class="divider"></div>
-    <div class="center sub-note">กรุณานำใบรับเงินมาแสดงในวันทำสัญญาเช่า</div>
+    <div class="center sub-note">
+      <div>กรุณานำใบรับเงินมาแสดงในวันทำสัญญาเช่า</div>
+      <div style="margin-top:1.5mm; font-weight:700;">ขอบคุณที่ใช้บริการ ตลาดนัดลาดสวายวินเทจ</div>
+    </div>
   `;
 
   return openAndPrintThermal(

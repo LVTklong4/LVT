@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { useRoom } from '@/context/RoomContext';
+import { DEFAULT_ROOM_WATER_RATE, DEFAULT_ROOM_ELEC_RATE } from '@/config/roomRatesConfig';
 import {
   User,
   Phone,
@@ -465,7 +466,7 @@ export default function RoomGrid({ onOpenAddRoom }) {
                     <div className="py-5 text-center space-y-1">
                       <div className="text-gray-600 font-bold text-xs">พร้อมให้เช่า</div>
                       <div className="text-[11px] text-gray-400">
-                        ค่าน้ำ {Number(room.water_rate || 18)} บ. · ค่าไฟ {Number(room.elec_rate || 8)} บ.
+                        ค่าน้ำ {Number(room.water_rate ?? DEFAULT_ROOM_WATER_RATE)} บ. · ค่าไฟ {Number(room.elec_rate ?? DEFAULT_ROOM_ELEC_RATE)} บ.
                       </div>
                     </div>
                   )}

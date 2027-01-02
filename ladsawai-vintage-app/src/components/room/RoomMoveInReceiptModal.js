@@ -278,9 +278,10 @@ export default function RoomMoveInReceiptModal({ isOpen, onClose, room, contract
                   )}
                 </div>
 
-                <div className="border-t-2 border-dashed border-black pt-2 text-center text-[11px] font-bold text-black">
+                <div className="border-t-2 border-dashed border-black pt-2 text-center text-[11px] font-bold text-black space-y-0.5">
                   <div>* เฉพาะเงินประกันตามสัญญา (ไม่รวมค่าเช่ารายเดือน)</div>
                   <div>กรุณาเก็บใบเสร็จไว้เป็นหลักฐานวันคืนเงินประกัน</div>
+                  <div className="text-xs font-black pt-1">ขอบคุณที่ใช้บริการ ตลาดนัดลาดสวายวินเทจ</div>
                 </div>
               </div>
 

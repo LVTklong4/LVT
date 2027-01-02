@@ -6,6 +6,7 @@ import { useAuthAdmin } from '@/context/AuthAdminContext';
 import { authFetch } from '@/lib/authFetch';
 import { readThaiIdCard } from '@/services/smartcard/thaiIdCardService';
 import { BANK_ACCOUNTS } from '@/config/bankConfig';
+import { DEFAULT_ROOM_WATER_RATE, DEFAULT_ROOM_ELEC_RATE } from '@/config/roomRatesConfig';
 import { printRoomContractA4, generateRoomContractHTML } from '@/services/room/roomContractPrintService';
 import { copyTextReliable } from '@/services/room/roomContractExpiryService';
 import { validateThaiId, validateThaiMobile } from '@/utils/thaiValidation';
@@ -78,8 +79,8 @@ export default function RoomContractModal({
     rent_amount: 3500,
     deposit_amount: 3500,
     advance_rent: 3500,
-    water_rate: 18,
-    elec_rate: 8,
+    water_rate: DEFAULT_ROOM_WATER_RATE,
+    elec_rate: DEFAULT_ROOM_ELEC_RATE,
     init_water_meter: 0,
     init_elec_meter: 0,
     special_terms: 'ใช้สำหรับประกอบกิจการค้าขาย/เก็บสินค้าเพื่อการค้าเท่านั้น ห้ามใช้เป็นที่พักอาศัยหลับนอน และห้ามดัดแปลงโครงสร้างห้องเช่าโดยมิได้รับอนุญาต'
@@ -134,8 +135,8 @@ export default function RoomContractModal({
           advance_rent: existingContract.advance_rent || defaultRent,
           witness1_name: existingContract.witness1_name || '',
           witness2_name: existingContract.witness2_name || '',
-          water_rate: existingContract.water_rate || room.water_rate || 18,
-          elec_rate: existingContract.elec_rate || room.elec_rate || 8,
+          water_rate: existingContract.water_rate ?? room.water_rate ?? DEFAULT_ROOM_WATER_RATE,
+          elec_rate: existingContract.elec_rate ?? room.elec_rate ?? DEFAULT_ROOM_ELEC_RATE,
           init_water_meter: initWater,
           init_elec_meter: initElec,
           special_terms: existingContract.special_terms || 'ใช้สำหรับประกอบกิจการค้าขาย/เก็บสินค้าเพื่อการค้าเท่านั้น ห้ามใช้เป็นที่พักอาศัยหลับนอน และห้ามดัดแปลงโครงสร้างห้องเช่าโดยมิได้รับอนุญาต'
@@ -163,8 +164,8 @@ export default function RoomContractModal({
           rent_amount: defaultRent,
           deposit_amount: defaultRent,
           advance_rent: defaultRent,
-          water_rate: room.water_rate || 18,
-          elec_rate: room.elec_rate || 8,
+          water_rate: room.water_rate ?? DEFAULT_ROOM_WATER_RATE,
+          elec_rate: room.elec_rate ?? DEFAULT_ROOM_ELEC_RATE,
           init_water_meter: 0,
           init_elec_meter: 0,
           special_terms: 'ใช้สำหรับประกอบกิจการค้าขาย/เก็บสินค้าเพื่อการค้าเท่านั้น ห้ามใช้เป็นที่พักอาศัยหลับนอน และห้ามดัดแปลงโครงสร้างห้องเช่าโดยมิได้รับอนุญาต'
@@ -221,6 +222,9 @@ export default function RoomContractModal({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!isEditing && !isRenewing && (existingContract?.id || saveSuccess)) {
+      return;
+    }
     const cleanCitizenId = String(formData.citizen_id || '').replace(/\D/g, '');
     if (cleanCitizenId.length > 0) {
       if (!validateThaiId(cleanCitizenId)) {
@@ -245,8 +249,10 @@ export default function RoomContractModal({
     setSaveSuccess(false);
 
     try {
+      const activeEditId = !isRenewing ? (savedContractRecord?.id || existingContract?.id || null) : null;
       const res = await createContract({
         ...formData,
+        existing_contract_id: activeEditId,
         renew_from_contract_id: isRenewing && existingContract?.id ? existingContract.id : null,
         reservation_id: !existingContract && reservation?.id ? reservation.id : null,
         created_by: adminUser?.name || 'Admin'
@@ -881,14 +887,21 @@ export default function RoomContractModal({
                   {(!hasAnySignature || isRenewing) && (
                     (existingContract?.id || saveSuccess) && !isEditing && !isRenewing ? (
                       <button
+                        key="btn-edit-contract"
                         type="button"
-                        onClick={() => setIsEditing(true)}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setSaveSuccess(false);
+                          setIsEditing(true);
+                        }}
                         className="px-5 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-lg transition-all flex items-center gap-1.5 shadow-md cursor-pointer"
                       >
                         <span>แก้ไข</span>
                       </button>
                     ) : (
                       <button
+                        key="btn-submit-contract"
                         type="submit"
                         disabled={saving}
                         className="px-5 py-2 bg-purple-700 hover:bg-purple-800 text-white font-bold rounded-lg transition-all flex items-center gap-1.5 shadow-md cursor-pointer disabled:opacity-50"

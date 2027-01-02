@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 import { BANK_ACCOUNTS } from '@/config/bankConfig';
+import { DEFAULT_ROOM_WATER_RATE, DEFAULT_ROOM_ELEC_RATE } from '@/config/roomRatesConfig';
 import {
   fetchLifecycleRoomData,
   insertRoomPaymentRecord,
@@ -156,33 +157,25 @@ export function RoomProvider({ children }) {
       container_size: size,
       room_type: roomData.room_type || `ห้องเช่าขนาด ${size}`,
       rent_price: parseFloat(roomData.rent_price) || 0,
-      water_rate: parseFloat(roomData.water_rate) || 18,
-      elec_rate: parseFloat(roomData.elec_rate) || 8,
+      water_rate: Number.isFinite(parseFloat(roomData.water_rate)) ? parseFloat(roomData.water_rate) : DEFAULT_ROOM_WATER_RATE,
+      elec_rate: Number.isFinite(parseFloat(roomData.elec_rate)) ? parseFloat(roomData.elec_rate) : DEFAULT_ROOM_ELEC_RATE,
       status: roomData.status || 'available',
       note: roomData.note || '',
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString()
     };
 
-    try {
-      const { data, error } = await supabase.from('rooms').insert([newRoom]).select();
-      if (error) throw error;
-      const saved = data && data[0] ? data[0] : newRoom;
-      setRooms(prev => {
-        const next = [...prev, saved].sort((a, b) => a.room_no.localeCompare(b.room_no));
-        setLocal(STORAGE_KEYS.ROOMS, next);
-        return next;
-      });
-      return { success: true, room: saved };
-    } catch (e) {
-      console.warn('Falling back to local storage for createRoom:', e.message);
-      setRooms(prev => {
-        const next = [...prev, newRoom].sort((a, b) => a.room_no.localeCompare(b.room_no));
-        setLocal(STORAGE_KEYS.ROOMS, next);
-        return next;
-      });
-      return { success: true, room: newRoom };
+    const { data, error } = await supabase.from('rooms').insert([newRoom]).select();
+    if (error) {
+      throw new Error(`เพิ่มห้องเช่าลงฐานข้อมูลไม่สำเร็จ: ${error.message}`);
     }
+    const saved = data && data[0] ? data[0] : newRoom;
+    setRooms(prev => {
+      const next = [...prev, saved].sort((a, b) => a.room_no.localeCompare(b.room_no));
+      setLocal(STORAGE_KEYS.ROOMS, next);
+      return next;
+    });
+    return { success: true, room: saved };
   };
 
   const updateRoom = async (id, roomData) => {
@@ -191,11 +184,9 @@ export function RoomProvider({ children }) {
       updated_at: new Date().toISOString()
     };
 
-    try {
-      const { error } = await supabase.from('rooms').update(updated).eq('id', id);
-      if (error) throw error;
-    } catch (e) {
-      console.warn('Falling back to local storage for updateRoom:', e.message);
+    const { error } = await supabase.from('rooms').update(updated).eq('id', id);
+    if (error) {
+      throw new Error(`อัปเดตข้อมูลห้องเช่าไม่สำเร็จ: ${error.message}`);
     }
 
     setRooms(prev => {
@@ -203,6 +194,39 @@ export function RoomProvider({ children }) {
       setLocal(STORAGE_KEYS.ROOMS, next);
       return next;
     });
+    return { success: true };
+  };
+
+  const updateAllRoomUtilityRates = async ({ waterRate, elecRate, applyToActiveContracts = true }) => {
+    const w = Number(waterRate);
+    const el = Number(elecRate);
+    const nowIso = new Date().toISOString();
+
+    const roomIds = (rooms || []).map(r => r.id).filter(Boolean);
+    if (roomIds.length > 0) {
+      const { error: roomErr } = await supabase
+        .from('rooms')
+        .update({ water_rate: w, elec_rate: el, updated_at: nowIso })
+        .in('id', roomIds);
+      if (roomErr) {
+        throw new Error(`อัปเดตค่าน้ำ-ค่าไฟของห้องเช่าไม่สำเร็จ: ${roomErr.message}`);
+      }
+    }
+
+    if (applyToActiveContracts) {
+      const activeIds = (contracts || []).filter(c => c.status === 'active').map(c => c.id).filter(Boolean);
+      if (activeIds.length > 0) {
+        const { error: conErr } = await supabase
+          .from('room_contracts')
+          .update({ water_rate: w, elec_rate: el, updated_at: nowIso })
+          .in('id', activeIds);
+        if (conErr) {
+          throw new Error(`อัปเดตค่าน้ำ-ค่าไฟในสัญญาเช่าไม่สำเร็จ: ${conErr.message}`);
+        }
+      }
+    }
+
+    await fetchAllRoomData();
     return { success: true };
   };
 
@@ -242,8 +266,8 @@ export function RoomProvider({ children }) {
       rent_amount: parseFloat(contractData.rent_amount) || 0,
       deposit_amount: parseFloat(contractData.deposit_amount) || 0,
       advance_rent: parseFloat(contractData.advance_rent) || 0,
-      water_rate: parseFloat(contractData.water_rate) || 18,
-      elec_rate: parseFloat(contractData.elec_rate) || 8,
+      water_rate: Number.isFinite(parseFloat(contractData.water_rate)) ? parseFloat(contractData.water_rate) : DEFAULT_ROOM_WATER_RATE,
+      elec_rate: Number.isFinite(parseFloat(contractData.elec_rate)) ? parseFloat(contractData.elec_rate) : DEFAULT_ROOM_ELEC_RATE,
       init_water_meter: parseFloat(contractData.init_water_meter) || 0,
       init_elec_meter: parseFloat(contractData.init_elec_meter) || 0,
       status: 'active',
@@ -254,6 +278,7 @@ export function RoomProvider({ children }) {
     };
 
     const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const existingId = contractData.existing_contract_id || null;
     const dbContractPayload = {
       contract_no: contractNo,
       room_id: uuidRegex.test(String(contractData.room_id || '')) ? contractData.room_id : null,
@@ -270,8 +295,8 @@ export function RoomProvider({ children }) {
       rent_amount: parseFloat(contractData.rent_amount) || 0,
       deposit_amount: parseFloat(contractData.deposit_amount) || 0,
       advance_rent: parseFloat(contractData.advance_rent) || 0,
-      water_rate: parseFloat(contractData.water_rate) || 18,
-      elec_rate: parseFloat(contractData.elec_rate) || 8,
+      water_rate: Number.isFinite(parseFloat(contractData.water_rate)) ? parseFloat(contractData.water_rate) : DEFAULT_ROOM_WATER_RATE,
+      elec_rate: Number.isFinite(parseFloat(contractData.elec_rate)) ? parseFloat(contractData.elec_rate) : DEFAULT_ROOM_ELEC_RATE,
       init_water_meter: parseFloat(contractData.init_water_meter) || 0,
       init_elec_meter: parseFloat(contractData.init_elec_meter) || 0,
       special_terms: contractData.special_terms || '',
@@ -281,12 +306,25 @@ export function RoomProvider({ children }) {
       status: 'active'
     };
 
-    // Save or update contract in Supabase (with fallback if optional columns differ)
-    let { data: insertedRow, error } = await supabase
-      .from('room_contracts')
-      .upsert([dbContractPayload], { onConflict: 'contract_no' })
-      .select()
-      .single();
+    // Update existing contract directly by ID when editing (prevents duplicates if start_date changed)
+    const runWrite = (payload) => {
+      if (existingId) {
+        const { contract_no: _ignoreNo, ...updateFields } = payload;
+        return supabase
+          .from('room_contracts')
+          .update({ ...updateFields, updated_at: new Date().toISOString() })
+          .eq('id', existingId)
+          .select()
+          .single();
+      }
+      return supabase
+        .from('room_contracts')
+        .upsert([payload], { onConflict: 'contract_no' })
+        .select()
+        .single();
+    };
+
+    let { data: insertedRow, error } = await runWrite(dbContractPayload);
     if (error && /column|does not exist|42703/i.test(String(error.message || ''))) {
       const minimalPayload = {
         contract_no: contractNo,
@@ -301,15 +339,13 @@ export function RoomProvider({ children }) {
         end_date: dbContractPayload.end_date,
         rent_amount: dbContractPayload.rent_amount,
         deposit_amount: dbContractPayload.deposit_amount,
+        water_rate: dbContractPayload.water_rate,
+        elec_rate: dbContractPayload.elec_rate,
         witness1_name: dbContractPayload.witness1_name,
         witness2_name: dbContractPayload.witness2_name,
         status: 'active'
       };
-      const retry = await supabase
-        .from('room_contracts')
-        .upsert([minimalPayload], { onConflict: 'contract_no' })
-        .select()
-        .single();
+      const retry = await runWrite(minimalPayload);
       insertedRow = retry.data;
       error = retry.error;
     }
@@ -318,6 +354,7 @@ export function RoomProvider({ children }) {
     }
     if (insertedRow?.id) {
       newContract.id = insertedRow.id;
+      if (insertedRow.contract_no) newContract.contract_no = insertedRow.contract_no;
     }
 
     // If renewing from a previous contract, mark old contract as 'renewed'
@@ -392,13 +429,13 @@ export function RoomProvider({ children }) {
     const prevWater = parseFloat(reading.prev_water ?? reading.water_prev) || 0;
     const currWater = parseFloat(reading.curr_water ?? reading.water_curr) || 0;
     const usedWater = Math.max(0, currWater - prevWater);
-    const waterRate = parseFloat(reading.water_rate) || 18;
+    const waterRate = Number.isFinite(parseFloat(reading.water_rate)) ? parseFloat(reading.water_rate) : DEFAULT_ROOM_WATER_RATE;
     const waterAmount = Math.round(usedWater * waterRate * 100) / 100;
 
     const prevElec = parseFloat(reading.prev_elec ?? reading.elec_prev) || 0;
     const currElec = parseFloat(reading.curr_elec ?? reading.elec_curr) || 0;
     const usedElec = Math.max(0, currElec - prevElec);
-    const elecRate = parseFloat(reading.elec_rate) || 8;
+    const elecRate = Number.isFinite(parseFloat(reading.elec_rate)) ? parseFloat(reading.elec_rate) : DEFAULT_ROOM_ELEC_RATE;
     const elecAmount = Math.round(usedElec * elecRate * 100) / 100;
 
     const waterPhotoUrl = reading.water_photo_url ?? null;
@@ -780,6 +817,7 @@ export function RoomProvider({ children }) {
         fetchAllRoomData,
         createRoom,
         updateRoom,
+        updateAllRoomUtilityRates,
         deleteRoom,
         createContract,
         terminateContract,

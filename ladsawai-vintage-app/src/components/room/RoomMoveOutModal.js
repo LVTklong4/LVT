@@ -5,6 +5,7 @@ import {
   X, LogOut, Droplet, Zap, Printer, CheckCircle2, AlertCircle, Banknote, CreditCard
 } from 'lucide-react';
 import { useRoom } from '@/context/RoomContext';
+import { DEFAULT_ROOM_WATER_RATE, DEFAULT_ROOM_ELEC_RATE } from '@/config/roomRatesConfig';
 import { useAuthAdmin } from '@/context/AuthAdminContext';
 import { getBangkokTodayIso } from '@/services/room/roomContractExpiryService';
 import { printRoomMoveOutSettlementA4 } from '@/services/room/roomMoveOutPrintService';
@@ -38,8 +39,8 @@ export default function RoomMoveOutModal({ isOpen, onClose, room, contract, onCo
 
   const prevWater = Number(latestReading?.curr_water ?? contract?.init_water_meter ?? 0);
   const prevElec = Number(latestReading?.curr_elec ?? contract?.init_elec_meter ?? 0);
-  const waterRate = Number(contract?.water_rate ?? room?.water_rate ?? 18);
-  const elecRate = Number(contract?.elec_rate ?? room?.elec_rate ?? 8);
+  const waterRate = Number(contract?.water_rate ?? room?.water_rate ?? DEFAULT_ROOM_WATER_RATE);
+  const elecRate = Number(contract?.elec_rate ?? room?.elec_rate ?? DEFAULT_ROOM_ELEC_RATE);
   const contractDepositHeld = Number(contract?.advance_rent ?? 0);
   const damageDepositHeld = Number(contract?.deposit_amount ?? 0);
   const depositHeld = contractDepositHeld + damageDepositHeld;

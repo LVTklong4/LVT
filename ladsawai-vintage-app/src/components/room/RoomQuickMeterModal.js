@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { X, Droplet, Zap, Camera, Check, AlertCircle, Lock, ChevronDown, ChevronUp, RotateCcw } from 'lucide-react';
 import { useRoom } from '@/context/RoomContext';
+import { DEFAULT_ROOM_WATER_RATE, DEFAULT_ROOM_ELEC_RATE } from '@/config/roomRatesConfig';
 import { useAuthAdmin } from '@/context/AuthAdminContext';
 import { extractMeterPhotos, getPreviousMeterValues } from '@/services/room/roomMeterPhotoService';
 import RoomMeterPhotoInput from './RoomMeterPhotoInput';
@@ -91,8 +92,8 @@ export default function RoomQuickMeterModal({
   const effPrevWater = meterReplacedMode ? (parseFloat(waterPrevInput) || 0) : prevInfo.prevWater;
   const effPrevElec = meterReplacedMode ? (parseFloat(elecPrevInput) || 0) : prevInfo.prevElec;
 
-  const waterRate = Number(contract?.water_rate ?? room?.water_rate ?? 18);
-  const elecRate = Number(contract?.elec_rate ?? room?.elec_rate ?? 8);
+  const waterRate = Number(contract?.water_rate ?? room?.water_rate ?? DEFAULT_ROOM_WATER_RATE);
+  const elecRate = Number(contract?.elec_rate ?? room?.elec_rate ?? DEFAULT_ROOM_ELEC_RATE);
   const parsedWater = parseFloat(waterCurr);
   const parsedElec = parseFloat(elecCurr);
   const usedWater = Math.max(0, (Number.isNaN(parsedWater) ? effPrevWater : parsedWater) - effPrevWater);

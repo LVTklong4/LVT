@@ -3,6 +3,7 @@
 import React, { useState, useRef } from 'react';
 import { useRoom } from '@/context/RoomContext';
 import { BANK_ACCOUNTS } from '@/config/bankConfig';
+import { DEFAULT_ROOM_WATER_RATE, DEFAULT_ROOM_ELEC_RATE } from '@/config/roomRatesConfig';
 import { copyReceiptImage, shareReceiptImage } from '@/utils/receiptImageHelper';
 import { extractMeterPhotos } from '@/services/room/roomMeterPhotoService';
 import { printRoomInvoice80mm } from '@/services/room/roomThermalPrintService';
@@ -199,10 +200,10 @@ export default function RoomInvoiceModal({ isOpen, onClose, invoice, room, contr
                     )}
                   </td>
                   <td className="py-2 px-3 text-center font-mono">
-                    {(reading?.used_water > 0 ? reading.used_water : (Number(invoice.water_amount || 0) / Number(contract?.water_rate || room?.water_rate || 18))).toFixed(1)}
+                    {(reading?.used_water > 0 ? reading.used_water : (Number(invoice.water_amount || 0) / Number(reading?.water_rate ?? contract?.water_rate ?? room?.water_rate ?? DEFAULT_ROOM_WATER_RATE))).toFixed(1)}
                   </td>
                   <td className="py-2 px-3 text-right font-mono">
-                    {reading ? reading.water_rate : 18}
+                    {reading?.water_rate ?? contract?.water_rate ?? room?.water_rate ?? DEFAULT_ROOM_WATER_RATE}
                   </td>
                   <td className="py-2 px-3 text-right font-mono font-bold">
                     {invoice.water_amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}
@@ -219,10 +220,10 @@ export default function RoomInvoiceModal({ isOpen, onClose, invoice, room, contr
                     )}
                   </td>
                   <td className="py-2 px-3 text-center font-mono">
-                    {(reading?.used_elec > 0 ? reading.used_elec : (Number(invoice.elec_amount || 0) / Number(contract?.elec_rate || room?.elec_rate || 8))).toFixed(1)}
+                    {(reading?.used_elec > 0 ? reading.used_elec : (Number(invoice.elec_amount || 0) / Number(reading?.elec_rate ?? contract?.elec_rate ?? room?.elec_rate ?? DEFAULT_ROOM_ELEC_RATE))).toFixed(1)}
                   </td>
                   <td className="py-2 px-3 text-right font-mono">
-                    {reading ? reading.elec_rate : 8}
+                    {reading?.elec_rate ?? contract?.elec_rate ?? room?.elec_rate ?? DEFAULT_ROOM_ELEC_RATE}
                   </td>
                   <td className="py-2 px-3 text-right font-mono font-bold">
                     {invoice.elec_amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}
@@ -314,6 +315,10 @@ export default function RoomInvoiceModal({ isOpen, onClose, invoice, room, contr
               <p className="text-[10px] text-purple-200 italic text-center">
                 * กรุณาแจ้งหลักฐานการโอนเงิน (สลิป) ทาง LINE หรือแจ้งเจ้าหน้าที่ดูแลห้องเช่าทุกครั้งหลังชำระ
               </p>
+
+              <div className="border-t border-white/20 pt-2 text-center">
+                <div className="text-xs font-extrabold text-amber-200">ขอบคุณที่ใช้บริการ ตลาดนัดลาดสวายวินเทจ</div>
+              </div>
             </div>
           </div>
 

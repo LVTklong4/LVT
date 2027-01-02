@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { copyReceiptImage, shareReceiptImage } from '@/utils/receiptImageHelper';
 import { useRoom } from '@/context/RoomContext';
+import { DEFAULT_ROOM_WATER_RATE, DEFAULT_ROOM_ELEC_RATE } from '@/config/roomRatesConfig';
 import { supabase } from '@/lib/supabase';
 import { scanRoomSlipFile, uploadRoomSlipPhoto } from '@/services/room/roomSlipService';
 import { printRoomMonthlyReceipt80mm } from '@/services/room/roomThermalPrintService';
@@ -666,8 +667,8 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
         const paid = Number(inv.paid_amount || 0);
         const remaining = Math.max(0, total - paid);
         const pct = total > 0 ? Math.round((paid / total) * 100) : 0;
-        const wRate = Number(selectedRow.contract?.water_rate ?? selectedRow.room?.water_rate ?? 18);
-        const eRate = Number(selectedRow.contract?.elec_rate ?? selectedRow.room?.elec_rate ?? 8);
+        const wRate = Number(selectedRow.reading?.water_rate ?? selectedRow.contract?.water_rate ?? selectedRow.room?.water_rate ?? DEFAULT_ROOM_WATER_RATE);
+        const eRate = Number(selectedRow.reading?.elec_rate ?? selectedRow.contract?.elec_rate ?? selectedRow.room?.elec_rate ?? DEFAULT_ROOM_ELEC_RATE);
         const wAmt = Number(inv.water_amount || 0);
         const eAmt = Number(inv.elec_amount || 0);
         const wUnits = wRate > 0 ? Math.round((wAmt / wRate) * 10) / 10 : 0;
@@ -802,6 +803,11 @@ export default function RoomBillingManagerModal({ isOpen, onClose, onOpenInvoice
                   <div className="flex justify-between">
                     <span>ค้างชำระ/คงเหลือ :</span><span className="font-mono">{remaining.toLocaleString('th-TH', { minimumFractionDigits: 2 })}</span>
                   </div>
+                </div>
+
+                <div className="border-t-2 border-dashed border-black pt-2 text-center space-y-0.5 text-black">
+                  <div className="text-xs font-black">ขอบคุณที่ใช้บริการ ตลาดนัดลาดสวายวินเทจ</div>
+                  <div className="text-[10px] font-bold">กรุณาเก็บใบเสร็จไว้เป็นหลักฐาน</div>
                 </div>
               </div>
             </div>

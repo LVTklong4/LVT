@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRoom } from '@/context/RoomContext';
+import { DEFAULT_ROOM_WATER_RATE, DEFAULT_ROOM_ELEC_RATE } from '@/config/roomRatesConfig';
 import { X, Building, Check, Trash2, AlertCircle, Store } from 'lucide-react';
 
 export default function RoomAddEditModal({ isOpen, onClose, editRoom = null }) {
@@ -14,8 +15,8 @@ export default function RoomAddEditModal({ isOpen, onClose, editRoom = null }) {
     container_size: '3 เมตร',
     room_type: 'ห้องเช่าขนาด 3 เมตร',
     rent_price: 3500,
-    water_rate: 18,
-    elec_rate: 8,
+    water_rate: DEFAULT_ROOM_WATER_RATE,
+    elec_rate: DEFAULT_ROOM_ELEC_RATE,
     status: 'available',
     note: ''
   });
@@ -32,8 +33,8 @@ export default function RoomAddEditModal({ isOpen, onClose, editRoom = null }) {
         container_size: editRoom.container_size || (editRoom.room_no >= '52/34-09' ? '6 เมตร' : '3 เมตร'),
         room_type: editRoom.room_type || 'ห้องเช่าขนาด 3 เมตร',
         rent_price: editRoom.rent_price || 3500,
-        water_rate: editRoom.water_rate || 18,
-        elec_rate: editRoom.elec_rate || 8,
+        water_rate: editRoom.water_rate ?? DEFAULT_ROOM_WATER_RATE,
+        elec_rate: editRoom.elec_rate ?? DEFAULT_ROOM_ELEC_RATE,
         status: editRoom.status || 'available',
         note: editRoom.note || ''
       });
@@ -221,7 +222,7 @@ export default function RoomAddEditModal({ isOpen, onClose, editRoom = null }) {
                 onChange={(e) => setFormData({ ...formData, water_rate: e.target.value })}
                 className="w-full px-3 py-1.5 border border-purple-200 rounded-lg bg-white font-semibold text-gray-900 text-base"
               />
-              <span className="text-[10px] text-gray-500">มาตรฐาน 18 บาท</span>
+              <span className="text-[10px] text-gray-500">มาตรฐาน {DEFAULT_ROOM_WATER_RATE} บาท</span>
             </div>
             <div>
               <label className="block font-bold text-purple-950 mb-1">ค่าไฟ (บาท/หน่วย)</label>
@@ -234,7 +235,7 @@ export default function RoomAddEditModal({ isOpen, onClose, editRoom = null }) {
                 onChange={(e) => setFormData({ ...formData, elec_rate: e.target.value })}
                 className="w-full px-3 py-1.5 border border-purple-200 rounded-lg bg-white font-semibold text-gray-900 text-base"
               />
-              <span className="text-[10px] text-gray-500">มาตรฐาน 8 บาท</span>
+              <span className="text-[10px] text-gray-500">มาตรฐาน {DEFAULT_ROOM_ELEC_RATE} บาท</span>
             </div>
           </div>
 

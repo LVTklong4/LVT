@@ -6,6 +6,7 @@ import RoomBillingManagerModal from './RoomBillingManagerModal';
 import RoomInvoiceModal from './RoomInvoiceModal';
 import RoomFinanceSummaryModal from './RoomFinanceSummaryModal';
 import RoomContractModal from './RoomContractModal';
+import RoomUtilityRatesModal from './RoomUtilityRatesModal';
 import { getExpiringContractsSummary } from '@/services/room/roomContractExpiryService';
 import {
   RefreshCw,
@@ -14,7 +15,8 @@ import {
   CreditCard,
   Building,
   BellRing,
-  BarChart3
+  BarChart3,
+  SlidersHorizontal
 } from 'lucide-react';
 
 export default function RoomTopBar() {
@@ -24,6 +26,7 @@ export default function RoomTopBar() {
   } = useRoom();
   const [billingModalState, setBillingModalState] = useState({ isOpen: false, roomId: null });
   const [showFinanceSummary, setShowFinanceSummary] = useState(false);
+  const [showUtilityRatesModal, setShowUtilityRatesModal] = useState(false);
   const [convertContractModal, setConvertContractModal] = useState({ isOpen: false, room: null, reservation: null });
   const [invoiceModal, setInvoiceModal] = useState({ isOpen: false, invoice: null, room: null, contract: null, reading: null });
 
@@ -203,6 +206,17 @@ export default function RoomTopBar() {
             <span>สรุปบัญชี</span>
           </button>
 
+          {/* Standard Utility Rates Setting Button */}
+          <button
+            type="button"
+            onClick={() => setShowUtilityRatesModal(true)}
+            className="min-h-[38px] px-3 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-white font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 whitespace-nowrap shrink-0"
+            title="ตั้งค่าอัตราค่าน้ำ-ค่าไฟมาตรฐานทุกห้อง"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+            <span>ค่าน้ำ-ไฟ</span>
+          </button>
+
           {/* Desktop Refresh & Market Portal Link */}
           <button
             type="button"
@@ -256,6 +270,11 @@ export default function RoomTopBar() {
         room={invoiceModal.room}
         contract={invoiceModal.contract}
         reading={invoiceModal.reading}
+      />
+
+      <RoomUtilityRatesModal
+        isOpen={showUtilityRatesModal}
+        onClose={() => setShowUtilityRatesModal(false)}
       />
     </header>
   );

@@ -215,6 +215,11 @@ export default function RoomReservationModal({
                   </div>
                   {savedReservation.note && <div className="text-[11px] font-bold">หมายเหตุ: {savedReservation.note}</div>}
                 </div>
+
+                <div className="border-t-2 border-dashed border-black pt-2 text-center space-y-0.5 text-black">
+                  <div className="text-[11px] font-bold">กรุณานำใบรับเงินมาแสดงในวันทำสัญญาเช่า</div>
+                  <div className="text-xs font-black pt-0.5">ขอบคุณที่ใช้บริการ ตลาดนัดลาดสวายวินเทจ</div>
+                </div>
               </div>
 
               {savedReservation.slip_url && (
