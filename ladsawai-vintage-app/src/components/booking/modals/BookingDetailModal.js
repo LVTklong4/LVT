@@ -1,15 +1,18 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useBooking } from '@/context/BookingContext';
 import { useAuthAdmin } from '@/context/AuthAdminContext';
+import { authFetch } from '@/lib/authFetch';
+import { broadcastBookingSync, SYNC_EVENT_TYPES } from '@/utils/broadcastSync';
 import { cleanStallName, parseNumber, formatPrice } from '@/utils/numberHelper';
 import { getModalDateFormat, getBookingLineDateFormat } from '@/utils/thaiDateHelper';
 import {
   Store, X, Utensils, Shirt, CalendarDays, CheckCircle, AlertCircle,
   User, Zap, Banknote, Trash2, Plus, FileText, Move, Printer, Camera,
-  Copy, Check
+  Copy, Check, Pencil
 } from 'lucide-react';
+import PaymentMethodEditBar from './PaymentMethodEditBar';
 
 export default function BookingDetailModal({
   showBookingModal,
@@ -55,8 +58,109 @@ export default function BookingDetailModal({
   setAddUtilityMethod
 }) {
   const { adminUser } = useAuthAdmin();
-  const { setMoveTargetDate, setMoveTargetStall, fetchVacantStallsForDate } = useBooking();
+  const {
+    setMoveTargetDate,
+    setMoveTargetStall,
+    fetchVacantStallsForDate,
+    setSelectedBooking,
+    setPaymentMethod,
+    fetchBookingsAndStorage,
+    showAlert
+  } = useBooking();
   const [copied, setCopied] = useState(false);
+
+  // Payment method edit state (Staff: within 10 mins of paid timestamp; Admin: anytime before closing)
+  const [canEditPayMethod, setCanEditPayMethod] = useState(false);
+  const [isEditingPayMethod, setIsEditingPayMethod] = useState(false);
+  const [originalPaymentList, setOriginalPaymentList] = useState(null);
+  const [savingPayMethod, setSavingPayMethod] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setIsEditingPayMethod(false);
+    setOriginalPaymentList(null);
+    setCanEditPayMethod(false);
+
+    const isPaidDaily = Boolean(
+      showBookingModal &&
+      adminUser &&
+      selectedBooking?.id &&
+      (selectedBooking.status === 'ชำระแล้ว' || selectedBooking.status === 'ไม่ว่าง') &&
+      (selectedBooking.type === 'รายวัน' || (typeof getBookingCustomerType === 'function' && getBookingCustomerType(selectedBooking) === 'Regular'))
+    );
+
+    if (!isPaidDaily) return undefined;
+
+    (async () => {
+      try {
+        const res = await authFetch(`/api/booking/payment-method?bookingId=${encodeURIComponent(selectedBooking.id)}`);
+        if (!res.ok || cancelled) return;
+        const json = await res.json();
+        if (!cancelled && json?.success) {
+          setCanEditPayMethod(Boolean(json.canEdit));
+        }
+      } catch (_) {
+        if (!cancelled) setCanEditPayMethod(false);
+      }
+    })();
+
+    return () => { cancelled = true; };
+  }, [showBookingModal, selectedBooking?.id, selectedBooking?.status, selectedBooking?.payment_method, adminUser]);
+
+  const handleStartEditPayMethod = () => {
+    setOriginalPaymentList(paymentList.map(p => ({ ...p })));
+    setIsEditingPayMethod(true);
+  };
+
+  const handleCancelEditPayMethod = () => {
+    if (originalPaymentList) {
+      setPaymentList(originalPaymentList);
+    }
+    setOriginalPaymentList(null);
+    setIsEditingPayMethod(false);
+  };
+
+  const handleConfirmEditPayMethod = async (reason) => {
+    if (!selectedBooking?.id || savingPayMethod) return;
+    setSavingPayMethod(true);
+    try {
+      const res = await authFetch('/api/booking/payment-method', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          bookingId: selectedBooking.id,
+          paymentList,
+          reason
+        })
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json?.success) {
+        showAlert(json?.error || 'ไม่สามารถเปลี่ยนช่องทางชำระเงินได้', 'แจ้งเตือน', true);
+        if (res.status === 403 || res.status === 409) {
+          handleCancelEditPayMethod();
+          setCanEditPayMethod(false);
+        }
+        return;
+      }
+
+      if (Array.isArray(json.paymentList)) {
+        setPaymentList(json.paymentList);
+      }
+      if (json.payment_method) {
+        setPaymentMethod(json.payment_method);
+        setSelectedBooking(prev => (prev ? { ...prev, payment_method: json.payment_method } : prev));
+      }
+      setOriginalPaymentList(null);
+      setIsEditingPayMethod(false);
+      fetchBookingsAndStorage();
+      broadcastBookingSync({ type: SYNC_EVENT_TYPES.BOOKING_MUTATION, date: selectedDate });
+      showAlert(json.message || 'เปลี่ยนช่องทางชำระเงินเรียบร้อยแล้ว', 'สำเร็จ');
+    } catch (err) {
+      showAlert(err?.message || 'เกิดข้อผิดพลาดในการเชื่อมต่อระบบ', 'ข้อผิดพลาด', true);
+    } finally {
+      setSavingPayMethod(false);
+    }
+  };
 
   if (!showBookingModal || !selectedStall) return null;
 
@@ -461,14 +565,28 @@ export default function BookingDetailModal({
                   </div>
 
                   {/* Payment Section */}
-                  <div className="flex flex-col gap-2 bg-[#FFFDF9] border border-[#8B4513]/25 rounded-xl p-3 shadow-xs">
-                    <label className="text-xs font-bold text-[#5D4037] flex items-center gap-1 border-b border-[#8B4513]/10 pb-1.5">
-                      <Banknote className="w-3.5 h-3.5 text-[#8B4513] shrink-0" /> รับเงินชำระ (บาท)
-                    </label>
+                  <div className={`flex flex-col gap-2 bg-[#FFFDF9] border rounded-xl p-3 shadow-xs transition-colors ${isEditingPayMethod ? 'border-amber-500 ring-1 ring-amber-300' : 'border-[#8B4513]/25'}`}>
+                    <div className="flex items-center justify-between gap-2 border-b border-[#8B4513]/10 pb-1.5">
+                      <label className="text-xs font-bold text-[#5D4037] flex items-center gap-1">
+                        <Banknote className="w-3.5 h-3.5 text-[#8B4513] shrink-0" /> รับเงินชำระ (บาท)
+                      </label>
+                      {isAlreadyPaid && canEditPayMethod && !isEditingPayMethod && (
+                        <button
+                          type="button"
+                          onClick={handleStartEditPayMethod}
+                          title="แก้ไขช่องทางชำระเงิน"
+                          aria-label="แก้ไขช่องทางชำระเงิน"
+                          className="p-1.5 -my-1 rounded-lg text-[#8B4513] hover:bg-amber-100 active:scale-95 transition-all cursor-pointer flex items-center justify-center border border-transparent hover:border-amber-300"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
                     
                     <div className="flex flex-col gap-2">
                       {paymentList.map((entry, index) => {
                         const isAmountEntered = entry.amount && parseNumber(entry.amount) > 0;
+                        const methodButtonsLocked = !isEditingPayMethod && (!isAmountEntered || isAlreadyPaid || entry.isSaved);
                         return (
                           <div key={index} className="flex items-center gap-1.5 sm:gap-2">
                             <button
@@ -515,44 +633,51 @@ export default function BookingDetailModal({
                             <div className="flex gap-1 shrink-0">
                               <button
                                 type="button"
-                                disabled={!isAmountEntered || isAlreadyPaid || entry.isSaved}
+                                disabled={methodButtonsLocked || savingPayMethod}
                                 onClick={() => {
-                                  const updated = [...paymentList];
-                                  updated[index].method = 'เงินสด';
+                                  const updated = paymentList.map((item, idx) =>
+                                    idx === index ? { ...item, method: 'เงินสด' } : item
+                                  );
                                   setPaymentList(updated);
                                 }}
                                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all border ${
-                                  (isAlreadyPaid || entry.isSaved)
+                                  !isEditingPayMethod && (isAlreadyPaid || entry.isSaved)
                                     ? entry.method === 'เงินสด'
                                       ? 'bg-[#5D4037] text-white border-[#5D4037] opacity-80 pointer-events-none shadow-xs'
                                       : 'bg-gray-100/70 text-gray-400 border-gray-200 opacity-40 pointer-events-none'
-                                    : !isAmountEntered
+                                    : !isAmountEntered && !isEditingPayMethod
                                       ? 'bg-gray-100 text-gray-400 border-gray-200 opacity-40 cursor-not-allowed pointer-events-none'
                                       : entry.method === 'เงินสด'
-                                        ? 'bg-[#5D4037] text-white border-[#5D4037] shadow-xs'
-                                        : 'bg-white text-gray-500 border-[#8B4513]/25 hover:bg-amber-50'
+                                        ? 'bg-[#5D4037] text-white border-[#5D4037] shadow-xs cursor-pointer'
+                                        : 'bg-white text-gray-600 border-[#8B4513]/35 hover:bg-amber-50 cursor-pointer'
                                 }`}
                               >
                                 เงินสด
                               </button>
                               <button
                                 type="button"
-                                disabled={!isAmountEntered || isAlreadyPaid || entry.isSaved}
+                                disabled={methodButtonsLocked || savingPayMethod}
                                 onClick={() => {
-                                  const updated = [...paymentList];
-                                  updated[index].method = 'โอนเงิน';
+                                  const updated = paymentList.map((item, idx) => {
+                                    if (idx !== index) return item;
+                                    const nextAmount =
+                                      isEditingPayMethod && paymentList.length === 1 && parseNumber(item.amount) > totalVal && totalVal > 0
+                                        ? String(totalVal)
+                                        : item.amount;
+                                    return { ...item, method: 'โอนเงิน', amount: nextAmount };
+                                  });
                                   setPaymentList(updated);
                                 }}
                                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all border ${
-                                  (isAlreadyPaid || entry.isSaved)
+                                  !isEditingPayMethod && (isAlreadyPaid || entry.isSaved)
                                     ? entry.method === 'โอนเงิน'
                                       ? 'bg-[#5D4037] text-white border-[#5D4037] opacity-80 pointer-events-none shadow-xs'
                                       : 'bg-gray-100/70 text-gray-400 border-gray-200 opacity-40 pointer-events-none'
-                                    : !isAmountEntered
+                                    : !isAmountEntered && !isEditingPayMethod
                                       ? 'bg-gray-100 text-gray-400 border-gray-200 opacity-40 cursor-not-allowed pointer-events-none'
                                       : entry.method === 'โอนเงิน'
-                                        ? 'bg-[#5D4037] text-white border-[#5D4037] shadow-xs'
-                                        : 'bg-white text-gray-500 border-[#8B4513]/25 hover:bg-amber-50'
+                                        ? 'bg-[#5D4037] text-white border-[#5D4037] shadow-xs cursor-pointer'
+                                        : 'bg-white text-gray-600 border-[#8B4513]/35 hover:bg-amber-50 cursor-pointer'
                                 }`}
                               >
                                 โอนจ่าย
@@ -576,6 +701,18 @@ export default function BookingDetailModal({
                         );
                       })}
                     </div>
+
+                    {isEditingPayMethod && (
+                      <PaymentMethodEditBar
+                        hasChanged={
+                          JSON.stringify(paymentList.map(p => `${p.method}:${parseNumber(p.amount)}`)) !==
+                          JSON.stringify((originalPaymentList || []).map(p => `${p.method}:${parseNumber(p.amount)}`))
+                        }
+                        saving={savingPayMethod}
+                        onConfirm={handleConfirmEditPayMethod}
+                        onCancel={handleCancelEditPayMethod}
+                      />
+                    )}
 
                     {!isFullyPaid && (
                       <button
@@ -689,8 +826,9 @@ export default function BookingDetailModal({
                       ยกเลิก
                     </button>
                     <button 
+                      disabled={isEditingPayMethod}
                       onClick={() => handleSaveBooking(isFullyPaid ? 'ชำระแล้ว' : 'ค้างชำระ', isFullyPaid)}
-                      className="px-5 py-2 bg-[#8B4513] hover:bg-[#5D4037] text-white rounded-lg font-extrabold text-xs shadow-md hover:shadow-lg transition-all flex items-center gap-1 cursor-pointer"
+                      className="px-5 py-2 bg-[#8B4513] hover:bg-[#5D4037] text-white rounded-lg font-extrabold text-xs shadow-md hover:shadow-lg transition-all flex items-center gap-1 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                     >
                       {isFullyPaid ? "บันทึก/พิมพ์ตั๋ว" : "บันทึก (ค้างจ่าย)"}
                     </button>
