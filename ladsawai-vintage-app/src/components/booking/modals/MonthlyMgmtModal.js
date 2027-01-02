@@ -383,9 +383,9 @@ export default function MonthlyMgmtModal() {
                         </button>
                       </div>
 
-                      <div className="flex justify-between items-start mb-1">
-                        <h4 className="font-bold text-xs text-[#3E2723] flex items-center gap-1.5 mt-1"><Banknote className="w-4 h-4" /> ประวัติการชำระเงิน</h4>
-                        <div className="flex flex-col gap-1 items-end">
+                      <div className="flex flex-col gap-1.5 mb-1.5">
+                        <div className="flex justify-between items-center gap-2">
+                          <h4 className="font-bold text-xs text-[#3E2723] flex items-center gap-1.5"><Banknote className="w-4 h-4" /> ประวัติการชำระเงิน</h4>
                           <button
                             type="button"
                             disabled={loadingMonthly}
@@ -397,6 +397,20 @@ export default function MonthlyMgmtModal() {
                           >
                             <Plus className="w-3 h-3" /> ชำระเงิน ({cleanStallName(activeMonthlyBooking.stalls) || 'สัญญา'})
                           </button>
+                        </div>
+
+                        <div className="flex justify-between items-center gap-2">
+                          {activeMonthlyBooking?.customer_type !== 'Regular' ? (
+                            <button
+                              type="button"
+                              onClick={() => setLineInviteTarget(activeMonthlyBooking)}
+                              className="px-2.5 py-1 bg-[#06C755] hover:bg-[#05b24c] text-white rounded-lg text-[10px] font-bold flex items-center gap-1 shadow-sm transition-all cursor-pointer min-w-24 justify-center"
+                              title="สร้างลิงก์ผูก LINE (ใช้ครั้งเดียว 30 นาที) หรือปลดผูก LINE"
+                            >
+                              <Link2 className="w-3 h-3" /> ผูก LINE
+                            </button>
+                          ) : <div />}
+
                           {parseNumber(activeMonthlyBooking?.paid_amount || 0) > 0 || activeMonthlyTransactions.length > 0 ? (
                             <button
                               type="button"
@@ -413,16 +427,6 @@ export default function MonthlyMgmtModal() {
                               title="พิมพ์ใบแจ้งหนี้/เรียกเก็บเงินสำหรับผู้ที่ยังไม่ได้ชำระ"
                             >
                               <FileText className="w-3 h-3" /> ใบแจ้งหนี้
-                            </button>
-                          )}
-                          {activeMonthlyBooking?.customer_type !== 'Regular' && (
-                            <button
-                              type="button"
-                              onClick={() => setLineInviteTarget(activeMonthlyBooking)}
-                              className="px-2.5 py-1 bg-[#06C755] hover:bg-[#05b24c] text-white rounded-lg text-[10px] font-bold flex items-center gap-1 shadow-sm transition-all cursor-pointer min-w-28 justify-center"
-                              title="สร้างลิงก์ผูก LINE (ใช้ครั้งเดียว 30 นาที) หรือปลดผูก LINE"
-                            >
-                              <Link2 className="w-3 h-3" /> ผูก LINE
                             </button>
                           )}
                         </div>
