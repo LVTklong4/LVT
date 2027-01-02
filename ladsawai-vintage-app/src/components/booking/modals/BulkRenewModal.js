@@ -106,8 +106,8 @@ export default function BulkRenewModal() {
               {/* Header */}
               <div className="bg-purple-900 text-white px-4 py-3 flex justify-between items-center shrink-0 border-b-2 border-purple-955">
                 <div>
-                  <h3 className="font-bold text-sm flex items-center gap-1.5 text-white">🔄 จัดการต่อสัญญาลูกค้ารายเดือนแบบกลุ่ม</h3>
-                  <p className="text-[10px] text-purple-200 font-bold mt-0.5">คัดลอกและอัปเดตข้อมูลสัญญาสำหรับรอบเดือนถัดไป</p>
+                  <h3 className="font-bold text-sm flex items-center gap-1.5 text-white">🔄 จัดการต่อล็อคเช่ารายเดือนแบบกลุ่ม</h3>
+                  <p className="text-[10px] text-purple-200 font-bold mt-0.5">คัดลอกและอัปเดตข้อมูลการเช่าล็อคสำหรับรอบเดือนถัดไป</p>
                 </div>
                 <button 
                   onClick={() => setShowBulkRenewModal(false)} 
@@ -171,7 +171,7 @@ export default function BulkRenewModal() {
                           ? 'bg-amber-500 text-white shadow-xs ring-1 ring-amber-400 font-extrabold'
                           : 'text-amber-800 hover:bg-amber-50'
                       }`}
-                      title="กรองดูเฉพาะลูกค้าที่ยังไม่ได้ต่อสัญญาในเดือนถัดไป"
+                      title="กรองดูเฉพาะลูกค้าที่ยังไม่ได้ต่อล็อคในเดือนถัดไป"
                     >
                       <span>⏳ ยังไม่ต่อ</span>
                       <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${
@@ -207,7 +207,7 @@ export default function BulkRenewModal() {
                           ? 'bg-emerald-600 text-white shadow-xs ring-1 ring-emerald-500 font-extrabold'
                           : 'text-emerald-800 hover:bg-emerald-50'
                       }`}
-                      title="กรองดูเฉพาะลูกค้าที่ต่อสัญญาในเดือนถัดไปแล้ว"
+                      title="กรองดูเฉพาะลูกค้าที่ต่อล็อคในเดือนถัดไปแล้ว"
                     >
                       <span>✅ ต่อแล้ว</span>
                       <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${
@@ -248,7 +248,7 @@ export default function BulkRenewModal() {
                     return (
                       <div className="flex flex-col items-center justify-center py-20 text-gray-400 font-bold gap-2">
                         <span>ไม่พบลูกค้ารายเดือนในรอบเดือน {bulkRenewFromMonth}</span>
-                        <span className="text-[10px] text-gray-400 font-normal">(หรือผู้เช่าทั้งหมดได้รับการตั้งค่าสถานะไม่ต่อสัญญา)</span>
+                        <span className="text-[10px] text-gray-400 font-normal">(หรือผู้เช่าทั้งหมดได้รับการตั้งค่าสถานะไม่ต่อล็อค)</span>
                       </div>
                     );
                   }
@@ -333,12 +333,12 @@ export default function BulkRenewModal() {
                             )}
                             {renewalFilter === 'renewed' && (
                               <span className="bg-emerald-200 text-emerald-950 px-2 py-0.5 rounded text-[10px]">
-                                เฉพาะที่ต่อสัญญาแล้ว ({sourceBookings.length} รายการ)
+                                เฉพาะที่ต่อล็อคแล้ว ({sourceBookings.length} รายการ)
                               </span>
                             )}
                             {filterDuplicatesOnly && (
                               <span className="bg-amber-200 text-amber-950 px-2 py-0.5 rounded text-[10px]">
-                                เฉพาะลูกค้าที่มีหลายสัญญา ({duplicateIdentityKeys.size} คน)
+                                เฉพาะลูกค้าที่มีหลายชุดเช่าล็อค ({duplicateIdentityKeys.size} คน)
                               </span>
                             )}
                             {searchQuery && (
@@ -407,7 +407,7 @@ export default function BulkRenewModal() {
                                         ? 'bg-amber-500 text-white border-amber-600 ring-1 ring-amber-400' 
                                         : 'bg-amber-100/90 text-amber-900 border-amber-300 hover:bg-amber-200'
                                     }`}
-                                    title="คลิกเพื่อกรองดูเฉพาะลูกค้าที่มีสัญญามากกว่า 1 ชุด (ระบุจากชื่อ+เบอร์ หรือ ชื่อ+สินค้า)"
+                                    title="คลิกเพื่อกรองดูเฉพาะลูกค้าที่มีรายการเช่าล็อคมากกว่า 1 ชุด (ระบุจากชื่อ+เบอร์ หรือ ชื่อ+สินค้า)"
                                   >
                                     <AlertTriangle className="w-3 h-3 text-amber-700" />
                                     <span>พบซ้ำ {duplicateIdentityKeys.size} คน</span>
@@ -415,9 +415,9 @@ export default function BulkRenewModal() {
                                 ) : (
                                   <span 
                                     className="px-2 py-0.5 rounded text-[9.5px] font-bold text-gray-500 bg-gray-100/90 border border-gray-200 flex items-center gap-1"
-                                    title="ไม่พบลูกค้าที่มีหลายสัญญาในเดือนนี้"
+                                    title="ไม่พบลูกค้าที่มีหลายรายการเช่าล็อคในเดือนนี้"
                                   >
-                                    <span className="text-emerald-600 font-bold">✓</span> ไม่พบสัญญาซ้ำ
+                                    <span className="text-emerald-600 font-bold">✓</span> ไม่พบรายการซ้ำ
                                   </span>
                                 )}
                               </div>
@@ -551,7 +551,7 @@ export default function BulkRenewModal() {
                                         }
                                       }}
                                       className="w-4 h-4 cursor-pointer rounded"
-                                      title={isMoved ? `ลูกค้ารายนี้มีสัญญาที่ล็อค ${cleanStallName(movedContract.stalls)} ในรอบเดือน ${targetMonth} แล้ว (ระบบไม่เลือกให้อัตโนมัติ เพื่อป้องกันการต่อสัญญาซ้ำ)` : undefined}
+                                      title={isMoved ? `ลูกค้ารายนี้มีรายการเช่าล็อคที่ล็อค ${cleanStallName(movedContract.stalls)} ในรอบเดือน ${targetMonth} แล้ว (ระบบไม่เลือกให้อัตโนมัติ เพื่อป้องกันการต่อล็อคซ้ำ)` : undefined}
                                     />
                                   </td>
                                   <td className="p-2">
@@ -573,9 +573,9 @@ export default function BulkRenewModal() {
                                       {isDuplicate && (
                                         <span 
                                           className="px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-900 border border-amber-300 font-black text-[9px] flex items-center gap-0.5 shadow-2xs"
-                                          title={`ลูกค้ารายนี้มี ${contractCount} สัญญาในเดือนเดียวกัน (อาจมีการขอเพิ่มล็อคกลางคัน สามารถแก้ไขรวมล็อคก่อนต่อสัญญาได้)`}
+                                          title={`ลูกค้ารายนี้มี ${contractCount} รายการเช่าล็อคในเดือนเดียวกัน (อาจมีการขอเพิ่มล็อคกลางคัน สามารถแก้ไขรวมล็อคก่อนต่อล็อคได้)`}
                                         >
-                                          ⚠️ มี {contractCount} สัญญา
+                                          ⚠️ มี {contractCount} ชุด
                                         </span>
                                       )}
                                     </div>
@@ -586,7 +586,7 @@ export default function BulkRenewModal() {
                                     {isMoved && (
                                       <div 
                                         className="inline-flex items-center gap-1 text-[9.5px] text-orange-800 font-bold bg-orange-100/90 px-1.5 py-0.5 rounded border border-orange-300 mt-0.5 shadow-2xs"
-                                        title={`พบสัญญาในรอบเดือน ${targetMonth} ที่ล็อค ${cleanStallName(movedContract.stalls)} แล้ว`}
+                                        title={`พบรายการเช่าล็อคในรอบเดือน ${targetMonth} ที่ล็อค ${cleanStallName(movedContract.stalls)} แล้ว`}
                                       >
                                         <span>➡️ ย้ายไป {cleanStallName(movedContract.stalls)}</span>
                                       </div>
@@ -660,7 +660,7 @@ export default function BulkRenewModal() {
                                             });
                                           }}
                                           className="px-2 py-0.5 bg-purple-50 text-purple-700 border border-purple-200 hover:bg-purple-100 rounded text-[10px] font-bold cursor-pointer transition-colors"
-                                          title={isDuplicate ? "มีหลายสัญญาในเดือนเดียวกัน สามารถเพิ่ม/รวมล็อคที่นี่ได้" : "แก้ไขข้อมูลก่อนต่อสัญญา"}
+                                          title={isDuplicate ? "มีหลายรายการเช่าล็อคในเดือนเดียวกัน สามารถเพิ่ม/รวมล็อคที่นี่ได้" : "แก้ไขข้อมูลก่อนต่อล็อค"}
                                         >
                                           แก้ไขก่อนต่อ
                                         </button>
@@ -680,7 +680,7 @@ export default function BulkRenewModal() {
 
               {/* Action Buttons Footer */}
               <div className="bg-purple-50 px-4 py-3 shrink-0 border-t border-purple-100 flex justify-between items-center">
-                <span className="text-[10px] text-purple-800 font-bold">เลือกทำรายการต่อสัญญา {bulkRenewCheckedIds.length} รายการ</span>
+                <span className="text-[10px] text-purple-800 font-bold">เลือกทำรายการต่อล็อค {bulkRenewCheckedIds.length} รายการ</span>
                 <div className="flex gap-2">
                   <button
                     onClick={handleBulkRenewSubmit}
@@ -692,7 +692,7 @@ export default function BulkRenewModal() {
                     }`}
                   >
                     {loadingMonthly ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-                    ยืนยันต่อสัญญาแผงเช่ากลุ่ม
+                    ยืนยันต่อล็อคเช่ารายเดือนแบบกลุ่ม
                   </button>
                   <button
                     onClick={() => setShowBulkRenewModal(false)}

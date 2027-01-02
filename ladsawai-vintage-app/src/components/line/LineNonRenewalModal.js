@@ -34,7 +34,7 @@ export default function LineNonRenewalModal({ contract, authTokens, onClose, onS
         },
         body: JSON.stringify({
           contractId: contract.id,
-          reason: reason.trim() || 'ผู้ค้าแจ้งความประสงค์ไม่ต่อสัญญาผ่าน LINE',
+          reason: reason.trim() || 'ผู้ค้าแจ้งความประสงค์ไม่ต่อล็อคเดือนถัดไปผ่าน LINE',
           idToken: authTokens?.idToken || '',
           accessToken: authTokens?.accessToken || ''
         })
@@ -62,7 +62,7 @@ export default function LineNonRenewalModal({ contract, authTokens, onClose, onS
           <div className="flex items-center gap-2 min-w-0">
             <FileX className="w-5 h-5 text-[#F7E3B5] shrink-0" />
             <div className="min-w-0">
-              <div className="font-bold text-sm leading-tight">แจ้งความประสงค์ไม่ต่อสัญญา</div>
+              <div className="font-bold text-sm leading-tight">แจ้งความประสงค์ไม่ต่อล็อคเดือนถัดไป</div>
               <div className="text-[11px] text-[#F7E3B5] truncate">
                 ล็อค {contract.stalls} • {contract.bookingMonth}
               </div>
@@ -104,7 +104,7 @@ export default function LineNonRenewalModal({ contract, authTokens, onClose, onS
                       รอบเดือนนี้ยังมียอดค้างชำระ {remaining.toLocaleString('th-TH', { minimumFractionDigits: 2 })} บาท
                     </div>
                     <div className="mt-0.5">
-                      ท่านสามารถส่งแจ้งความประสงค์ไว้ได้ แต่เจ้าหน้าที่จะตรวจสอบยอดค้างและติดต่อกลับก่อนปิดกระบวนการไม่ต่อสัญญา
+                      ท่านสามารถส่งแจ้งความประสงค์ไว้ได้ แต่เจ้าหน้าที่จะตรวจสอบยอดค้างและติดต่อกลับก่อนยืนยันไม่ต่อล็อคเดือนถัดไป (รอบเดือนปัจจุบันยังขายต่อได้จนสิ้นเดือน)
                     </div>
                   </div>
                 </div>
@@ -159,7 +159,7 @@ export default function LineNonRenewalModal({ contract, authTokens, onClose, onS
                   className="flex-1 min-h-[46px] rounded-xl bg-[#B93824] hover:bg-[#992c1b] text-white font-bold text-sm cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50"
                 >
                   {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
-                  <span>ส่งคำร้องไม่ต่อสัญญา</span>
+                  <span>ส่งคำร้องไม่ต่อล็อค</span>
                 </button>
               </div>
             </form>

@@ -134,45 +134,111 @@ export default function LineInviteConfirmView({
               <div className="text-xs font-semibold text-[#6B5747] tabular-nums">เบอร์โทรศัพท์: {invite.phone}</div>
             </div>
 
-            <div className="p-3.5 flex flex-col gap-2.5">
-              {/* Monthly Contracts */}
+            <div className="p-3.5 flex flex-col gap-3">
+              {/* Monthly Bookings — Full Invoice-Style Breakdown for Verification */}
               {monthly.length > 0 && (
-                <div className="flex flex-col gap-2">
+                <div className="flex flex-col gap-3">
                   <div className="text-xs font-bold text-[#3A2214] flex items-center gap-1.5">
                     <Store className="w-4 h-4 text-[#8A5A2B]" />
-                    <span>สัญญาล็อครายเดือน ({monthly.length} รายการ)</span>
+                    <span>รายการเช่าล็อครายเดือน ({monthly.length} รายการ)</span>
                   </div>
-                  {monthly.map((m) => (
-                    <div key={m.id} className="bg-[#FCF9F2] border border-[#D8C9B0] rounded-xl p-3 flex flex-col gap-1.5">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="text-xs font-bold text-[#2A190E] break-words">
-                            {formatDayStallsLine(m.dayStalls, m.stalls)}
+                  {monthly.map((m) => {
+                    const inv = m.invoiceDetail;
+                    const dayLines = inv?.dayLines || [];
+                    return (
+                      <div key={m.id} className="bg-[#FFFDF7] border-[1.5px] border-[#D8C9B0] rounded-xl overflow-hidden shadow-2xs">
+                        {/* Top Meta Box (Invoice Style) */}
+                        <div className="m-3 mb-2 p-2.5 rounded-xl bg-[#FAF4E8] border border-[#DDD0B8] flex flex-col gap-1.5 text-xs">
+                          <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#E7DACB]">
+                            <span className="text-[#6B5747] font-semibold">ระหว่างวันที่</span>
+                            <span className="font-extrabold text-[#5C3813]">
+                              {inv?.dateRangeLabel || m.bookingMonth}
+                            </span>
                           </div>
-                          <div className="text-xs text-[#6B5747]">{m.product || '-'}</div>
-                        </div>
-                        <span className="px-2.5 py-0.5 rounded-full bg-[#F7E3B5] border border-[#C89B4B] text-[#5C3813] text-[11px] font-bold shrink-0">
-                          {m.bookingMonth}
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-3 gap-1.5 pt-1.5 border-t border-dashed border-[#D8C9B0] text-center">
-                        <div>
-                          <div className="text-[10px] text-[#6B5747]">ยอดรวม</div>
-                          <div className="text-xs font-bold text-[#2A190E] tabular-nums">{fmtBaht(m.totalPrice)} บ.</div>
-                        </div>
-                        <div>
-                          <div className="text-[10px] text-[#1D5C3B]">ชำระแล้ว</div>
-                          <div className="text-xs font-bold text-[#1D5C3B] tabular-nums">{fmtBaht(m.paidAmount)} บ.</div>
-                        </div>
-                        <div>
-                          <div className="text-[10px] text-[#B93824]">คงเหลือ</div>
-                          <div className={`text-xs font-bold tabular-nums ${m.remaining > 0 ? 'text-[#B93824]' : 'text-[#1D5C3B]'}`}>
-                            {m.remaining > 0 ? `${fmtBaht(m.remaining)} บ.` : 'ครบแล้ว'}
+                          <div>
+                            <div className="text-[11px] text-[#6B5747] font-semibold">ผู้จอง / สินค้า</div>
+                            <div className="font-extrabold text-[#2A190E] text-[13px] mt-0.5">
+                              {m.bookerName || invite.customerName} / {m.product || '-'}
+                            </div>
                           </div>
                         </div>
+
+                        {/* Line Items Table */}
+                        <div className="px-3 pb-3 flex flex-col gap-2">
+                          <div className="flex items-center justify-between text-[11px] font-bold text-[#6B5747] pb-1 border-b border-[#8A5A2B]/40">
+                            <span>รายการ (รายละเอียด)</span>
+                            <span>จำนวนเงิน</span>
+                          </div>
+
+                          {inv?.totalNadsCount > 0 && (
+                            <div className="text-[11px] font-bold text-[#8C7866]">
+                              จำนวนทั้งหมด {inv.totalNadsCount} นัด
+                            </div>
+                          )}
+
+                          {dayLines.length > 0 ? (
+                            <div className="divide-y divide-[#EFE6D5]">
+                              {dayLines.map((dl) => (
+                                <div key={dl.dayNum} className="py-1.5 flex items-start justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <div className="text-xs font-extrabold text-[#2A190E] leading-snug">
+                                      {dl.dayLabel}
+                                    </div>
+                                    <div className="text-[11px] font-semibold text-[#8C7866] mt-0.5">
+                                      {dl.calcLabel}
+                                    </div>
+                                  </div>
+                                  <span className="text-xs font-extrabold text-[#2A190E] tabular-nums shrink-0">
+                                    {fmtBaht(dl.amount)} บ.
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <div className="py-1 text-xs font-bold text-[#2A190E]">
+                              {formatDayStallsLine(m.dayStalls, m.stalls)}
+                            </div>
+                          )}
+
+                          {inv?.elecLine && (
+                            <div className="px-2.5 py-2 rounded-lg bg-[#FFFBEB] border border-[#F59E0B]/50 flex items-center justify-between gap-2 text-xs">
+                              <span className="font-bold text-[#78350F]">⚡ {inv.elecLine.label}</span>
+                              <span className="font-extrabold text-[#78350F] tabular-nums shrink-0">
+                                {fmtBaht(inv.elecLine.amount)} บ.
+                              </span>
+                            </div>
+                          )}
+
+                          {inv?.storageFee > 0 && (
+                            <div className="px-2.5 py-2 rounded-lg bg-[#FFF7ED] border border-[#FED7AA] flex items-center justify-between gap-2 text-xs">
+                              <span className="font-bold text-[#9A3412]">📦 ค่าฝากของ</span>
+                              <span className="font-extrabold text-[#9A3412] tabular-nums shrink-0">
+                                {fmtBaht(inv.storageFee)} บ.
+                              </span>
+                            </div>
+                          )}
+
+                          {/* Summary Totals */}
+                          <div className="mt-1 pt-2 border-t border-dashed border-[#C7B293] flex flex-col gap-1 text-xs">
+                            <div className="flex items-center justify-between">
+                              <span className="font-bold text-[#6B5747]">ยอดรวมทั้งสิ้น</span>
+                              <span className="font-black text-[#3A2214] text-sm tabular-nums">{fmtBaht(m.totalPrice)} บ.</span>
+                            </div>
+                            <div className="flex items-center justify-between">
+                              <span className="font-bold text-[#6B5747]">ชำระแล้ว</span>
+                              <span className="font-extrabold text-[#1D5C3B] tabular-nums">{fmtBaht(m.paidAmount)} บ.</span>
+                            </div>
+                            <div className="flex items-center justify-between pt-1.5 mt-0.5 border-t border-dashed border-[#4A3222]/50">
+                              <span className="font-extrabold text-[#2A190E]">ยอดค้างชำระสุทธิ</span>
+                              <span className={`font-black text-sm tabular-nums ${m.remaining > 0 ? 'text-[#B93824]' : 'text-[#1D5C3B]'}`}>
+                                {m.remaining > 0 ? `${fmtBaht(m.remaining)} บ.` : 'ชำระครบแล้ว'}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
 
@@ -224,13 +290,13 @@ export default function LineInviteConfirmView({
                 <strong>ข้อมูลที่จัดเก็บ:</strong> ชื่อผู้ค้า/ผู้เช่า, เบอร์โทรศัพท์, บัญชี LINE (User ID และชื่อโปรไฟล์), ข้อมูลล็อค/ห้องเช่า, รูปสลิปโอนเงิน และประวัติการชำระเงิน
               </li>
               <li>
-                <strong>วัตถุประสงค์:</strong> เพื่อให้บริการตามสัญญาเช่าพื้นที่ ตรวจสอบยอดชำระ ออกใบแจ้งหนี้และใบเสร็จ แจ้งลาหยุดล่วงหน้า และดำเนินการต่อสัญญา
+                <strong>วัตถุประสงค์:</strong> เพื่อให้บริการการเช่าล็อครายเดือน ห้องเช่า และฝากของ ตรวจสอบยอดชำระ ออกใบแจ้งหนี้และใบเสร็จ แจ้งลาหยุดล่วงหน้า และดำเนินการต่อล็อค
               </li>
               <li>
                 <strong>ระยะเวลาจัดเก็บ:</strong> รูปสลิปรายเดือน/ฝากของเก็บไม่เกิน 90 วัน, รูปสลิปห้องเช่าเก็บไม่เกิน 1 ปี และข้อมูลทางบัญชีเก็บตามระยะเวลาที่กฎหมายกำหนด
               </li>
               <li>
-                <strong>สิทธิ์ของท่าน:</strong> ขอตรวจสอบ แก้ไข หรือขอปลดผูกบัญชี LINE ได้ทุกเมื่อที่สำนักงานตลาดนัดลาดสวายวินเทจ (โทร. 097-969-7774)
+                <strong>สิทธิ์ของท่าน:</strong> ขอตรวจสอบ แก้ไข หรือขอปลดผูกบัญชี LINE ได้ทุกเมื่อที่สำนักงานตลาดนัดลาดสวายวินเทจ, LINE @ladsawaivintage หรือโทร. 097-969-7774
               </li>
             </ul>
 
@@ -246,16 +312,16 @@ export default function LineInviteConfirmView({
             {showFullPdpa && (
               <div className="bg-[#FAF4E8] border border-[#DDD0B8] rounded-xl p-3 text-[11.5px] text-[#4A3B32] leading-relaxed space-y-2 max-h-56 overflow-y-auto">
                 <p>
-                  <strong>1. ผู้ควบคุมข้อมูลส่วนบุคคล:</strong> ตลาดนัดลาดสวายวินเทจ โดย บริษัท เดอะเบสพัฒนาและธุรกิจ จำกัด (เลขที่ 52/34 หมู่ 5 ตำบลลาดสวาย อำเภอลำลูกกา จังหวัดปทุมธานี 12150 โทร. 097-969-7774)
+                  <strong>1. ผู้ควบคุมข้อมูลส่วนบุคคล:</strong> ตลาดนัดลาดสวายวินเทจ โดย บริษัท เดอะเบสพัฒนาและธุรกิจ จำกัด (เลขที่ 52/34 หมู่ 5 ตำบลลาดสวาย อำเภอลำลูกกา จังหวัดปทุมธานี 12150 • LINE @ladsawaivintage • โทร. 097-969-7774)
                 </p>
                 <p>
-                  <strong>2. ฐานทางกฎหมายตาม พ.ร.บ. คุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562:</strong> ตลาดประมวลผลข้อมูลของท่านภายใต้ฐานการปฏิบัติตามสัญญาเช่าพื้นที่ ฐานการปฏิบัติตามกฎหมายด้านบัญชีและภาษี และฐานประโยชน์อันชอบธรรมในการป้องกันการทุจริตหรือสวมสิทธิ์บัญชี
+                  <strong>2. ฐานทางกฎหมายตาม พ.ร.บ. คุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562:</strong> ตลาดประมวลผลข้อมูลของท่านภายใต้ฐานการปฏิบัติตามข้อตกลงการเช่าพื้นที่/สัญญาเช่าห้อง ฐานการปฏิบัติตามกฎหมายด้านบัญชีและภาษี และฐานประโยชน์อันชอบธรรมในการป้องกันการทุจริตหรือสวมสิทธิ์บัญชี
                 </p>
                 <p>
                   <strong>3. การรักษาความมั่นคงปลอดภัย:</strong> ข้อมูลบัญชีและหลักฐานการโอนเงินถูกจัดเก็บในระบบคลาวด์ที่เข้ารหัสและจำกัดสิทธิ์เฉพาะเจ้าหน้าที่ตลาดที่ได้รับอนุญาตเท่านั้น ตลาดไม่นำข้อมูลของท่านไปจำหน่ายหรือเปิดเผยแก่บุคคลภายนอกที่ไม่เกี่ยวข้องกับการให้บริการ
                 </p>
                 <p>
-                  <strong>4. สิทธิ์ของเจ้าของข้อมูล (มาตรา 30–36):</strong> ท่านมีสิทธิ์ขอเข้าถึง ขอรับสำเนา ขอแก้ไขข้อมูลให้ถูกต้อง ขอระงับการใช้ หรือขอลบ/ปลดผูกบัญชี LINE ได้โดยติดต่อสำนักงานตลาดนัดลาดสวายวินเทจโดยตรง ทั้งนี้เมื่อท่านสิ้นสุดสัญญาเช่าและชำระยอดคงค้างครบถ้วนแล้ว ระบบจะปรับสิทธิ์เมนู LINE กลับเป็นบุคคลทั่วไปโดยอัตโนมัติ
+                  <strong>4. สิทธิ์ของเจ้าของข้อมูล (มาตรา 30–36):</strong> ท่านมีสิทธิ์ขอเข้าถึง ขอรับสำเนา ขอแก้ไขข้อมูลให้ถูกต้อง ขอระงับการใช้ หรือขอลบ/ปลดผูกบัญชี LINE ได้โดยติดต่อสำนักงานตลาดนัดลาดสวายวินเทจ, LINE @ladsawaivintage หรือโทร. 097-969-7774 ทั้งนี้เมื่อท่านสิ้นสุดการเช่าพื้นที่และชำระยอดคงค้างครบถ้วนแล้ว ระบบจะปรับสิทธิ์เมนู LINE กลับเป็นบุคคลทั่วไปโดยอัตโนมัติ
                 </p>
               </div>
             )}
@@ -268,7 +334,7 @@ export default function LineInviteConfirmView({
                 className="w-5 h-5 mt-0.5 accent-[#1D5C3B] shrink-0 cursor-pointer"
               />
               <span className="text-xs font-bold text-[#16442C] leading-relaxed">
-                ข้าพเจ้ารับทราบประกาศความเป็นส่วนตัว (PDPA) ของตลาดนัดลาดสวายวินเทจ และยืนยันว่าข้อมูลสัญญาและบัญชี LINE ของข้าพเจ้าถูกต้อง
+                ข้าพเจ้ารับทราบประกาศความเป็นส่วนตัว (PDPA) ของตลาดนัดลาดสวายวินเทจ และยืนยันว่าข้อมูลการเช่าพื้นที่และบัญชี LINE ของข้าพเจ้าถูกต้อง
               </span>
             </label>
 

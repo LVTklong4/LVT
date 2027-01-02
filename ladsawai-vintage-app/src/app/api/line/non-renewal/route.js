@@ -18,7 +18,7 @@ export async function POST(req) {
       return NextResponse.json({ success: false, error: 'ระบบบริการตนเองยังไม่เปิดใช้งานสำหรับบัญชีนี้' }, { status: 403 });
     }
     if (!contractId) {
-      return NextResponse.json({ success: false, error: 'กรุณาระบุรหัสสัญญา' }, { status: 400 });
+      return NextResponse.json({ success: false, error: 'กรุณาระบุรหัสรายการเช่าล็อค' }, { status: 400 });
     }
 
     const supabaseAdmin = getSupabaseAdmin();
@@ -43,13 +43,13 @@ export async function POST(req) {
       .maybeSingle();
 
     if (!contract || contract.status === 'ยกเลิก') {
-      return NextResponse.json({ success: false, error: 'ไม่พบสัญญารายเดือนนี้' }, { status: 404 });
+      return NextResponse.json({ success: false, error: 'ไม่พบรายการเช่าล็อครายเดือนนี้' }, { status: 404 });
     }
     if (normalizeThaiPhoneNumber(contract.phone) !== normalizeThaiPhoneNumber(lineUser.phone)) {
-      return NextResponse.json({ success: false, error: 'ไม่มีสิทธิ์แจ้งรายการสำหรับสัญญานี้' }, { status: 403 });
+      return NextResponse.json({ success: false, error: 'ไม่มีสิทธิ์แจ้งรายการสำหรับล็อคนี้' }, { status: 403 });
     }
     if (contract.renewal_status === 'ไม่ต่อสัญญา') {
-      return NextResponse.json({ success: false, error: 'สัญญานี้ถูกบันทึกเป็นไม่ต่อสัญญาเรียบร้อยแล้ว' }, { status: 409 });
+      return NextResponse.json({ success: false, error: 'รายการเช่าล็อคนี้ถูกบันทึกเป็นไม่ต่อล็อคเรียบร้อยแล้ว' }, { status: 409 });
     }
 
     const { data: existing } = await supabaseAdmin
@@ -63,7 +63,7 @@ export async function POST(req) {
     if (existing && existing.length > 0) {
       return NextResponse.json({
         success: false,
-        error: 'ท่านได้ส่งคำร้องแจ้งไม่ต่อสัญญาไว้แล้ว อยู่ระหว่างรอเจ้าหน้าที่ตรวจสอบ'
+        error: 'ท่านได้ส่งคำร้องแจ้งไม่ต่อล็อคไว้แล้ว อยู่ระหว่างรอเจ้าหน้าที่ตรวจสอบ'
       }, { status: 409 });
     }
 
@@ -80,7 +80,7 @@ export async function POST(req) {
         contract_id: contract.id,
         stalls: cleanStalls,
         booking_month: monthLabel,
-        reason: String(reason || '').trim() || 'ผู้ค้าแจ้งความประสงค์ไม่ต่อสัญญาผ่าน LINE',
+        reason: String(reason || '').trim() || 'ผู้ค้าแจ้งความประสงค์ไม่ต่อล็อคผ่าน LINE',
         status: 'pending'
       }])
       .select('id')
@@ -94,13 +94,13 @@ export async function POST(req) {
       officer_name: `LINE: ${contract.booker_name || lineUser.display_name || 'ผู้ค้า'}`,
       officer_role: 'Customer',
       action_type: 'LINE_NON_RENEWAL_REQUEST',
-      details: `ส่งคำร้องแจ้งไม่ต่อสัญญา ล็อค ${cleanStalls} (${monthLabel}) รอเจ้าหน้าที่ตรวจสอบ`
+      details: `ส่งคำร้องแจ้งไม่ต่อล็อค ล็อค ${cleanStalls} (${monthLabel}) รอเจ้าหน้าที่ตรวจสอบ`
     }]);
 
     return NextResponse.json({
       success: true,
       requestId: inserted?.id,
-      message: 'ส่งความประสงค์ไม่ต่อสัญญาเรียบร้อยแล้ว เจ้าหน้าที่จะตรวจสอบยอดค้างและยืนยันให้ต่อไป'
+      message: 'ส่งความประสงค์ไม่ต่อล็อคเรียบร้อยแล้ว เจ้าหน้าที่จะตรวจสอบยอดค้างและยืนยันให้ต่อไป'
     });
   } catch (err) {
     console.error('[LINE Non-Renewal API Error]', err);

@@ -138,7 +138,7 @@ export function checkMonthlyContractDaysConflict(requestedStallDaysMap, existing
  * Renews a single monthly contract to the subsequent month.
  */
 export async function renewSingleMonthlyBooking({ activeMonthlyBooking, stallsMaster = [] }) {
-  if (!activeMonthlyBooking) throw new Error("ไม่พบข้อมูลสัญญาที่ต้องการต่อ");
+  if (!activeMonthlyBooking) throw new Error("ไม่พบข้อมูลเช่าล็อคที่ต้องการต่อ");
 
   const nowDt = new Date();
   const fallbackStart = `${nowDt.getFullYear()}-${String(nowDt.getMonth() + 1).padStart(2, '0')}-01`;
@@ -179,7 +179,7 @@ export async function renewSingleMonthlyBooking({ activeMonthlyBooking, stallsMa
   });
 
   if (isAlreadyExists) {
-    throw new Error(`ผู้เช่า "${activeMonthlyBooking.booker_name}" (${activeMonthlyBooking.product || 'ไม่มีสินค้า'}, ล็อค ${activeMonthlyBooking.stalls}) ได้ต่อสัญญารอบเดือน ${nextMonthFormatted} ไว้แล้ว`);
+    throw new Error(`ผู้เช่า "${activeMonthlyBooking.booker_name}" (${activeMonthlyBooking.product || 'ไม่มีสินค้า'}, ล็อค ${activeMonthlyBooking.stalls}) ได้ต่อล็อครอบเดือน ${nextMonthFormatted} ไว้แล้ว`);
   }
 
   // 1. Strict Per-Stall & Per-Day Conflict Check in monthly_bookings (prevent taking the same stall on the same selling days)
@@ -192,7 +192,7 @@ export async function renewSingleMonthlyBooking({ activeMonthlyBooking, stallsMa
   }
 
   if (conflictInfo) {
-    throw new Error(`ไม่สามารถต่อสัญญาได้: ล็อค ${conflictInfo.stallName} (${conflictInfo.thaiDays}) ในรอบเดือน ${nextMonthFormatted} มีสัญญาของ คุณ ${conflictInfo.conflictingBooker} อยู่แล้ว`);
+    throw new Error(`ไม่สามารถต่อล็อคได้: ล็อค ${conflictInfo.stallName} (${conflictInfo.thaiDays}) ในรอบเดือน ${nextMonthFormatted} มีรายการเช่าล็อคของ คุณ ${conflictInfo.conflictingBooker} อยู่แล้ว`);
   }
 
   // Generate daily rows with high-entropy collision-free ID
@@ -249,7 +249,7 @@ export async function renewSingleMonthlyBooking({ activeMonthlyBooking, stallsMa
   // 2. Strict Conflict Check in daily bookings table (prevent overlap with any existing booking)
   const { conflictMsg } = await checkConflictingBookings(dailyBookings, requestedStalls);
   if (conflictMsg) {
-    throw new Error(`ไม่สามารถต่อสัญญาได้เนื่องจากแผงค้าไม่ว่างในรอบเดือน ${nextMonthFormatted}:\n\n${conflictMsg}`);
+    throw new Error(`ไม่สามารถต่อล็อคได้เนื่องจากแผงค้าไม่ว่างในรอบเดือน ${nextMonthFormatted}:\n\n${conflictMsg}`);
   }
 
   if (dailyBookings.length > 0) {
@@ -311,7 +311,7 @@ export async function renewBulkMonthlyBookings({
   stallsMaster = []
 }) {
   if (bulkRenewCheckedIds.length === 0) {
-    throw new Error("กรุณาเลือกผู้เช่าที่ต้องการต่อสัญญาอย่างน้อย 1 ราย");
+    throw new Error("กรุณาเลือกผู้เช่าที่ต้องการต่อล็อคอย่างน้อย 1 ราย");
   }
 
   let successCount = 0;
@@ -431,7 +431,7 @@ export async function renewBulkMonthlyBookings({
 
     if (conflictInfo) {
       skippedCount++;
-      conflictErrors.push(`ล็อค ${conflictInfo.stallName} (${conflictInfo.thaiDays}) [คุณ ${bookerName}]: มีสัญญาของ คุณ ${conflictInfo.conflictingBooker} อยู่แล้วในรอบเดือน`);
+      conflictErrors.push(`ล็อค ${conflictInfo.stallName} (${conflictInfo.thaiDays}) [คุณ ${bookerName}]: มีรายการเช่าล็อคของ คุณ ${conflictInfo.conflictingBooker} อยู่แล้วในรอบเดือน`);
       continue;
     }
 

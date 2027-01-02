@@ -3,6 +3,8 @@
 import React from 'react';
 import { useBooking } from '@/context/BookingContext';
 import { useStorage } from '@/context/StorageContext';
+import { useMonthlyBooking } from '@/context/MonthlyBookingContext';
+import { broadcastBookingSync, SYNC_EVENT_TYPES } from '@/utils/broadcastSync';
 import { Search, Settings, LayoutDashboard, CalendarDays, RotateCcw, RefreshCw, User, ChevronLeft, ChevronRight, Loader2, Plus, Trash2, CheckCircle, AlertCircle, LogOut, X, CreditCard, FileText, Zap, Phone, Store, Info, Sun, Leaf, ShoppingBag, PlusCircle, Printer, Utensils, Shirt, Banknote, Check, Copy, Tag, CalendarX, Package, Archive, Lock, HelpCircle } from 'lucide-react';
 
 import LoginModal from './modals/LoginModal';
@@ -77,6 +79,8 @@ export default function StandardBookingLayout() {
     showStoragePrintModal,
     setShowStoragePrintModal
   } = useStorage();
+
+  const { fetchMonthlyBookings } = useMonthlyBooking();
 
 
   // Decoupled Off-Grid Booking Local States
@@ -421,7 +425,7 @@ export default function StandardBookingLayout() {
 
                 {/* Footnote */}
                 <p className="text-[9px] text-gray-400 text-center mt-3 font-semibold">
-                  * กดปุ่มนี้เพื่อให้ล็อคว่างสำหรับขายรายวัน (สัญญาหลักไม่หาย)
+                  * กดปุ่มนี้เพื่อให้ล็อคว่างสำหรับขายรายวัน (สิทธิ์เช่าล็อครายเดือนหลักไม่หาย)
                 </p>
               </>
             )}
@@ -561,6 +565,9 @@ export default function StandardBookingLayout() {
             }}
             onDataMutated={() => {
               fetchBookingsAndStorage();
+              fetchMonthlyBookings?.();
+              broadcastBookingSync({ type: SYNC_EVENT_TYPES.MONTHLY_MUTATION });
+              broadcastBookingSync({ type: SYNC_EVENT_TYPES.BOOKING_MUTATION, date: selectedDate });
               refreshLineInboxCount();
             }}
           />

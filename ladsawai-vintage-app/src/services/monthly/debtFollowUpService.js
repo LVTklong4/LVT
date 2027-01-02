@@ -43,12 +43,12 @@ export const MILESTONES = {
   W4: {
     id: 'W4',
     label: 'สัปดาห์สุดท้าย (22+)',
-    shortLabel: 'สัปดาห์ท้าย (+มัดจำ 25%)',
+    shortLabel: 'สัปดาห์ท้าย (+ล่วงหน้า 25%)',
     name: 'สัปดาห์สุดท้าย (วันที่ 22 เป็นต้นไป)',
     dayRange: 'วันที่ 22 ถึงสิ้นเดือน',
     targetPercent: 100,
     depositPercent: 25,
-    description: 'ชำระครบ 100% ของเดือนปัจจุบัน + เงินมัดจำต่อสัญญาเดือนถัดไป 25%',
+    description: 'ชำระครบ 100% ของเดือนปัจจุบัน + ชำระล่วงหน้าต่อล็อคเดือนถัดไป 25%',
   },
   ALL: {
     id: 'ALL',
@@ -424,11 +424,11 @@ export function generateDebtFollowUpA4HTML({
       : `<span style="color:#2e7d32; font-weight:bold;">0 (ครบ)</span>`;
 
     const renewalTag = row.isRenewalMilestone && row.renewalDeposit > 0
-      ? `<div class="renewal-note">+มัดจำต่อสัญญา ฿${formatPriceInt(row.renewalDeposit)}</div>`
+      ? `<div class="renewal-note">+ชำระล่วงหน้าต่อล็อค ฿${formatPriceInt(row.renewalDeposit)}</div>`
       : '';
 
     const nonRenewTag = row.renewalStatus === 'ไม่ต่อสัญญา'
-      ? `<div class="non-renewal-badge">แจ้งไม่ต่อสัญญา</div>`
+      ? `<div class="non-renewal-badge">แจ้งไม่ต่อล็อค</div>`
       : '';
 
     const dayTagsHtml = (row.activeDays || []).length > 0

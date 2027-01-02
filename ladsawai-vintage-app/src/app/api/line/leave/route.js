@@ -35,11 +35,11 @@ async function verifyContractOwnership(supabaseAdmin, lineUserId, contractId) {
     .maybeSingle();
 
   if (!contract || contract.status === 'ยกเลิก') {
-    return { ok: false, status: 404, error: 'ไม่พบสัญญารายเดือนที่ระบุ' };
+    return { ok: false, status: 404, error: 'ไม่พบรายการเช่าล็อครายเดือนที่ระบุ' };
   }
 
   if (normalizeThaiPhoneNumber(contract.phone) !== normalizeThaiPhoneNumber(lineUser.phone)) {
-    return { ok: false, status: 403, error: 'ไม่มีสิทธิ์เข้าถึงสัญญารายเดือนนี้' };
+    return { ok: false, status: 403, error: 'ไม่มีสิทธิ์เข้าถึงรายการเช่าล็อครายเดือนนี้' };
   }
 
   return { ok: true, lineUser, contract };
@@ -58,7 +58,7 @@ export async function POST(req) {
       return NextResponse.json({ success: false, error: 'ระบบบริการตนเองยังไม่เปิดใช้งานสำหรับบัญชีนี้' }, { status: 403 });
     }
     if (!contractId) {
-      return NextResponse.json({ success: false, error: 'กรุณาระบุรหัสสัญญา' }, { status: 400 });
+      return NextResponse.json({ success: false, error: 'กรุณาระบุรหัสรายการเช่าล็อค' }, { status: 400 });
     }
 
     const supabaseAdmin = getSupabaseAdmin();

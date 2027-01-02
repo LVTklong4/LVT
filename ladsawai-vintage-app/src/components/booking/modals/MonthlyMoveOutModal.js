@@ -109,7 +109,7 @@ export default function MonthlyMoveOutModal() {
           <div className="flex items-center gap-2">
             <CalendarX className="w-5 h-5 text-amber-300" />
             <div>
-              <h3 className="font-extrabold text-sm">แจ้งไม่ต่อสัญญา / ย้ายออก</h3>
+              <h3 className="font-extrabold text-sm">แจ้งไม่ต่อล็อค / ย้ายออก</h3>
               <p className="text-[11px] text-amber-200 font-bold">
                 ล็อค {displayStalls} · {moveOutTargetItem.booker_name}
               </p>
@@ -162,7 +162,7 @@ export default function MonthlyMoveOutModal() {
               }`}
             >
               <div className="font-extrabold text-xs flex items-center gap-1">
-                <CalendarX className="w-3.5 h-3.5" /> ไม่ต่อสัญญาเดือนหน้า
+                <CalendarX className="w-3.5 h-3.5" /> ไม่ต่อล็อคเดือนหน้า
               </div>
               <div className="text-[10px] mt-0.5 opacity-85">
                 {isMovedOut ? 'ต้องยกเลิกสถานะย้ายออกก่อน' : 'ยังขายครบถึงสิ้นเดือนนี้ปกติ'}
@@ -184,7 +184,7 @@ export default function MonthlyMoveOutModal() {
                 <DoorOpen className="w-3.5 h-3.5" /> ย้ายออกกลางเดือน
               </div>
               <div className="text-[10px] mt-0.5 opacity-85">
-                {isNonRenewalOnly ? 'ต้องยกเลิกสถานะไม่ต่อสัญญาก่อน' : 'ระบุวันออก & เคลียร์ผังขายต่อ'}
+                {isNonRenewalOnly ? 'ต้องยกเลิกสถานะไม่ต่อล็อคก่อน' : 'ระบุวันออก & เคลียร์ผังขายต่อ'}
               </div>
             </button>
           </div>
@@ -192,11 +192,11 @@ export default function MonthlyMoveOutModal() {
           {mode === 'end_of_month' ? (
             <div className="bg-red-50/70 border border-red-200 rounded-xl p-3.5 space-y-2 text-red-950">
               <div className="font-extrabold text-xs">
-                ตั้งค่า "ไม่ต่อสัญญา" สำหรับรอบเดือนถัดไป
+                ตั้งค่า "ไม่ต่อล็อค" สำหรับรอบเดือนถัดไป
               </div>
               <p className="text-[11px] leading-relaxed">
                 • ผังสีม่วงในเดือนปัจจุบันจะยังคงอยู่ครบจนถึงสิ้นเดือน<br />
-                • ระบบจะไม่นำลูกค้ารายนี้เข้าสู่รอบต่อสัญญาแบบกลุ่มในเดือนถัดไป
+                • ระบบจะไม่นำลูกค้ารายนี้เข้าสู่รอบต่อล็อครายเดือนแบบกลุ่มในเดือนถัดไป
               </p>
               {moveOutTargetItem.renewal_status === 'ไม่ต่อสัญญา' && (
                 <button
@@ -208,7 +208,7 @@ export default function MonthlyMoveOutModal() {
                   className="w-full mt-2 py-2 bg-white border border-red-300 hover:bg-red-100 text-red-700 rounded-lg font-bold flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  <span>ยกเลิกสถานะไม่ต่อสัญญา (กลับมาต่อสัญญาปกติ)</span>
+                  <span>ยกเลิกสถานะไม่ต่อล็อค (กลับมาต่อล็อคปกติ)</span>
                 </button>
               )}
             </div>
@@ -449,7 +449,7 @@ export default function MonthlyMoveOutModal() {
                 }`}
               >
                 {loadingMonthly ? <Loader2 className="w-4 h-4 animate-spin" /> : mode === 'end_of_month' ? <CalendarX className="w-4 h-4" /> : <DoorOpen className="w-4 h-4" />}
-                <span>{mode === 'end_of_month' ? 'ยืนยันไม่ต่อสัญญา' : 'ยืนยันแจ้งย้ายออก'}</span>
+                <span>{mode === 'end_of_month' ? 'ยืนยันไม่ต่อล็อค' : 'ยืนยันแจ้งย้ายออก'}</span>
               </button>
             )}
           </div>

@@ -395,7 +395,7 @@ export async function updateMonthlyBooking({
  * Quick inline updates for monthly item (e.g. status, renewal_status, paid_amount, note).
  */
 export async function updateMonthlyItemQuick(item) {
-  if (!item?.id) throw new Error("ไม่พบรหัสสัญญา");
+  if (!item?.id) throw new Error("ไม่พบรหัสรายการเช่าล็อค");
   const { error } = await supabase
     .from('monthly_bookings')
     .update({
@@ -478,7 +478,7 @@ async function deleteLinkedDailyBookings(item) {
  */
 export async function deleteMonthlyBooking(item, adminUser, showConfirm) {
   if (!adminUser) throw new Error("กรุณาเข้าสู่ระบบก่อนทำรายการ");
-  if (!item) throw new Error("ไม่พบข้อมูลสัญญา");
+  if (!item) throw new Error("ไม่พบข้อมูลเช่าล็อครายเดือน");
 
   const paidAmt = parseNumber(item.paid_amount || 0);
 
@@ -514,9 +514,9 @@ export async function deleteMonthlyBooking(item, adminUser, showConfirm) {
 
     if (hasOlderTxn) {
       const isConfirmed = await showConfirm({
-        title: 'ยืนยันการยกเลิกสัญญา (Soft Delete)',
-        message: `⚠️ สัญญานี้มียอดชำระเงินเกิน 24 ชม. แล้ว ไม่สามารถลบข้อมูลแบบถาวรได้\n\nระบบจะทำการ 'ยกเลิกสัญญา' (Soft Delete) เพื่อคืนตำแหน่งแผงค้าและเก็บประวัติทางบัญชี\n\nยืนยันยกเลิกสัญญาหรือไม่?`,
-        confirmText: 'ยืนยันยกเลิกสัญญา',
+        title: 'ยืนยันการยกเลิกการเช่าล็อค (Soft Delete)',
+        message: `⚠️ รายการเช่าล็อคนี้มียอดชำระเงินเกิน 24 ชม. แล้ว ไม่สามารถลบข้อมูลแบบถาวรได้\n\nระบบจะทำการ 'ยกเลิกรายการเช่าล็อค' (Soft Delete) เพื่อคืนตำแหน่งแผงค้าและเก็บประวัติทางบัญชี\n\nยืนยันยกเลิกรายการเช่าล็อคหรือไม่?`,
+        confirmText: 'ยืนยันยกเลิกรายการเช่าล็อค',
         cancelText: 'ย้อนกลับ',
         isDanger: true
       });
@@ -529,7 +529,7 @@ export async function deleteMonthlyBooking(item, adminUser, showConfirm) {
 
       return { success: true, mode: 'soft_delete' };
     } else {
-      throw new Error("⚠️ สัญญานี้มียอดชำระเงินที่ยังสามารถยกเลิกได้ภายใน 24 ชม. กรุณาไปลบรายการชำระเงินออกให้ครบก่อน");
+      throw new Error("⚠️ รายการเช่าล็อคนี้มียอดชำระเงินที่ยังสามารถยกเลิกได้ภายใน 24 ชม. กรุณาไปลบรายการชำระเงินออกให้ครบก่อน");
     }
   }
 }
@@ -539,7 +539,7 @@ export async function deleteMonthlyBooking(item, adminUser, showConfirm) {
  */
 export async function toggleMonthlyNonRenewal(item, adminUser) {
   if (!adminUser) throw new Error("กรุณาเข้าสู่ระบบก่อนทำรายการ");
-  if (!item?.id) throw new Error("ไม่พบข้อมูลสัญญา");
+  if (!item?.id) throw new Error("ไม่พบข้อมูลเช่าล็อครายเดือน");
 
   const newStatus = item.renewal_status === 'ไม่ต่อสัญญา' ? '' : 'ไม่ต่อสัญญา';
   const cleanNote = newStatus === ''
@@ -593,7 +593,7 @@ export async function toggleMonthlyNonRenewal(item, adminUser) {
  */
 export async function processMonthlyMoveOut({ item, moveOutDate, moveOutNote = '', newTotalPrice, newElecPrice, newStorageFee, adminUser, monthRange }) {
   if (!adminUser) throw new Error("กรุณาเข้าสู่ระบบก่อนทำรายการ");
-  if (!item?.id) throw new Error("ไม่พบข้อมูลสัญญา");
+  if (!item?.id) throw new Error("ไม่พบข้อมูลเช่าล็อครายเดือน");
   if (!moveOutDate) throw new Error("กรุณาระบุวันสุดท้ายที่ลงขาย");
 
   const cleanDate = String(moveOutDate).split('T')[0];

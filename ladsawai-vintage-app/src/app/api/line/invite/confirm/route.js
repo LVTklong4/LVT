@@ -194,7 +194,7 @@ export async function POST(req) {
         officer_name: `LINE: ${portfolio.customerName || displayName || cleanPhone}`,
         officer_role: 'Customer',
         action_type: 'LINE_INVITE_CONFIRMED',
-        details: `ยืนยันข้อมูลสัญญาและรับทราบ PDPA (${CURRENT_PDPA_VERSION}) ผ่านลิงก์ 30 นาที เบอร์ ${cleanPhone} (สลับเมนูสมาชิก: ${richMenuRes.ok ? 'สำเร็จ' : 'รอระบบ'})`
+        details: `ยืนยันข้อมูลการเช่าและรับทราบ PDPA (${CURRENT_PDPA_VERSION}) ผ่านลิงก์ 30 นาที เบอร์ ${cleanPhone} (สลับเมนูสมาชิก: ${richMenuRes.ok ? 'สำเร็จ' : 'รอระบบ'})`
       }]);
 
       return NextResponse.json({

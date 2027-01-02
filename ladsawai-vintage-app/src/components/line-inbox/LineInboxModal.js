@@ -131,7 +131,7 @@ export default function LineInboxModal({ isOpen, onClose, onDataMutated }) {
                 ศูนย์รับเรื่องจาก LINE &amp; ตรวจการต่อล็อค
               </h2>
               <p className="text-xs text-stone-600 font-medium">
-                ตรวจสลิปอนุมัติ 1 คลิก • ปิดคำร้องไม่ต่อสัญญา • รีเช็กผู้ค้ายังไม่ต่อล็อค
+                ตรวจสลิปอนุมัติ 1 คลิก • ปิดคำร้องไม่ต่อล็อค • รีเช็กผู้ค้ายังไม่ต่อล็อค
               </p>
             </div>
           </div>
@@ -196,7 +196,7 @@ export default function LineInboxModal({ isOpen, onClose, onDataMutated }) {
             }`}
           >
             <FileX className="w-4 h-4" />
-            <span>คำร้องไม่ต่อสัญญา</span>
+            <span>คำร้องไม่ต่อล็อค</span>
             <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
               activeTab === 'non_renewals' ? 'bg-white/25 text-white' : (counts.pendingNonRenewals > 0 ? 'bg-red-600 text-white' : 'bg-stone-100 text-stone-600')
             }`}>

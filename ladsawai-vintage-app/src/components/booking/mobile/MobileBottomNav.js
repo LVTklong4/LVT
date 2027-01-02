@@ -87,7 +87,7 @@ export default function MobileBottomNav({
                   </div>
                   <div className="min-w-0">
                     <div className="text-emerald-950 font-black">ศูนย์รับเรื่องจาก LINE</div>
-                    <div className="text-[10px] text-emerald-800/80 font-medium">ตรวจสลิป ต่อล็อค และคำร้องไม่ต่อสัญญา</div>
+                    <div className="text-[10px] text-emerald-800/80 font-medium">ตรวจสลิป ต่อล็อค และคำร้องไม่ต่อล็อค</div>
                   </div>
                 </div>
                 {lineInboxBadgeCount > 0 && (

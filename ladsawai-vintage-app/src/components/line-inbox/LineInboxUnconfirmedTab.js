@@ -41,7 +41,7 @@ export default function LineInboxUnconfirmedTab({
     <div className="flex flex-col gap-3">
       {/* Info Banner */}
       <div className="px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-950 leading-relaxed">
-        <strong>รายชื่อผู้ค้ารายเดือนที่ยังไม่ยืนยันต่อล็อครอบ {nextMonthLabel || 'เดือนถัดไป'}</strong> (ยอดชำระล่วงหน้ายังไม่ถึง 25%) — เจ้าหน้าที่สามารถรีเช็กแล้วกด <strong>&ldquo;ไม่ต่อล็อค &amp; ปลดเดือนถัดไป&rdquo;</strong> เพื่อตั้งไม่ต่อสัญญาและคืนล็อคว่างในเดือนถัดไปได้ทันที
+        <strong>รายชื่อผู้ค้ารายเดือนที่ยังไม่ยืนยันต่อล็อครอบ {nextMonthLabel || 'เดือนถัดไป'}</strong> (ยอดชำระล่วงหน้ายังไม่ถึง 25%) — เจ้าหน้าที่สามารถรีเช็กแล้วกด <strong>&ldquo;ไม่ต่อล็อค &amp; ปลดเดือนถัดไป&rdquo;</strong> เพื่อตั้งไม่ต่อล็อคและคืนล็อคว่างในเดือนถัดไปได้ทันที
       </div>
 
       {/* Filters & Search */}
@@ -131,7 +131,7 @@ export default function LineInboxUnconfirmedTab({
                         <strong className="text-amber-800">
                           {row.nextContractId
                             ? `จ่ายแล้ว ${fmtMoney(row.nextPaid)} / ขั้นต่ำ 25% (${fmtMoney(row.minAdvance25)})`
-                            : `ยังไม่สร้างสัญญา (ขั้นต่ำ 25% ≈ ${fmtMoney(row.minAdvance25)})`}
+                            : `ยังไม่สร้างรายการเช่าล็อค (ขั้นต่ำ 25% ≈ ${fmtMoney(row.minAdvance25)})`}
                         </strong>
                       </span>
                     </div>
@@ -166,7 +166,7 @@ export default function LineInboxUnconfirmedTab({
                   <div className="p-3 rounded-xl bg-red-50 border border-red-300 flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className="font-bold text-red-900 flex items-center gap-1.5">
                       <AlertTriangle className="w-4 h-4 shrink-0" />
-                      ยืนยันตั้งไม่ต่อสัญญา ล็อค {row.stalls}
+                      ยืนยันตั้งไม่ต่อล็อคเดือนถัดไป ล็อค {row.stalls}
                       {row.nextContractId ? ` และยกเลิกคิวล็อครอบ ${row.nextMonthLabel} คืนเป็นล็อคว่าง?` : '?'}
                     </span>
                     <div className="flex gap-2">

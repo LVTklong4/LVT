@@ -141,7 +141,7 @@ export async function POST(req) {
           status: 'confirmed',
           reviewed_by: officerName,
           reviewed_at: nowIso,
-          review_note: String(reviewNote || '').trim() || 'เจ้าหน้าที่ตรวจสอบและยืนยันไม่ต่อสัญญาแล้ว',
+          review_note: String(reviewNote || '').trim() || 'เจ้าหน้าที่ตรวจสอบและยืนยันไม่ต่อล็อคเดือนถัดไปแล้ว',
           updated_at: nowIso
         })
         .eq('id', requestId);
@@ -153,7 +153,7 @@ export async function POST(req) {
         officer_name: officerName,
         officer_role: auth.admin?.role || 'Staff',
         action_type: 'LINE_NON_RENEWAL_CONFIRMED',
-        details: `ยืนยันไม่ต่อสัญญา ${reqRow.customer_name} ล็อค ${reqRow.stalls} (${reqRow.booking_month})`
+        details: `ยืนยันไม่ต่อล็อคเดือนถัดไป ${reqRow.customer_name} ล็อค ${reqRow.stalls} (${reqRow.booking_month})`
       }]);
 
       // Safely downgrade Rich Menu ONLY if customer has no other active/unpaid assets
@@ -171,14 +171,14 @@ export async function POST(req) {
         lineDisplayName = lu?.display_name || '';
       }
 
-      const copyReplyText = `📋 เจ้าหน้าที่ได้รับทราบและบันทึกการ "ไม่ต่อสัญญา" ล็อค ${reqRow.stalls} (${reqRow.booking_month}) เรียบร้อยแล้วค่ะ ขอบคุณที่ร่วมค้าขายกับตลาดนัดลาดสวายวินเทจ`;
+      const copyReplyText = `📋 เจ้าหน้าที่ได้รับทราบและบันทึกการ "ไม่ต่อล็อคเดือนถัดไป" ล็อค ${reqRow.stalls} (${reqRow.booking_month}) เรียบร้อยแล้วค่ะ ขอบคุณที่ร่วมค้าขายกับตลาดนัดลาดสวายวินเทจ`;
 
       return NextResponse.json({
         success: true,
         copyReplyText,
         lineDisplayName,
         customerName: reqRow.customer_name || '',
-        message: 'ยืนยันการไม่ต่อสัญญาเรียบร้อยแล้ว'
+        message: 'ยืนยันการไม่ต่อล็อคเรียบร้อยแล้ว'
       });
     }
 
@@ -199,7 +199,7 @@ export async function POST(req) {
           status: 'cancelled',
           reviewed_by: officerName,
           reviewed_at: nowIso,
-          review_note: String(reviewNote || '').trim() || 'ยกเลิกคำร้อง (ต่อสัญญาตามปกติ)',
+          review_note: String(reviewNote || '').trim() || 'ยกเลิกคำร้อง (ต่อล็อคตามปกติ)',
           updated_at: nowIso
         })
         .eq('id', requestId);
@@ -214,7 +214,7 @@ export async function POST(req) {
         lineDisplayName = lu?.display_name || '';
       }
 
-      const copyReplyText = `ℹ️ ยกเลิกคำร้องแจ้งไม่ต่อสัญญา ล็อค ${reqRow.stalls} เรียบร้อยแล้ว สามารถชำระเงินต่อล็อคได้ตามปกติค่ะ`;
+      const copyReplyText = `ℹ️ ยกเลิกคำร้องแจ้งไม่ต่อล็อค ล็อค ${reqRow.stalls} เรียบร้อยแล้ว สามารถชำระเงินต่อล็อคได้ตามปกติค่ะ`;
 
       return NextResponse.json({
         success: true,
@@ -228,14 +228,14 @@ export async function POST(req) {
     // 5. Staff manual release of Unconfirmed Renewal -> marks non-renewal & releases unpaid next-month stalls
     if (action === 'release_unconfirmed_next_month') {
       const { contractId, nextContractId } = body;
-      if (!contractId) return NextResponse.json({ success: false, error: 'ไม่พบรหัสสัญญา' }, { status: 400 });
+      if (!contractId) return NextResponse.json({ success: false, error: 'ไม่พบรหัสรายการเช่าล็อค' }, { status: 400 });
 
       const { data: cur } = await supabaseAdmin
         .from('monthly_bookings')
         .select('id, booker_name, phone, stalls, booking_month')
         .eq('id', contractId)
         .maybeSingle();
-      if (!cur) return NextResponse.json({ success: false, error: 'ไม่พบสัญญาเดือนปัจจุบัน' }, { status: 404 });
+      if (!cur) return NextResponse.json({ success: false, error: 'ไม่พบรายการเช่าล็อคเดือนปัจจุบัน' }, { status: 404 });
 
       let releasedNextMsg = '';
       if (nextContractId) {
@@ -249,7 +249,7 @@ export async function POST(req) {
           if (parseNumber(nextC.paid_amount) > 0) {
             return NextResponse.json({
               success: false,
-              error: `ไม่สามารถปลดล็อคอัตโนมัติได้ เนื่องจากสัญญาเดือนถัดไปมียอดชำระแล้ว ${parseNumber(nextC.paid_amount).toLocaleString('th-TH')} บาท กรุณาจัดการผ่านหน้ารายเดือนโดยตรง`
+              error: `ไม่สามารถปลดล็อคอัตโนมัติได้ เนื่องจากรายการเช่าล็อคเดือนถัดไปมียอดชำระแล้ว ${parseNumber(nextC.paid_amount).toLocaleString('th-TH')} บาท กรุณาจัดการผ่านหน้ารายเดือนโดยตรง`
             }, { status: 409 });
           }
 
@@ -262,7 +262,7 @@ export async function POST(req) {
             .from('monthly_bookings')
             .update({
               status: 'ยกเลิก',
-              note: `ปลดล็อคเนื่องจากไม่ยืนยันต่อสัญญาภายในกำหนด โดย ${officerName}`,
+              note: `ปลดล็อคเนื่องจากไม่ยืนยันต่อล็อคภายในกำหนด โดย ${officerName}`,
               updated_at: nowIso
             })
             .eq('id', nextContractId);
@@ -293,7 +293,7 @@ export async function POST(req) {
 
       return NextResponse.json({
         success: true,
-        message: `บันทึกไม่ต่อสัญญา ล็อค ${cleanStallName(cur.stalls)}${releasedNextMsg}`
+        message: `บันทึกไม่ต่อล็อค ล็อค ${cleanStallName(cur.stalls)}${releasedNextMsg}`
       });
     }
 

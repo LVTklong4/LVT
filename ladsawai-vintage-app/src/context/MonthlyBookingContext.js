@@ -290,7 +290,7 @@ export function MonthlyBookingProvider({ children }) {
 
     const isConfirmed = await showConfirm({
       title: 'ยืนยันกวาดล้างข้อมูลจองตกค้าง',
-      message: `ตรวจพบข้อมูลจองรายวันตกค้าง (ไม่มีสัญญาหลัก) จำนวน ${orphanBookingsCount} รายการ\n\nต้องการล้างข้อมูลที่ซ้ำซ้อนเหล่านี้ออกจากฐานข้อมูลหรือไม่?\n(ระบบจะลบเฉพาะรายการค้างชำระที่ไม่มีสัญญาแม่เท่านั้น ไม่กระทบรายการที่ชำระแล้ว)`,
+      message: `ตรวจพบข้อมูลจองรายวันตกค้าง (ไม่มีรายการเช่าล็อครายเดือนหลัก) จำนวน ${orphanBookingsCount} รายการ\n\nต้องการล้างข้อมูลที่ซ้ำซ้อนเหล่านี้ออกจากฐานข้อมูลหรือไม่?\n(ระบบจะลบเฉพาะรายการค้างชำระที่ไม่มีรายการเช่าล็อคหลักเท่านั้น ไม่กระทบรายการที่ชำระแล้ว)`,
       confirmText: 'ล้างข้อมูลตกค้าง',
       cancelText: 'ยกเลิก',
       isDanger: true
@@ -825,7 +825,7 @@ export function MonthlyBookingProvider({ children }) {
     try {
       const res = await deleteMonthlyBooking(item, adminUser, showConfirm);
       if (res?.success) {
-        showAlert(res.mode === 'soft_delete' ? "ยกเลิกสัญญาจองรายเดือนสำเร็จ (เก็บประวัติบัญชีเรียบร้อย)" : "ลบข้อมูลการจองรายเดือนสำเร็จ", "สำเร็จ");
+        showAlert(res.mode === 'soft_delete' ? "ยกเลิกรายการเช่าล็อครายเดือนสำเร็จ (เก็บประวัติบัญชีเรียบร้อย)" : "ลบข้อมูลการเช่าล็อครายเดือนสำเร็จ", "สำเร็จ");
         if (activeMonthlyBooking && activeMonthlyBooking.id === item.id) {
           setActiveMonthlyBooking(null);
           setActiveMonthlyTransactions([]);
@@ -850,11 +850,11 @@ export function MonthlyBookingProvider({ children }) {
 
     const isCurrentlyNonRenewal = item.renewal_status === 'ไม่ต่อสัญญา';
     const isConfirmed = await showConfirm({
-      title: isCurrentlyNonRenewal ? 'ยืนยันยกเลิกการแจ้งไม่ต่อสัญญา' : '⚠️ ยืนยันการแจ้งไม่ต่อสัญญา',
+      title: isCurrentlyNonRenewal ? 'ยืนยันยกเลิกการแจ้งไม่ต่อล็อค' : '⚠️ ยืนยันการแจ้งไม่ต่อล็อค',
       message: isCurrentlyNonRenewal
-        ? `ต้องการยกเลิกสถานะ "ไม่ต่อสัญญา" และเปิดให้ต่อสัญญาตามปกติสำหรับคุณ "${item.booker_name}" (ล็อค ${item.stalls}) หรือไม่?`
-        : `คุณกำลังจะตั้งค่า "ไม่ต่อสัญญา" ให้กับคุณ "${item.booker_name}" (ล็อค ${item.stalls}) สำหรับรอบเดือนถัดไป\n\nเมื่อตั้งค่านี้ ระบบจะไม่นำลูกค้ารายนี้เข้าสู่รอบต่อสัญญาแบบกลุ่ม\n\nยืนยันทำรายการหรือไม่?`,
-      confirmText: isCurrentlyNonRenewal ? 'เปิดให้ต่อสัญญาตามปกติ' : 'ยืนยันแจ้งไม่ต่อสัญญา',
+        ? `ต้องการยกเลิกสถานะ "ไม่ต่อล็อค" และเปิดให้ต่อล็อคตามปกติสำหรับคุณ "${item.booker_name}" (ล็อค ${item.stalls}) หรือไม่?`
+        : `คุณกำลังจะตั้งค่า "ไม่ต่อล็อค" ให้กับคุณ "${item.booker_name}" (ล็อค ${item.stalls}) สำหรับรอบเดือนถัดไป\n\nเมื่อตั้งค่านี้ ระบบจะไม่นำลูกค้ารายนี้เข้าสู่รอบต่อล็อคแบบกลุ่ม\n\nยืนยันทำรายการหรือไม่?`,
+      confirmText: isCurrentlyNonRenewal ? 'เปิดให้ต่อล็อคตามปกติ' : 'ยืนยันแจ้งไม่ต่อล็อค',
       cancelText: 'ยกเลิก',
       isDanger: !isCurrentlyNonRenewal
     });
@@ -863,7 +863,7 @@ export function MonthlyBookingProvider({ children }) {
     setLoadingMonthly(true);
     try {
       const newStatus = await toggleMonthlyNonRenewal(item, adminUser);
-      showAlert(newStatus === 'ไม่ต่อสัญญา' ? "บันทึกแจ้งไม่ต่อสัญญาแล้ว" : "ยกเลิกการแจ้งไม่ต่อสัญญาแล้ว", "สำเร็จ");
+      showAlert(newStatus === 'ไม่ต่อสัญญา' ? "บันทึกแจ้งไม่ต่อล็อคแล้ว" : "ยกเลิกการแจ้งไม่ต่อล็อคแล้ว", "สำเร็จ");
 
       let restoredTotalPrice = item.total_price;
       let restoredStatus = item.status;
@@ -1010,14 +1010,14 @@ export function MonthlyBookingProvider({ children }) {
       );
     }
 
-    let confirmMsg = `ยืนยันการต่อสัญญาสำหรับ "${activeMonthlyBooking.booker_name}" (ล็อค ${activeMonthlyBooking.stalls}) ไปยังรอบเดือนถัดไป หรือไม่?`;
-    let confirmTitle = 'ยืนยันการต่อสัญญารายเดือน';
-    let confirmBtn = 'ต่อสัญญา';
+    let confirmMsg = `ยืนยันการต่อล็อครายเดือนสำหรับ "${activeMonthlyBooking.booker_name}" (ล็อค ${activeMonthlyBooking.stalls}) ไปยังรอบเดือนถัดไป หรือไม่?`;
+    let confirmTitle = 'ยืนยันการต่อล็อครายเดือน';
+    let confirmBtn = 'ต่อล็อค';
 
     if (movedContract) {
-      confirmTitle = 'แจ้งเตือน: พบสัญญาย้ายล็อคในเดือนถัดไป';
-      confirmMsg = `⚠️ แจ้งเตือน: พบว่าคุณ "${activeMonthlyBooking.booker_name}" มีสัญญาในรอบเดือน ${targetMonth} ที่ล็อค ${cleanStallName(movedContract.stalls)} อยู่แล้ว\n\nต้องการต่อสัญญาสำหรับล็อคเดิม (${cleanActiveStalls}) เพิ่มอีก 1 สัญญาใช่หรือไม่?`;
-      confirmBtn = 'ยืนยันต่อเพิ่มอีกสัญญา';
+      confirmTitle = 'แจ้งเตือน: พบรายการย้ายล็อคในเดือนถัดไป';
+      confirmMsg = `⚠️ แจ้งเตือน: พบว่าคุณ "${activeMonthlyBooking.booker_name}" มีรายการเช่าล็อคในรอบเดือน ${targetMonth} ที่ล็อค ${cleanStallName(movedContract.stalls)} อยู่แล้ว\n\nต้องการต่อล็อคสำหรับล็อคเดิม (${cleanActiveStalls}) เพิ่มอีก 1 ชุดใช่หรือไม่?`;
+      confirmBtn = 'ยืนยันต่อเพิ่มอีกชุด';
     }
 
     const isConfirmed = await showConfirm({
@@ -1034,12 +1034,12 @@ export function MonthlyBookingProvider({ children }) {
         activeMonthlyBooking,
         stallsMaster: stalls
       }));
-      showAlert(`ต่อสัญญาผู้เช่า "${activeMonthlyBooking.booker_name}" ไปยังรอบเดือน ${nextMonthFormatted} เรียบร้อยแล้ว`, "สำเร็จ");
+      showAlert(`ต่อล็อคผู้เช่า "${activeMonthlyBooking.booker_name}" ไปยังรอบเดือน ${nextMonthFormatted} เรียบร้อยแล้ว`, "สำเร็จ");
       fetchMonthlyBookings();
       broadcastBookingSync({ type: SYNC_EVENT_TYPES.MONTHLY_MUTATION });
     } catch (err) {
       console.error(err);
-      showAlert("เกิดข้อผิดพลาดในการต่อสัญญา: " + err.message, "ข้อผิดพลาด", true);
+      showAlert("เกิดข้อผิดพลาดในการต่อล็อค: " + err.message, "ข้อผิดพลาด", true);
     } finally {
       setLoadingMonthly(false);
     }
@@ -1055,7 +1055,7 @@ export function MonthlyBookingProvider({ children }) {
         stallsMaster: stalls
       }));
       
-      let message = `ต่อสัญญากลุ่มสำเร็จจำนวน ${successCount} ราย`;
+      let message = `ต่อล็อคกลุ่มสำเร็จจำนวน ${successCount} ราย`;
       if (skippedCount > 0) {
         message += ` (ข้าม/ติดจองซ้อน ${skippedCount} ราย)`;
       }
@@ -1066,7 +1066,7 @@ export function MonthlyBookingProvider({ children }) {
         }
       }
 
-      showAlert(message, conflictErrors?.length > 0 ? "แจ้งเตือนการต่อสัญญา" : "สำเร็จ");
+      showAlert(message, conflictErrors?.length > 0 ? "แจ้งเตือนการต่อล็อค" : "สำเร็จ");
       setShowBulkRenewModal(false);
       setBulkRenewCheckedIds([]);
       setBulkRenewEditData({});
@@ -1074,7 +1074,7 @@ export function MonthlyBookingProvider({ children }) {
       broadcastBookingSync({ type: SYNC_EVENT_TYPES.MONTHLY_MUTATION });
     } catch (err) {
       console.error(err);
-      showAlert("เกิดข้อผิดพลาดในการต่อสัญญากลุ่ม: " + err.message, "ข้อผิดพลาด", true);
+      showAlert("เกิดข้อผิดพลาดในการต่อล็อคกลุ่ม: " + err.message, "ข้อผิดพลาด", true);
     } finally {
       setLoadingMonthly(false);
     }
@@ -1097,7 +1097,7 @@ export function MonthlyBookingProvider({ children }) {
       return;
     }
     if (!activeMonthlyBooking || !activeMonthlyBooking.id) {
-      showAlert("ไม่พบข้อมูลสัญญาที่กำลังเลือก กรุณาเลือกลูกค้ารายเดือนใหม่อีกครั้ง", "ข้อผิดพลาด", true);
+      showAlert("ไม่พบข้อมูลเช่าล็อครายเดือนที่กำลังเลือก กรุณาเลือกลูกค้ารายเดือนใหม่อีกครั้ง", "ข้อผิดพลาด", true);
       return;
     }
 

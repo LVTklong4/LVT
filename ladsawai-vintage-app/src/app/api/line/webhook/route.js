@@ -195,7 +195,7 @@ export async function POST(req) {
             console.error('[LINE Webhook] Error reading monthly contracts:', bError);
             await replyLineMessage(replyToken, [{
               type: 'text',
-              text: 'ขออภัยค่ะ ระบบกำลังดึงข้อมูลสัญญารายเดือน กรุณาลองใหม่อีกครั้งในอีกสักครู่ค่ะ'
+              text: 'ขออภัยค่ะ ระบบกำลังดึงข้อมูลเช่าล็อครายเดือน กรุณาลองใหม่อีกครั้งในอีกสักครู่ค่ะ'
             }]);
             continue;
           }
@@ -219,7 +219,7 @@ export async function POST(req) {
           if (relevantContracts.length === 0) {
             await replyLineMessage(replyToken, [{
               type: 'text',
-              text: `เรียนคุณ ${lineUser.display_name || 'ผู้ค้า'} 🙏\n\nบัญชีของท่านลงทะเบียนแล้ว แต่ยังไม่พบสัญญารายเดือนที่เปิดใช้งานหรือมียอดค้างชำระค่ะ หากข้อมูลไม่ถูกต้อง กรุณาติดต่อเจ้าหน้าที่ตลาด`
+              text: `เรียนคุณ ${lineUser.display_name || 'ผู้ค้า'} 🙏\n\nบัญชีของท่านลงทะเบียนแล้ว แต่ยังไม่พบรายการเช่าล็อครายเดือนที่เปิดใช้งานหรือมียอดค้างชำระค่ะ หากข้อมูลไม่ถูกต้อง กรุณาติดต่อเจ้าหน้าที่ตลาด`
             }]);
             continue;
           }

@@ -33,7 +33,7 @@ function getNextMonthMeta(monthKey) {
  */
 async function ensureNextMonthContractServer(supabaseAdmin, sourceContract) {
   const ym = parseContractYearMonth(sourceContract);
-  if (!ym) throw new Error('ไม่สามารถระบุรอบเดือนของสัญญาต้นทางได้');
+  if (!ym) throw new Error('ไม่สามารถระบุรอบเดือนของรายการเช่าล็อคต้นทางได้');
   const nextDt = new Date(ym.year, ym.month + 1, 1);
   const nextYear = nextDt.getFullYear();
   const nextMonthIdx = nextDt.getMonth();
@@ -105,7 +105,7 @@ async function ensureNextMonthContractServer(supabaseAdmin, sourceContract) {
         total_price: price + elecUnits * 10,
         payment_method: 'โอนเงิน',
         status: 'ค้างชำระ',
-        note: 'ต่อสัญญาอัตโนมัติจากการอนุมัติสลิป LINE',
+        note: 'ต่อล็อคอัตโนมัติจากการอนุมัติสลิป LINE',
         storage_fee: parseNumber(sourceContract.storage_fee || 0),
         master_id: newBookingId
       });
@@ -134,7 +134,7 @@ async function ensureNextMonthContractServer(supabaseAdmin, sourceContract) {
     elec_unit: sourceContract.elec_unit,
     total_price: monthlyTotal,
     paid_amount: 0,
-    note: `ต่อสัญญาจากสลิป LINE [${sourceContract.customer_type || 'Standard'}]`,
+    note: `ต่อล็อคจากสลิป LINE [${sourceContract.customer_type || 'Standard'}]`,
     payment_method: 'โอนเงิน',
     selected_days: sourceContract.selected_days,
     booking_month: nextThaiLabel,
@@ -180,8 +180,9 @@ export async function fetchLineInboxSnapshot(supabaseAdmin, { monthKey, countsOn
       .limit(countsOnly ? 100 : 80),
     supabaseAdmin
       .from('monthly_bookings')
-      .select('id, booker_name, phone, stalls, product, booking_month, total_price, paid_amount, status, customer_type, renewal_status, move_out_date')
+      .select('id, booker_name, phone, stalls, product, booking_month, total_price, paid_amount, status, customer_type, renewal_status, move_out_date, created_at')
       .neq('status', 'ยกเลิก')
+      .order('created_at', { ascending: false })
       .limit(1000)
   ]);
 
@@ -270,7 +271,45 @@ export async function fetchLineInboxSnapshot(supabaseAdmin, { monthKey, countsOn
     return { counts, activeMonthKey, nextMonthLabel: nextMeta?.thaiLabel || '' };
   }
 
-  // Generate 15-minute signed URLs for slip previews
+  // Fetch exact monthly contracts referenced by requests/slips + LINE display names
+  const refContractIds = Array.from(new Set([
+    ...allReqs.map(r => r.contract_id).filter(Boolean),
+    ...allSlips.filter(s => s.target_type === 'monthly').flatMap(s => [s.target_id, s.source_contract_id]).filter(Boolean)
+  ]));
+  const lineUserIds = Array.from(new Set([
+    ...allSlips.map(s => s.line_user_id).filter(Boolean),
+    ...allReqs.map(r => r.line_user_id).filter(Boolean)
+  ]));
+
+  const [refContractsRes, lineUsersRes] = await Promise.all([
+    refContractIds.length > 0
+      ? supabaseAdmin
+          .from('monthly_bookings')
+          .select('id, booker_name, phone, stalls, product, booking_month, total_price, paid_amount, status, customer_type, renewal_status, move_out_date')
+          .in('id', refContractIds)
+      : Promise.resolve({ data: [] }),
+    lineUserIds.length > 0
+      ? supabaseAdmin
+          .from('line_users')
+          .select('line_user_id, display_name')
+          .in('line_user_id', lineUserIds)
+      : Promise.resolve({ data: [] })
+  ]);
+
+  const monthlyMap = new Map(allMonthly.map(m => [m.id, m]));
+  (refContractsRes.data || []).forEach(m => {
+    if (m?.id) monthlyMap.set(m.id, m);
+  });
+  const lineNameMap = new Map((lineUsersRes.data || []).map(u => [u.line_user_id, u.display_name || '']));
+  const liffBase = `https://liff.line.me/${getLineLiffId()}`;
+
+  const fmtBahtSmart = (v) => {
+    const n = Math.round(Number(v || 0) * 100) / 100;
+    const hasFrac = Math.abs(n % 1) > 0.0001;
+    return n.toLocaleString('th-TH', { minimumFractionDigits: hasFrac ? 2 : 0, maximumFractionDigits: hasFrac ? 2 : 0 });
+  };
+
+  // Generate 15-minute signed URLs + reconstruct persistent copyReplyText for every approved/rejected slip
   const slipsWithUrls = await Promise.all(
     allSlips.slice(0, 50).map(async (s) => {
       let signedUrl = '';
@@ -280,22 +319,69 @@ export async function fetchLineInboxSnapshot(supabaseAdmin, { monthKey, countsOn
           .createSignedUrl(s.slip_path, 900);
         signedUrl = urlData?.signedUrl || '';
       }
-      return { ...s, signedUrl };
+
+      const tabParam = s.target_type === 'room' ? 'room' : (s.target_type === 'storage' ? 'storage' : 'monthly');
+      const receiptUrl = `${liffBase}?tab=${tabParam}`;
+      let copyReplyText = '';
+
+      if (s.status === 'approved') {
+        const c = s.target_type === 'monthly' ? (monthlyMap.get(s.target_id) || monthlyMap.get(s.source_contract_id)) : null;
+        const amtStr = fmtBahtSmart(s.declared_amount);
+        if (c) {
+          const total = parseNumber(c.total_price);
+          const paid = parseNumber(c.paid_amount);
+          const rem = Math.max(0, total - paid);
+          copyReplyText =
+            `✅ อนุมัติการรับชำระเงินเรียบร้อยแล้ว\n` +
+            `รายการ: ${s.target_label}\n` +
+            `ยอดรับชำระ: ${amtStr} บาท (โอนเงิน)\n` +
+            `ชำระสะสม: ${fmtBahtSmart(paid)} / ${fmtBahtSmart(total)} บาท\n` +
+            `คงเหลือ: ${rem > 0 ? `${fmtBahtSmart(rem)} บาท` : 'ชำระครบแล้ว'}\n` +
+            `ดูใบเสร็จ/ประวัติการชำระ: ${receiptUrl}`;
+        } else {
+          copyReplyText =
+            `✅ อนุมัติการรับชำระเงินเรียบร้อยแล้ว\n` +
+            `รายการ: ${s.target_label}\n` +
+            `ยอดรับชำระ: ${amtStr} บาท (โอนเงิน)\n` +
+            `ดูใบเสร็จ/ประวัติการชำระ: ${receiptUrl}`;
+        }
+      } else if (s.status === 'rejected') {
+        const reasonTxt = s.reject_reason || 'สลิปไม่ชัดเจนหรือยอดเงินไม่ตรง กรุณาส่งใหม่อีกครั้ง';
+        copyReplyText =
+          `⚠️ แจ้งผลการตรวจสอบสลิป (${s.target_label})\n` +
+          `ยังไม่สามารถอนุมัติได้ เนื่องจาก: ${reasonTxt}\n` +
+          `กรุณาส่งสลิปใหม่อีกครั้งผ่านศูนย์บริการ: ${liffBase}?tab=overview`;
+      }
+
+      return {
+        ...s,
+        signedUrl,
+        lineDisplayName: lineNameMap.get(s.line_user_id) || '',
+        copyReplyText
+      };
     })
   );
 
-  // Enrich non-renewal requests with live contract debt
-  const monthlyMap = new Map(allMonthly.map(m => [m.id, m]));
+  // Enrich non-renewal requests with live contract debt + persistent copyReplyText
   const nonRenewals = allReqs.slice(0, 50).map(r => {
     const c = monthlyMap.get(r.contract_id);
     const total = c ? parseNumber(c.total_price) : 0;
     const paid = c ? parseNumber(c.paid_amount) : 0;
+    let copyReplyText = '';
+    if (r.status === 'confirmed') {
+      copyReplyText = `📋 เจ้าหน้าที่ได้รับทราบและบันทึกการ "ไม่ต่อล็อคเดือนถัดไป" ล็อค ${r.stalls} (${r.booking_month}) เรียบร้อยแล้วค่ะ ขอบคุณที่ร่วมค้าขายกับตลาดนัดลาดสวายวินเทจ`;
+    } else if (r.status === 'cancelled') {
+      copyReplyText = `ℹ️ ยกเลิกคำร้องแจ้งไม่ต่อล็อค ล็อค ${r.stalls} เรียบร้อยแล้ว สามารถชำระเงินต่อล็อคได้ตามปกติค่ะ`;
+    }
     return {
       ...r,
       contractTotal: total,
       contractPaid: paid,
       contractRemaining: Math.max(0, total - paid),
-      currentRenewalStatus: c?.renewal_status || ''
+      contractFound: Boolean(c),
+      currentRenewalStatus: c?.renewal_status || '',
+      lineDisplayName: lineNameMap.get(r.line_user_id) || '',
+      copyReplyText
     };
   });
 
@@ -342,7 +428,7 @@ export async function approveLineSlipSubmission(supabaseAdmin, { submissionId, a
       }
       if (!targetContract && sub.source_contract_id) {
         const { data: src } = await supabaseAdmin.from('monthly_bookings').select('*').eq('id', sub.source_contract_id).maybeSingle();
-        if (!src) throw new Error('ไม่พบสัญญาต้นทางสำหรับต่อล็อค');
+        if (!src) throw new Error('ไม่พบรายการเช่าล็อคต้นทางสำหรับต่อล็อค');
         targetContract = await ensureNextMonthContractServer(supabaseAdmin, src);
       }
     } else {
@@ -350,7 +436,7 @@ export async function approveLineSlipSubmission(supabaseAdmin, { submissionId, a
       targetContract = c || null;
     }
 
-    if (!targetContract) throw new Error('ไม่พบสัญญารายเดือนปลายทาง');
+    if (!targetContract) throw new Error('ไม่พบรายการเช่าล็อครายเดือนปลายทาง');
 
     const total = parseNumber(targetContract.total_price);
     const prevPaid = parseNumber(targetContract.paid_amount);
@@ -409,12 +495,18 @@ export async function approveLineSlipSubmission(supabaseAdmin, { submissionId, a
         .eq('id', sub.source_contract_id);
     }
 
+    const fmtBahtSmart = (v) => {
+      const n = Math.round(Number(v || 0) * 100) / 100;
+      const hasFrac = Math.abs(n % 1) > 0.0001;
+      return n.toLocaleString('th-TH', { minimumFractionDigits: hasFrac ? 2 : 0, maximumFractionDigits: hasFrac ? 2 : 0 });
+    };
+
     confirmLineText =
       `✅ อนุมัติการรับชำระเงินเรียบร้อยแล้ว\n` +
       `รายการ: ล็อค ${cleanStalls} (${monthLabel})\n` +
-      `ยอดรับชำระ: ${finalAmt.toLocaleString('th-TH', { minimumFractionDigits: 2 })} บาท (โอนเงิน)\n` +
-      `ชำระสะสม: ${newPaid.toLocaleString('th-TH', { minimumFractionDigits: 2 })} / ${total.toLocaleString('th-TH', { minimumFractionDigits: 2 })} บาท\n` +
-      `คงเหลือ: ${newRemaining.toLocaleString('th-TH', { minimumFractionDigits: 2 })} บาท` +
+      `ยอดรับชำระ: ${fmtBahtSmart(finalAmt)} บาท (โอนเงิน)\n` +
+      `ชำระสะสม: ${fmtBahtSmart(newPaid)} / ${fmtBahtSmart(total)} บาท\n` +
+      `คงเหลือ: ${newRemaining > 0 ? `${fmtBahtSmart(newRemaining)} บาท` : 'ชำระครบแล้ว'}` +
       (sub.submission_purpose === 'renewal_advance' && newPaid >= min25
         ? `\n🎉 ยืนยันสิทธิ์ต่อล็อครอบ ${monthLabel} เรียบร้อยแล้วค่ะ`
         : '');

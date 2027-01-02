@@ -234,7 +234,7 @@ export function calculateInvoiceMinimumDue({
       const nextMonthLabel = formatShortThaiMonth(nextYM.year, nextYM.month);
 
       if (isNonRenewing) {
-        footerNote = `แจ้งไม่ต่อสัญญา/ย้ายออกแล้ว — ไม่คิดยอดชำระล่วงหน้าเดือน ${nextMonthLabel}`;
+        footerNote = `แจ้งไม่ต่อล็อค/ย้ายออกแล้ว — ไม่คิดยอดชำระล่วงหน้าเดือน ${nextMonthLabel}`;
       } else {
         const nextContract = findAdjacentContract(item, monthlyList, nextYM.year, nextYM.month);
         if (nextContract) {

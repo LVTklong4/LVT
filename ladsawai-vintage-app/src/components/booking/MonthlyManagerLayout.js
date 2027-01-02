@@ -211,7 +211,7 @@ export default function MonthlyManagerLayout() {
               className="px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-xs transition-all active:scale-95 bg-purple-700 hover:bg-purple-800 text-white cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" />
-              ต่อสัญญา
+              ต่อล็อครายเดือน
             </button>
           </div>
 
@@ -405,7 +405,7 @@ export default function MonthlyManagerLayout() {
                                   ? 'bg-red-600 text-white border-red-700 hover:bg-red-700 shadow-sm'
                                   : 'bg-gray-50 text-gray-400 border-gray-200 hover:bg-red-50 hover:text-red-500 hover:border-red-200 opacity-60 hover:opacity-100 shadow-xs'
                               }`}
-                              title="แจ้งไม่ต่อสัญญา / ย้ายออก"
+                              title="แจ้งไม่ต่อล็อค / ย้ายออก"
                             >
                               <CalendarX className="w-3.5 h-3.5" />
                             </button>
@@ -481,7 +481,7 @@ export default function MonthlyManagerLayout() {
                           }}
                           className="px-2.5 py-1 bg-green-600 hover:bg-green-700 text-white rounded-lg text-[10px] font-bold flex items-center gap-1 shadow-sm transition-all cursor-pointer min-w-28 justify-center disabled:opacity-50 disabled:pointer-events-none"
                         >
-                          <Plus className="w-3 h-3" /> ชำระเงิน ({cleanStallName(activeMonthlyBooking.stalls) || 'สัญญา'})
+                          <Plus className="w-3 h-3" /> ชำระเงิน ({cleanStallName(activeMonthlyBooking.stalls) || 'เช่าล็อค'})
                         </button>
                         {parseNumber(activeMonthlyBooking.paid_amount || 0) > 0 || activeMonthlyTransactions.length > 0 ? (
                           <button
@@ -665,7 +665,7 @@ export default function MonthlyManagerLayout() {
           {/* Left: Summary Stats */}
           <div className="flex items-center gap-5 flex-wrap">
             <div className="flex items-center gap-1.5">
-              <span className="text-amber-200 font-medium">📋 สัญญาทั้งหมด:</span>
+              <span className="text-amber-200 font-medium">📋 เช่าล็อคทั้งหมด:</span>
               <span className="font-bold bg-[#4e342e] px-2 py-0.5 rounded border border-[#5d4037] text-white">
                 {filteredMonthlyList.length} ราย
               </span>
@@ -701,7 +701,7 @@ export default function MonthlyManagerLayout() {
           {/* Right: Specific details like non-renewal, customer types, status */}
           <div className="flex items-center gap-5 flex-wrap">
             <div className="flex items-center gap-1.5">
-              <span className="text-amber-200 font-medium">🚫 ไม่ต่อสัญญา:</span>
+              <span className="text-amber-200 font-medium">🚫 ไม่ต่อล็อค:</span>
               <span className={`font-bold px-2 py-0.5 rounded text-xs ${
                 filteredMonthlyList.filter(item => item.renewal_status === 'ไม่ต่อสัญญา').length > 0
                   ? 'bg-red-900/50 text-red-300 border border-red-700/50'

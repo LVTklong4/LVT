@@ -80,7 +80,7 @@ export default function NewMonthlyModal() {
 
                     return (
                       <>
-                        <span>ช่วงสัญญา: {startStr} - {endStr}</span>
+                        <span>ช่วงเช่าล็อค: {startStr} - {endStr}</span>
                         {isMidMonth && (
                           <span className="bg-amber-400/20 text-amber-200 text-[10px] px-1.5 py-0.5 rounded border border-amber-300/30">
                             เริ่มกลางเดือน
@@ -120,7 +120,7 @@ export default function NewMonthlyModal() {
               {isEditingMonthlyMode && (
                 <div className="bg-[#F5E6D3]/60 border border-[#D7CCC8] p-3 rounded-lg flex items-center justify-between text-xs">
                   <div className="flex flex-col gap-0.5">
-                    <span className="text-[10px] text-gray-500 font-bold">ช่วงเวลาสัญญาประจำรอบเดือน</span>
+                    <span className="text-[10px] text-gray-500 font-bold">ช่วงเวลาเช่าล็อครายเดือน</span>
                     <span className="font-extrabold text-[#5D4037] text-sm">
                       {(() => {
                         if (!newMonthlyStartDate) return '-';

@@ -58,7 +58,7 @@ export async function submitMonthlyPayment({
   adminUser
 }) {
   if (!activeMonthlyBooking || !activeMonthlyBooking.id) {
-    throw new Error("ไม่พบข้อมูลสัญญาที่กำลังเลือก กรุณาเลือกลูกค้ารายเดือนใหม่อีกครั้ง");
+    throw new Error("ไม่พบข้อมูลเช่าล็อครายเดือนที่กำลังเลือก กรุณาเลือกลูกค้ารายเดือนใหม่อีกครั้ง");
   }
 
   const isRoom = activeMonthlyBooking.customer_type === 'Room';
@@ -223,7 +223,7 @@ export async function deleteMonthlyTransaction({
   showConfirm
 }) {
   if (!txn?.id) throw new Error("ไม่พบรายการธุรกรรม");
-  if (!activeMonthlyBooking?.id) throw new Error("ไม่พบข้อมูลสัญญา");
+  if (!activeMonthlyBooking?.id) throw new Error("ไม่พบข้อมูลเช่าล็อครายเดือน");
 
   const txTime = new Date(txn.timestamp || txn.date).getTime();
   const nowTime = new Date().getTime();
@@ -237,7 +237,7 @@ export async function deleteMonthlyTransaction({
     `รายการ: ${txn.category || 'ค่าเช่า'}\n` +
     `จำนวนเงิน: ${txn.total_amount?.toLocaleString() || 0} บาท\n` +
     `วิธีการชำระ: ${txn.method || '-'}\n\n` +
-    `* ระบบจะหักลดยอดชำระสะสมของสัญญาหลักลงโดยอัตโนมัติ`;
+    `* ระบบจะหักลดยอดชำระสะสมของรายการเช่าล็อคหลักลงโดยอัตโนมัติ`;
 
   const isConfirmed = await showConfirm({
     title: 'ยืนยันยกเลิกรายการชำระเงิน',

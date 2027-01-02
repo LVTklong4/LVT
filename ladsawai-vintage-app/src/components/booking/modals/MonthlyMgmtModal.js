@@ -92,7 +92,7 @@ export default function MonthlyMgmtModal() {
                   className="px-3 py-1.5 bg-purple-700 hover:bg-purple-800 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-xs transition-all active:scale-95 cursor-pointer"
                 >
                   <RotateCcw className="w-4 h-4" />
-                  ต่อสัญญา
+                  ต่อล็อครายเดือน
                 </button>
                 {orphanBookingsCount > 0 && (
                   <button
@@ -100,7 +100,7 @@ export default function MonthlyMgmtModal() {
                     onClick={handleCleanupOrphans}
                     disabled={loadingCleanup}
                     className="px-3 py-1.5 bg-rose-700 hover:bg-rose-800 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-xs transition-all active:scale-95 cursor-pointer animate-pulse"
-                    title="กวาดล้างข้อมูลจองประจำที่ตกค้างในผัง (ไม่มีสัญญาหลัก)"
+                    title="กวาดล้างข้อมูลจองประจำที่ตกค้างในผัง (ไม่มีรายการเช่าล็อครายเดือนหลัก)"
                   >
                     {loadingCleanup ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4 text-rose-200" />}
                     <span>ล้างข้อมูลตกค้าง ({orphanBookingsCount})</span>
@@ -320,7 +320,7 @@ export default function MonthlyMgmtModal() {
                                       ? 'bg-red-600 text-white border-red-700 hover:bg-red-700 shadow-sm'
                                       : 'bg-red-50/40 text-red-500 border-red-200 hover:bg-red-100/60'
                                   }`}
-                                  title="แจ้งไม่ต่อสัญญา / ย้ายออก"
+                                  title="แจ้งไม่ต่อล็อค / ย้ายออก"
                                 >
                                   <CalendarX className="w-3.5 h-3.5" />
                                 </button>
@@ -395,7 +395,7 @@ export default function MonthlyMgmtModal() {
                             }}
                             className="px-2.5 py-1 bg-green-600 hover:bg-green-700 text-white rounded-lg text-[10px] font-bold flex items-center gap-1 shadow-sm transition-all cursor-pointer min-w-28 justify-center disabled:opacity-50 disabled:pointer-events-none"
                           >
-                            <Plus className="w-3 h-3" /> ชำระเงิน ({cleanStallName(activeMonthlyBooking.stalls) || 'สัญญา'})
+                            <Plus className="w-3 h-3" /> ชำระเงิน ({cleanStallName(activeMonthlyBooking.stalls) || 'เช่าล็อค'})
                           </button>
                         </div>
 

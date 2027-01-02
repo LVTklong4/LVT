@@ -27,7 +27,7 @@ export default function MonthlyPricingSummary() {
         <Info className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
         <div className="flex-1 text-[11px] font-bold leading-normal">
           <h5 className="font-extrabold text-amber-800 text-xs mb-0.5">ชำระเงินในรูปแบบรายวัน</h5>
-          <p>สัญญาลูกค้าประจำนี้จะทำการล็อกผังไว้ทั้งเดือนโดยขึ้นสถานะ "ค้างชำระ (ประจำ)" และจะชำระเงินเป็นรายวันทีละล็อคเมื่อเริ่มขายจริงในแต่ละวัน โดยอ้างอิงราคาตามปกติของแต่ละล็อค</p>
+          <p>การเช่าล็อคลูกค้าประจำนี้จะทำการล็อกผังไว้ทั้งเดือนโดยขึ้นสถานะ "ค้างชำระ (ประจำ)" และจะชำระเงินเป็นรายวันทีละล็อคเมื่อเริ่มขายจริงในแต่ละวัน โดยอ้างอิงราคาตามปกติของแต่ละล็อค</p>
         </div>
       </div>
     );
@@ -57,7 +57,7 @@ export default function MonthlyPricingSummary() {
           <span className="text-sm font-extrabold">{parseNumber(newMonthlyCustomPrice).toLocaleString()}.- บ.</span>
         </div>
         <div className="text-[10px] text-purple-700 font-bold mt-1.5 leading-relaxed">
-          * สัญญาลูกค้า VIP คิดค่าใช้จ่ายเป็นยอดรวมสุทธิที่ตกลงกันไว้โดยตรง
+          * การเช่าล็อคลูกค้า VIP คิดค่าใช้จ่ายเป็นยอดรวมสุทธิที่ตกลงกันไว้โดยตรง
         </div>
       </div>
     );
@@ -175,7 +175,7 @@ export default function MonthlyPricingSummary() {
               if (sd > 1) {
                 return (
                   <div className="text-[10px] text-amber-900 bg-amber-50/80 px-2 py-1 rounded border border-amber-200/80 font-semibold leading-relaxed">
-                    * คำนวณวันลงขายตั้งแต่วันที่ {sd} ถึงสิ้นเดือนตามสัญญา
+                    * คำนวณวันลงขายตั้งแต่วันที่ {sd} ถึงสิ้นเดือนตามรอบเช่าล็อค
                   </div>
                 );
               }

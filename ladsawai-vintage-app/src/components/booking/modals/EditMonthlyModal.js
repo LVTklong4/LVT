@@ -54,15 +54,15 @@ export default function EditMonthlyModal() {
                 </div>
 
                 <div className="flex flex-col gap-1">
-                  <label className="text-[10px] font-bold text-gray-700">สถานะต่อสัญญา</label>
+                  <label className="text-[10px] font-bold text-gray-700">สถานะต่อล็อค</label>
                   <select 
                     value={selectedMonthlyItem.renewal_status || ''} 
                     onChange={(e) => setSelectedMonthlyItem({ ...selectedMonthlyItem, renewal_status: e.target.value })}
                     className="p-1.5 border border-[#8B4513]/40 rounded text-xs bg-white focus:outline-none font-bold"
                   >
-                    <option value="ต่อสัญญาแล้ว">ต่อสัญญาแล้ว</option>
+                    <option value="ต่อสัญญาแล้ว">ต่อล็อคแล้ว</option>
                     <option value="รอยืนยัน">รอยืนยัน</option>
-                    <option value="ไม่ต่อสัญญา">ไม่ต่อสัญญา</option>
+                    <option value="ไม่ต่อสัญญา">ไม่ต่อล็อค</option>
                   </select>
                 </div>
 

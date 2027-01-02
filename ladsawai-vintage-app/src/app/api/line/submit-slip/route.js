@@ -84,10 +84,10 @@ export async function POST(req) {
         .maybeSingle();
 
       if (!contract || contract.status === 'ยกเลิก') {
-        return NextResponse.json({ success: false, error: 'ไม่พบสัญญารายเดือนที่ระบุ' }, { status: 404 });
+        return NextResponse.json({ success: false, error: 'ไม่พบรายการเช่าล็อครายเดือนที่ระบุ' }, { status: 404 });
       }
       if (normalizeThaiPhoneNumber(contract.phone) !== cleanUserPhone) {
-        return NextResponse.json({ success: false, error: 'ไม่มีสิทธิ์ส่งสลิปสำหรับสัญญานี้' }, { status: 403 });
+        return NextResponse.json({ success: false, error: 'ไม่มีสิทธิ์ส่งสลิปสำหรับรายการเช่าล็อคนี้' }, { status: 403 });
       }
 
       // If a separate next-month targetId was also supplied, verify it belongs to the same customer
@@ -99,7 +99,7 @@ export async function POST(req) {
           .maybeSingle();
 
         if (!nextContract || nextContract.status === 'ยกเลิก' || normalizeThaiPhoneNumber(nextContract.phone) !== cleanUserPhone) {
-          return NextResponse.json({ success: false, error: 'ไม่มีสิทธิ์ส่งสลิปสำหรับสัญญาเดือนถัดไปนี้' }, { status: 403 });
+          return NextResponse.json({ success: false, error: 'ไม่มีสิทธิ์ส่งสลิปสำหรับรายการเช่าล็อคเดือนถัดไปนี้' }, { status: 403 });
         }
       }
 

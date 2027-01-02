@@ -656,7 +656,7 @@ function MonthlyDebtFollowUpModalContent({ isOpen, onClose }) {
                       </div>
                       {row.renewalStatus === 'ไม่ต่อสัญญา' && (
                         <span className="inline-block mt-1 px-1.5 py-0.5 rounded text-[10px] font-black bg-red-100 text-red-800 border border-red-200">
-                          แจ้งไม่ต่อสัญญา
+                          แจ้งไม่ต่อล็อค
                         </span>
                       )}
                     </div>
@@ -794,7 +794,7 @@ function MonthlyDebtFollowUpModalContent({ isOpen, onClose }) {
                           </div>
                           {row.renewalStatus === 'ไม่ต่อสัญญา' && (
                             <span className="inline-block mt-1 px-1.5 py-0.5 rounded text-[9px] font-black bg-red-100 text-red-800 border border-red-200">
-                              แจ้งไม่ต่อสัญญา
+                              แจ้งไม่ต่อล็อค
                             </span>
                           )}
                         </td>

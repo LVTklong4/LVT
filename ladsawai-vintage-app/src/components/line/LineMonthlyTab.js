@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Copy, Check, Calendar, CreditCard, ChevronDown, History } from 'lucide-react';
+import { Copy, Check, Calendar, CreditCard, ChevronDown, History, Image as ImageIcon, X } from 'lucide-react';
 
 const DAY_LABEL_STYLES = {
   3: 'bg-[#E9F4ED] text-[#1D5C3B] border-[#1D5C3B]/30',
@@ -11,9 +11,11 @@ const DAY_LABEL_STYLES = {
 };
 
 function fmtMoney(v) {
-  return Number(v || 0).toLocaleString('th-TH', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
+  const num = Math.round(Number(v || 0) * 100) / 100;
+  const hasFrac = Math.abs(num % 1) > 0.0001;
+  return num.toLocaleString('th-TH', {
+    minimumFractionDigits: hasFrac ? 2 : 0,
+    maximumFractionDigits: hasFrac ? 2 : 0
   });
 }
 
@@ -35,6 +37,7 @@ function fmtThaiPayDate(isoOrDate) {
 
 export default function LineMonthlyTab({ monthly = [], onOpenLeave, onOpenNonRenewal, onOpenSlip }) {
   const [copiedAcc, setCopiedAcc] = useState(false);
+  const [slipLightboxUrl, setSlipLightboxUrl] = useState('');
   const [expandedIds, setExpandedIds] = useState(() =>
     monthly.length === 1 && monthly[0]?.id ? { [monthly[0].id]: true } : {}
   );
@@ -71,7 +74,7 @@ export default function LineMonthlyTab({ monthly = [], onOpenLeave, onOpenNonRen
   if (monthly.length === 0) {
     return (
       <div className="lvt-ticket-card p-6 text-center text-[#6B5747] text-sm font-semibold">
-        ยังไม่มีสัญญาล็อครายเดือนที่เปิดใช้งานหรือค้างชำระในขณะนี้
+        ยังไม่มีรายการเช่าล็อครายเดือนที่เปิดใช้งานหรือค้างชำระในขณะนี้
       </div>
     );
   }
@@ -91,6 +94,8 @@ export default function LineMonthlyTab({ monthly = [], onOpenLeave, onOpenNonRen
         const isExpanded = Boolean(expandedIds[item.id]);
         const isSettled = item.remaining <= 0;
         const payments = item.payments || [];
+        const slipHistory = Array.isArray(item.slipHistory) ? item.slipHistory : [];
+        const totalHistoryCount = payments.length + slipHistory.length;
         const dayStalls = Array.isArray(item.dayStalls) ? item.dayStalls : [];
         const hasMultiStallDay = dayStalls.some(d => String(d.stallsText || '').includes(','));
 
@@ -249,48 +254,112 @@ export default function LineMonthlyTab({ monthly = [], onOpenLeave, onOpenNonRen
                   </div>
                 )}
 
-                {/* Payment History Ledger (3 Fixed Columns) */}
+                {/* Payment History Ledger (3 Fixed Columns + Pending/Rejected Slips + Tap Amount to View Slip) */}
                 <div className="mx-3.5 mb-3 rounded-[10px] border-[1.5px] border-[#DDD0B8] bg-[#FCF9F2] overflow-hidden">
                   <div className="px-3 py-2 bg-[#F4EDE0] border-b border-[#DDD0B8] flex items-center justify-between text-xs font-bold text-[#4A3222]">
                     <span className="inline-flex items-center gap-1.5">
                       <History className="w-3.5 h-3.5 text-[#8A5A2B]" />
                       ประวัติการชำระเงิน
                     </span>
-                    <span className="text-[11px] text-[#6B5747]">{payments.length} รายการ</span>
+                    <span className="text-[11px] text-[#6B5747]">{totalHistoryCount} รายการ</span>
                   </div>
 
-                  {payments.length === 0 ? (
+                  {totalHistoryCount === 0 ? (
                     <div className="px-3 py-2.5 text-xs text-[#8C7866] text-center font-medium">
                       ยังไม่มีประวัติการชำระเงินในรอบเดือนนี้
                     </div>
                   ) : (
                     <div className="divide-y divide-[#E9DFCE]">
+                      {/* Pending & Rejected Slip Submissions */}
+                      {slipHistory.map((sh) => {
+                        const isRejected = sh.status === 'rejected';
+                        return (
+                          <div
+                            key={`sub-${sh.id}`}
+                            className={isRejected ? 'bg-[#FCECE9]/65 border-l-[4px] border-l-[#B93824]' : 'bg-[#FFFBEB]/80 border-l-[4px] border-l-[#D97706]'}
+                          >
+                            <div className="grid grid-cols-[1fr_94px_1fr] items-center px-3 py-2 text-xs gap-2">
+                              <span className="font-bold text-[#2A190E] tabular-nums whitespace-nowrap text-left">
+                                {fmtThaiPayDate(sh.createdAt)}
+                              </span>
+                              <div className="flex items-center justify-center px-1 border-x border-[#E2D6C1] min-w-0">
+                                <span
+                                  className={`px-2 py-0.5 rounded-md text-[10.5px] font-extrabold truncate ${
+                                    isRejected
+                                      ? 'bg-[#FCECE9] text-[#B93824] border border-[#B93824]/30'
+                                      : 'bg-[#FEF3C7] text-[#92400E] border border-[#D97706]/30'
+                                  }`}
+                                >
+                                  {isRejected ? 'ถูกปฏิเสธ' : 'รอตรวจสอบ'}
+                                </span>
+                              </div>
+                              <span
+                                className={`font-bold tabular-nums whitespace-nowrap text-right ${
+                                  isRejected ? 'text-[#B93824] line-through opacity-80' : 'text-[#92400E]'
+                                }`}
+                              >
+                                {fmtMoney(sh.amount)} บ.
+                              </span>
+                            </div>
+                            {isRejected && sh.rejectReason && (
+                              <div className="px-3 pb-2 -mt-0.5 text-[11px] font-bold text-[#991B1B] leading-snug">
+                                ↳ เหตุผลจากเจ้าหน้าที่: {sh.rejectReason}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+
+                      {/* Approved / Recorded Payments (Tap Amount to View Slip if Available) */}
                       {payments.map((p) => (
                         <div
                           key={p.id}
-                          className="grid grid-cols-[1fr_88px_1fr] items-center px-3 py-2 text-xs gap-2"
+                          className="grid grid-cols-[1fr_94px_1fr] items-center px-3 py-2 text-xs gap-2"
                         >
                           <span className="font-bold text-[#2A190E] tabular-nums whitespace-nowrap text-left">
                             {fmtThaiPayDate(p.paidAt || p.date)}
                           </span>
-                          <div className="flex items-center justify-center px-1.5 border-x border-[#E2D6C1] min-w-0">
+                          <div className="flex items-center justify-center px-1 border-x border-[#E2D6C1] min-w-0">
                             <span className="px-2 py-0.5 rounded-md bg-[#F4EDE0] text-[11px] font-semibold text-[#5C3813] truncate">
                               {p.method}
                             </span>
                           </div>
-                          <span className="font-bold text-[#1D5C3B] tabular-nums whitespace-nowrap text-right">
-                            {fmtMoney(p.amount)} บ.
-                          </span>
+                          {p.slipSignedUrl ? (
+                            <button
+                              type="button"
+                              onClick={() => setSlipLightboxUrl(p.slipSignedUrl)}
+                              className="inline-flex items-center justify-end gap-1 font-bold text-[#1D5C3B] tabular-nums whitespace-nowrap underline decoration-dotted underline-offset-2 cursor-pointer hover:text-[#16442C]"
+                              title="แตะเพื่อดูรูปสลิปที่แนบ"
+                            >
+                              <ImageIcon className="w-3.5 h-3.5 shrink-0 opacity-80" />
+                              <span>{fmtMoney(p.amount)} บ.</span>
+                            </button>
+                          ) : (
+                            <span className="font-bold text-[#1D5C3B] tabular-nums whitespace-nowrap text-right">
+                              {fmtMoney(p.amount)} บ.
+                            </span>
+                          )}
                         </div>
                       ))}
                     </div>
                   )}
                 </div>
 
-                {/* Pending Slips Banner */}
-                {Array.isArray(item.pendingSlips) && item.pendingSlips.length > 0 && (
-                  <div className="mx-3.5 mb-3 px-3 py-2 rounded-[10px] bg-[#F7E3B5]/80 border border-[#C89B4B] text-xs text-[#4D3012] font-bold">
-                    ⏳ ส่งสลิปแล้ว {item.pendingSlips.length} รายการ (รอเจ้าหน้าที่ตรวจสอบและอนุมัติ)
+                {/* Full-Width Non-Renewal Request / Status Banner */}
+                {item.renewalInfo?.hasPendingNonRenewal && (
+                  <div className="mx-3.5 mb-3 px-3 py-2.5 rounded-[10px] bg-[#FCECE9] border border-[#B93824]/45 text-xs text-[#991B1B] font-bold flex flex-col gap-0.5">
+                    <span>📋 แจ้งความประสงค์ไม่ต่อล็อคเดือนถัดไปแล้ว (รอเจ้าหน้าที่ตรวจสอบ)</span>
+                    {item.renewalInfo.pendingNonRenewalReason && (
+                      <span className="text-[11px] font-medium text-[#7F1D1D]">
+                        เหตุผล: {item.renewalInfo.pendingNonRenewalReason}
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {item.renewalInfo?.isNonRenewing && !item.renewalInfo?.hasPendingNonRenewal && (
+                  <div className="mx-3.5 mb-3 px-3 py-2.5 rounded-[10px] bg-[#FCECE9] border border-[#B93824]/45 text-xs text-[#991B1B] font-bold">
+                    ✓ บันทึกสถานะไม่ต่อล็อคเดือนถัดไปเรียบร้อยแล้ว
                   </div>
                 )}
 
@@ -362,15 +431,6 @@ export default function LineMonthlyTab({ monthly = [], onOpenLeave, onOpenNonRen
                         <span className="text-xs font-bold">✓ ยืนยันต่อล็อคแล้ว</span>
                         <span className="text-[10.5px]">{item.renewalInfo.nextMonthLabel}</span>
                       </div>
-                    ) : item.renewalInfo?.hasPendingNonRenewal ? (
-                      <div className="min-h-[48px] py-2 px-2 rounded-[10px] border border-[#B93824]/40 bg-[#FCECE9] text-[#B93824] text-center flex flex-col items-center justify-center">
-                        <span className="text-xs font-bold">แจ้งไม่ต่อสัญญาแล้ว</span>
-                        <span className="text-[10.5px]">รอเจ้าหน้าที่ตรวจสอบ</span>
-                      </div>
-                    ) : item.renewalInfo?.isNonRenewing ? (
-                      <div className="min-h-[48px] py-2 px-2 rounded-[10px] border border-[#B93824]/40 bg-[#FCECE9] text-[#B93824] text-center flex flex-col items-center justify-center">
-                        <span className="text-xs font-bold">ไม่ต่อสัญญาเดือนหน้า</span>
-                      </div>
                     ) : (
                       <div className="min-h-[48px] py-2 px-2 rounded-[10px] border border-[#1D5C3B]/40 bg-[#E9F4ED] text-[#1D5C3B] text-center flex flex-col items-center justify-center">
                         <span className="text-xs font-bold">✓ ชำระครบแล้ว</span>
@@ -387,7 +447,7 @@ export default function LineMonthlyTab({ monthly = [], onOpenLeave, onOpenNonRen
                         onClick={() => onOpenNonRenewal?.(item)}
                         className="w-full py-1.5 text-[11.5px] font-bold text-[#8C7866] hover:text-[#B93824] underline underline-offset-2 text-center cursor-pointer"
                       >
-                        แจ้งความประสงค์ไม่ต่อสัญญาเดือนถัดไป
+                        แจ้งความประสงค์ไม่ต่อล็อคเดือนถัดไป
                       </button>
                     )}
                 </div>
@@ -424,6 +484,28 @@ export default function LineMonthlyTab({ monthly = [], onOpenLeave, onOpenNonRen
           <span>{copiedAcc ? 'คัดลอกแล้ว' : 'คัดลอกเลข'}</span>
         </button>
       </section>
+      {/* Approved Slip Lightbox Viewer */}
+      {slipLightboxUrl && (
+        <div
+          className="fixed inset-0 z-[260] bg-black/85 flex items-center justify-center p-4"
+          onClick={() => setSlipLightboxUrl('')}
+        >
+          <button
+            type="button"
+            onClick={() => setSlipLightboxUrl('')}
+            className="absolute top-4 right-4 w-11 h-11 rounded-full bg-white/20 text-white flex items-center justify-center cursor-pointer"
+            aria-label="ปิดรูปสลิป"
+          >
+            <X className="w-6 h-6" />
+          </button>
+          <img
+            src={slipLightboxUrl}
+            alt="หลักฐานการโอนเงิน"
+            className="max-w-full max-h-[85dvh] rounded-xl object-contain shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          />
+        </div>
+      )}
     </div>
   );
 }

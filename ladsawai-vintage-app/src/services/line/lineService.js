@@ -307,7 +307,7 @@ export function buildFlexContractSummary({ customerName, phone, contracts = [], 
 
     const itemRows = [];
     scheduleRows.forEach(schedule => itemRows.push({ label: schedule, amount: null }));
-    itemRows.push({ label: 'ยอดค่าเช่าตามสัญญารายเดือน', amount: total });
+    itemRows.push({ label: 'ยอดค่าเช่าล็อครายเดือน', amount: total });
 
     const receiptLine = (label, value, options = {}) => ({
       type: 'box',
@@ -322,7 +322,7 @@ export function buildFlexContractSummary({ customerName, phone, contracts = [], 
     const bodyContents = [
       { type: 'text', text: 'ข้อมูลตอบกลับจากระบบ', size: 'xxs', color: '#777777' },
       { type: 'text', text: 'ใบสรุปยอดค่าเช่ารายเดือน', size: 'md', weight: 'bold', color: '#222222', margin: 'xs' },
-      receiptLine('เลขที่สัญญา :', contract.id || '-', { size: 'xxs' }),
+      receiptLine('เลขที่รายการ :', contract.id || '-', { size: 'xxs' }),
       receiptLine('วันที่ทำรายการ :', paidDate, { size: 'xxs' }),
       receiptLine('ประจำเดือน :', formatThaiMonth(contract.booking_month), { weight: 'bold', valueWeight: 'bold' }),
       receiptLine('ผู้จอง :', contract.booker_name || customerName || '-', { valueColor: '#8B4513', valueWeight: 'bold' }),
@@ -341,7 +341,7 @@ export function buildFlexContractSummary({ customerName, phone, contracts = [], 
       receiptLine('ค้างชำระ/คงเหลือ :', currency(remaining), { weight: 'bold', valueWeight: 'bold', valueColor: remaining > 0 ? '#B42318' : '#16803C' }),
       ...(total <= 0 ? [{
         type: 'text',
-        text: 'ยอดสัญญายังไม่ถูกบันทึก กรุณาติดต่อเจ้าหน้าที่ตลาดเพื่อตรวจสอบค่ะ',
+        text: 'ยอดค่าเช่าล็อครายเดือนยังไม่ถูกบันทึก กรุณาติดต่อเจ้าหน้าที่ตลาดเพื่อตรวจสอบค่ะ',
         size: 'xxs',
         color: '#A15C00',
         wrap: true,

@@ -86,7 +86,7 @@ export default function LineInviteLinkModal({ isOpen, onClose, customer }) {
 
   const handleGenerateInvite = async () => {
     if (!phone || phone.length < 9) {
-      setErrorMsg('กรุณากรอกเบอร์โทรศัพท์มือถือ 10 หลักของผู้ค้าในสัญญาก่อนสร้างลิงก์ผูก LINE');
+      setErrorMsg('กรุณากรอกเบอร์โทรศัพท์มือถือ 10 หลักของผู้ค้าในรายการเช่าล็อครายเดือนก่อนสร้างลิงก์ผูก LINE');
       return;
     }
     setBusy(true);
@@ -293,7 +293,7 @@ export default function LineInviteLinkModal({ isOpen, onClose, customer }) {
           )}
 
           <p className="text-[11px] text-stone-500 leading-relaxed">
-            * เมื่อลูกค้าแตะลิงก์จากแอป LINE จะเห็นข้อมูลสัญญาทั้งหมดภายใต้เบอร์นี้ พร้อมประกาศ PDPA ตลาดนัดลาดสวายวินเทจ พอกดยืนยันระบบจะผูกบัญชี ปิดลิงก์ทันที และสลับ Rich Menu เป็นชุดสมาชิกอัตโนมัติ
+            * เมื่อลูกค้าแตะลิงก์จากแอป LINE จะเห็นรายละเอียดการเช่าล็อครายเดือนทั้งหมดภายใต้เบอร์นี้ พร้อมประกาศ PDPA ตลาดนัดลาดสวายวินเทจ พอกดยืนยันระบบจะผูกบัญชี ปิดลิงก์ทันที และสลับ Rich Menu เป็นชุดสมาชิกอัตโนมัติ
           </p>
         </div>
       </div>

@@ -405,7 +405,7 @@ export default function FinanceLedger({ onOpenDailyClosing, defaultDate }) {
                           originLabel = item.booking_ref ? '🏠 สัญญาห้องเช่า' : '🏠 ห้องเช่า';
                           originBg = 'bg-blue-100 text-blue-800 border-blue-200';
                         } else if (item.booking_ref?.startsWith('BK-') || item.category?.includes('รายเดือน') || item.bill_type === 'Monthly') {
-                          originLabel = '📋 สัญญารายเดือน';
+                          originLabel = '📋 เช่าล็อครายเดือน';
                           originBg = 'bg-purple-100 text-purple-800 border-purple-200';
                         } else if (item.category?.includes('คลองถม') || item.bill_type === 'klongthom') {
                           originLabel = '🎪 คลองถม';
@@ -486,7 +486,7 @@ export default function FinanceLedger({ onOpenDailyClosing, defaultDate }) {
                               {isSystemOrigin ? (
                                 <span 
                                   className="inline-flex items-center gap-1 text-[9px] font-bold text-gray-400 bg-gray-100 border border-gray-200 px-2 py-1 rounded cursor-help" 
-                                  title="รายการนี้มาจากระบบจอง/สัญญาเช่า หากต้องการแก้ไขหรือยกเลิก กรุณาไปแก้ไขที่หน้าต้นทางของรายการนั้นๆ"
+                                  title="รายการนี้มาจากระบบเช่าล็อค/สัญญาห้องเช่า หากต้องการแก้ไขหรือยกเลิก กรุณาไปแก้ไขที่หน้าต้นทางของรายการนั้นๆ"
                                 >
                                   <Lock className="w-2.5 h-2.5 text-gray-400" /> แก้ที่ต้นทาง
                                 </span>

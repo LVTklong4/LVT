@@ -1,5 +1,5 @@
 import { parseNumber, cleanStallName } from '@/utils/numberHelper';
-import { formatBookingMonth } from '@/utils/thaiDateHelper';
+import { formatBookingMonth, monthNamesFull } from '@/utils/thaiDateHelper';
 import {
   normalizeThaiPhoneNumber,
   getBookingMonthKey,
@@ -7,7 +7,120 @@ import {
 } from './lineService';
 import { calculateInvoiceMinimumDue, parseContractYearMonth } from '@/services/monthly/invoiceMinimumDueService';
 import { calculateStallDayPrice, checkIsFullPackage } from '@/services/monthly/monthlyPricingService';
-import { monthNamesFull } from '@/utils/thaiDateHelper';
+import { getDayOccurrences } from '@/services/monthly/monthlyPrintService';
+
+const FULL_DAY_NAMES = { 3: 'วันพุธ', 5: 'วันศุกร์', 6: 'วันเสาร์', 0: 'วันอาทิตย์' };
+
+/**
+ * Computes detailed invoice line items (date range, per-day stall rows, electricity, storage)
+ * matching InvoicePreviewModal.js for customer verification on the 30-min invite page.
+ */
+function buildMonthlyInvoiceDetail(contract, stallsMaster) {
+  if (!contract) return null;
+  const ym = parseContractYearMonth(contract);
+
+  let dateRangeLabel = formatBookingMonth(contract.booking_month);
+  if (ym) {
+    const { year: y, month: m } = ym;
+    let sd = 1;
+    if (contract.start_date) {
+      const sp = String(contract.start_date).split('T')[0].split('-');
+      if (sp.length === 3 && parseInt(sp[0], 10) === y && parseInt(sp[1], 10) - 1 === m) {
+        sd = parseInt(sp[2], 10);
+      }
+    }
+    let ld = new Date(y, m + 1, 0).getDate();
+    if (contract.move_out_date) {
+      const mp = String(contract.move_out_date).split('T')[0].split('-');
+      if (mp.length === 3 && parseInt(mp[0], 10) === y && parseInt(mp[1], 10) - 1 === m) {
+        ld = Math.min(ld, parseInt(mp[2], 10));
+      }
+    }
+    const shortYear = String((y + 543) % 100).padStart(2, '0');
+    dateRangeLabel = `${sd} - ${ld} ${monthNamesFull[m]} ${shortYear}`;
+  }
+
+  let details = [];
+  try {
+    details = typeof contract.stall_details === 'string'
+      ? JSON.parse(contract.stall_details || '[]')
+      : (Array.isArray(contract.stall_details) ? contract.stall_details : []);
+  } catch (_) {}
+
+  const isFullPackage = checkIsFullPackage(contract);
+  const dayGroups = { 3: [], 5: [], 6: [], 0: [] };
+  (Array.isArray(details) ? details : []).forEach(st => {
+    const sName = st?.name || st?.stall_name || '';
+    const sMaster = (stallsMaster || []).find(
+      s => s.name === sName || cleanStallName(s.name) === cleanStallName(sName)
+    );
+    if (!sMaster) return;
+    const stallDays = Array.isArray(st?.days) ? st.days : [];
+    [3, 5, 6, 0].forEach(dNum => {
+      if (stallDays.includes(dNum)) {
+        const price = calculateStallDayPrice(sMaster, dNum, contract.customer_type, isFullPackage);
+        dayGroups[dNum].push({ name: cleanStallName(sName), price });
+      }
+    });
+  });
+
+  const countOccurrences = (dNum) => {
+    const startStr = contract.start_date ? String(contract.start_date).split('T')[0] : (ym ? `${ym.year}-${String(ym.month + 1).padStart(2, '0')}-01` : '');
+    if (!startStr) return 0;
+    if (contract.move_out_date) {
+      const startDt = new Date(`${startStr}T00:00:00`);
+      const endDt = new Date(`${String(contract.move_out_date).split('T')[0]}T00:00:00`);
+      if (!isNaN(startDt.getTime()) && !isNaN(endDt.getTime())) {
+        let cnt = 0;
+        for (let cur = new Date(startDt); cur <= endDt; cur.setDate(cur.getDate() + 1)) {
+          if (cur.getDay() === dNum) cnt++;
+        }
+        return cnt;
+      }
+    }
+    return getDayOccurrences(startStr, dNum, [dNum]);
+  };
+
+  const dayLines = [];
+  let totalNadsCount = 0;
+  [3, 5, 6, 0].forEach(dNum => {
+    const grp = dayGroups[dNum];
+    if (grp.length === 0) return;
+    const count = countOccurrences(dNum);
+    if (count <= 0) return;
+    totalNadsCount += count;
+    const unitPrice = grp.reduce((sum, x) => sum + x.price, 0);
+    const amount = unitPrice * count;
+    const stallsStr = grp.map(x => x.name).join(', ');
+    const isFriFree = dNum === 5 && unitPrice === 0;
+    dayLines.push({
+      dayNum: dNum,
+      dayLabel: `${FULL_DAY_NAMES[dNum]} ล็อค : ${stallsStr}`,
+      calcLabel: `${count} วัน x ${unitPrice.toLocaleString('th-TH')}.-${isFriFree ? ' (ฟรีค่าล็อค)' : ''}`,
+      count,
+      unitPrice,
+      amount
+    });
+  });
+
+  const elecUnits = parseNumber(contract.elec_unit || 0);
+  const elecLine = elecUnits > 0 && totalNadsCount > 0
+    ? {
+        totalNads: totalNadsCount,
+        elecUnits,
+        amount: totalNadsCount * elecUnits * 10,
+        label: `ค่าไฟ: ${totalNadsCount} วัน x (${elecUnits} หน่วย x 10บ.)`
+      }
+    : null;
+
+  return {
+    dateRangeLabel,
+    totalNadsCount,
+    dayLines,
+    elecLine,
+    storageFee: parseNumber(contract.storage_fee || 0)
+  };
+}
 
 /**
  * Returns current Date adjusted to Asia/Bangkok wall-clock components.
@@ -245,39 +358,55 @@ export async function fetchUnifiedCustomerPortfolio(supabaseAdmin, rawPhone, now
     })
     .sort((a, b) => getBookingMonthKey(b.booking_month).localeCompare(getBookingMonthKey(a.booking_month)));
 
-  // Fetch slim payment history for each visible monthly contract (no slip_url blobs)
+  // Fetch payment history for each visible monthly contract (resolve Storage slip paths to 15-min signed URLs; never leak raw base64 blobs)
   const monthlyPaymentsMap = new Map();
   const monthlyIds = filteredMonthlyRaw.map(c => c.id).filter(Boolean);
   if (monthlyIds.length > 0) {
     const { data: mTxns } = await supabaseAdmin
       .from('transactions')
-      .select('id, booking_ref, date, timestamp, created_at, total_amount, method, category, bill_type')
+      .select('id, booking_ref, date, timestamp, created_at, total_amount, method, category, bill_type, slip_url')
       .in('booking_ref', monthlyIds)
       .order('timestamp', { ascending: false });
 
-    (mTxns || []).forEach(t => {
-      if (t.bill_type === 'รายจ่าย' || t.bill_type === 'expenses') return;
+    const validTxns = (mTxns || []).filter(t => t.bill_type !== 'รายจ่าย' && t.bill_type !== 'expenses' && parseNumber(t.total_amount) > 0);
+    const signedSlipMap = new Map();
+    await Promise.all(
+      validTxns.map(async (t) => {
+        const rawPath = String(t.slip_url || '').trim();
+        if (!rawPath || rawPath.startsWith('data:')) return;
+        if (rawPath.startsWith('http://') || rawPath.startsWith('https://')) {
+          signedSlipMap.set(t.id, rawPath);
+          return;
+        }
+        const { data: signed } = await supabaseAdmin.storage
+          .from('payment-slips')
+          .createSignedUrl(rawPath, 900);
+        if (signed?.signedUrl) signedSlipMap.set(t.id, signed.signedUrl);
+      })
+    );
+
+    validTxns.forEach(t => {
       const amt = parseNumber(t.total_amount);
-      if (amt <= 0) return;
       const list = monthlyPaymentsMap.get(t.booking_ref) || [];
       list.push({
         id: t.id,
         paidAt: t.timestamp || t.created_at || t.date || '',
         date: t.date || '',
         amount: amt,
-        method: t.method || 'โอนเงิน'
+        method: t.method || 'โอนเงิน',
+        slipSignedUrl: signedSlipMap.get(t.id) || ''
       });
       monthlyPaymentsMap.set(t.booking_ref, list);
     });
   }
 
-  // Fetch pending LINE slip submissions & non-renewal requests strictly for this exact normalized phone
-  const [pendingSlipsRes, pendingReqRes] = await Promise.all([
+  // Fetch pending & rejected LINE slip submissions + pending non-renewal requests strictly for this exact normalized phone
+  const [recentSlipsRes, pendingReqRes] = await Promise.all([
     supabaseAdmin
       .from('payment_slip_submissions')
-      .select('id, phone, target_type, target_id, source_contract_id, submission_purpose, target_month, declared_amount, status, created_at')
+      .select('id, phone, target_type, target_id, source_contract_id, submission_purpose, target_month, declared_amount, status, reject_reason, reviewed_at, created_at')
       .eq('phone', cleanPhone)
-      .eq('status', 'pending')
+      .in('status', ['pending', 'rejected'])
       .order('created_at', { ascending: false })
       .limit(30),
     supabaseAdmin
@@ -289,7 +418,8 @@ export async function fetchUnifiedCustomerPortfolio(supabaseAdmin, rawPhone, now
       .limit(20)
   ]);
 
-  const pendingSlips = (pendingSlipsRes.data || []).filter(s => phonesMatch(s.phone, cleanPhone));
+  const recentSlips = (recentSlipsRes.data || []).filter(s => phonesMatch(s.phone, cleanPhone));
+  const pendingSlips = recentSlips.filter(s => s.status === 'pending');
   const pendingRequests = (pendingReqRes.data || []).filter(r => phonesMatch(r.phone, cleanPhone));
 
   const relevantMonthly = filteredMonthlyRaw.map(c => {
@@ -355,6 +485,7 @@ export async function fetchUnifiedCustomerPortfolio(supabaseAdmin, rawPhone, now
           hasPendingRenewalSlip: Boolean(contractPendingRenewalSlip),
           pendingRenewalAmount: contractPendingRenewalSlip ? parseNumber(contractPendingRenewalSlip.declared_amount) : 0,
           hasPendingNonRenewal: Boolean(contractPendingNonRenewal),
+          pendingNonRenewalReason: contractPendingNonRenewal?.reason || '',
           // Show renew button ONLY when current month is 100% paid, not yet confirmed, not non-renewing, and on current month
           canShowRenewButton:
             isCurrentMonthOrEarlier &&
@@ -370,6 +501,18 @@ export async function fetchUnifiedCustomerPortfolio(supabaseAdmin, rawPhone, now
       const myPendingSlips = pendingSlips.filter(
         s => s.target_type === 'monthly' && (s.target_id === c.id || s.source_contract_id === c.id)
       );
+      const mySlipHistory = recentSlips
+        .filter(s => s.target_type === 'monthly' && (s.target_id === c.id || s.source_contract_id === c.id))
+        .map(s => ({
+          id: s.id,
+          status: s.status,
+          amount: parseNumber(s.declared_amount),
+          createdAt: s.created_at,
+          reviewedAt: s.reviewed_at || '',
+          rejectReason: s.reject_reason || '',
+          submissionPurpose: s.submission_purpose || 'payment',
+          targetMonth: s.target_month || ''
+        }));
 
       return {
         id: c.id,
@@ -387,9 +530,11 @@ export async function fetchUnifiedCustomerPortfolio(supabaseAdmin, rawPhone, now
         paidPercent: total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 100,
         renewalStatus: c.renewal_status || '',
         moveOutDate: c.move_out_date || null,
+        invoiceDetail: buildMonthlyInvoiceDetail(c, stallsMaster),
         minDue,
         renewalInfo,
         pendingSlips: myPendingSlips,
+        slipHistory: mySlipHistory,
         payments: monthlyPaymentsMap.get(c.id) || []
       };
     });

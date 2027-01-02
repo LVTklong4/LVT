@@ -1581,7 +1581,7 @@ export function BookingProvider({ children }) {
     const monthThai = formatBookingMonth(targetMonth);
     const isConfirmed = await showConfirm({
       title: `📦 ยืนยันการสำรองข้อมูลรอบเดือน ${monthThai}`,
-      message: `ระบบจะทำการรวบรวมข้อมูลรอบเดือน ${monthThai} ได้แก่:\n1. การจองรายวันทั้งหมดในเดือนนี้\n2. สัญญารายเดือนทั้งหมด\n3. ประวัติธุรกรรมการเงินทั้งหมด\n\nและส่งไปสร้าง Google Sheet ใน Google Drive โฟลเดอร์ LVT Archive อัตโนมัติ${purgeAfterArchive ? '\n\n⚠️ เมื่อสำรองเสร็จ จะทำการลบข้อมูลการจองรายวันของเดือนนี้ออกจากฐานข้อมูลสดเพื่อประหยัดพื้นที่' : ''}`,
+      message: `ระบบจะทำการรวบรวมข้อมูลรอบเดือน ${monthThai} ได้แก่:\n1. การจองรายวันทั้งหมดในเดือนนี้\n2. รายการเช่าล็อครายเดือนทั้งหมด\n3. ประวัติธุรกรรมการเงินทั้งหมด\n\nและส่งไปสร้าง Google Sheet ใน Google Drive โฟลเดอร์ LVT Archive อัตโนมัติ${purgeAfterArchive ? '\n\n⚠️ เมื่อสำรองเสร็จ จะทำการลบข้อมูลการจองรายวันของเดือนนี้ออกจากฐานข้อมูลสดเพื่อประหยัดพื้นที่' : ''}`,
       confirmText: purgeAfterArchive ? 'ยืนยันและล้างข้อมูลสด' : 'เริ่มสำรองข้อมูล',
       cancelText: 'ยกเลิก',
       isDanger: purgeAfterArchive
@@ -1624,7 +1624,7 @@ export function BookingProvider({ children }) {
         `🎉 จัดเก็บประวัติรอบเดือน ${monthThai} เข้า Google Drive สำเร็จ!\n\n` +
         `• 📄 ชื่อไฟล์: ${result.fileName}\n` +
         `• 📅 การจองรายวัน: ${dailyCount} รายการ\n` +
-        `• 🏢 สัญญารายเดือน: ${monthlyCount} สัญญา\n` +
+        `• 🏢 เช่าล็อครายเดือน: ${monthlyCount} รายการ\n` +
         `• 💳 ธุรกรรมการเงิน: ${txnCount} ธุรกรรม\n` +
         (purgeAfterArchive ? `• 🧹 ล้างข้อมูลรายวันออกจากฐานข้อมูลสด: ${purgedCount} รายการ` : ''),
         "สำรองข้อมูลสำเร็จ"
