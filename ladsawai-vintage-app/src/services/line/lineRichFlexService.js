@@ -381,44 +381,8 @@ function buildStorageBubble(customerName, storage, liffUrl) {
 }
 
 /**
- * Builds FREE Quick Reply shortcut buttons attached to LINE Reply messages.
- */
-export function buildCustomerQuickReply({ hasMonthly = false, hasRooms = false, hasStorage = false, liffUrl }) {
-  const items = [
-    {
-      type: 'action',
-      action: { type: 'message', label: 'เช็คยอดล่าสุด', text: 'เช็คยอด' }
-    },
-    {
-      type: 'action',
-      action: { type: 'uri', label: 'ศูนย์บริการร้านค้า', uri: `${liffUrl}?tab=overview` }
-    }
-  ];
-
-  if (hasMonthly) {
-    items.push({
-      type: 'action',
-      action: { type: 'uri', label: 'แจ้งลาหยุด / ต่อล็อค', uri: `${liffUrl}?tab=monthly` }
-    });
-  }
-  if (hasRooms) {
-    items.push({
-      type: 'action',
-      action: { type: 'uri', label: 'ดูบิลห้องเช่า', uri: `${liffUrl}?tab=room` }
-    });
-  }
-  if (hasStorage) {
-    items.push({
-      type: 'action',
-      action: { type: 'uri', label: 'เช็กฝากของ', uri: `${liffUrl}?tab=storage` }
-    });
-  }
-
-  return { items: items.slice(0, 6) };
-}
-
-/**
  * Builds a single Flex message (single bubble or swipeable carousel) across all active modules.
+ * Quick Reply pills are intentionally omitted so the 5-button Rich Menu remains clean & uncluttered.
  */
 export function buildUnifiedBalanceFlexMessage({ customerName, monthly = [], rooms = [], storage = [], liffUrl }) {
   const bubbles = [];
@@ -428,17 +392,9 @@ export function buildUnifiedBalanceFlexMessage({ customerName, monthly = [], roo
 
   if (bubbles.length === 0) return null;
 
-  const quickReply = buildCustomerQuickReply({
-    hasMonthly: monthly.length > 0,
-    hasRooms: rooms.length > 0,
-    hasStorage: storage.length > 0,
-    liffUrl
-  });
-
   return {
     type: 'flex',
     altText: `สรุปยอดค่าบริการตลาดนัดลาดสวายวินเทจ - ${customerName || 'ผู้ค้า'}`,
-    contents: bubbles.length === 1 ? bubbles[0] : { type: 'carousel', contents: bubbles },
-    quickReply
+    contents: bubbles.length === 1 ? bubbles[0] : { type: 'carousel', contents: bubbles }
   };
 }

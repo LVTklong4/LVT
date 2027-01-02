@@ -17,10 +17,7 @@ import {
   isLineTestUser
 } from '@/services/line/lineAuthService';
 import { fetchUnifiedCustomerPortfolio } from '@/services/line/lineCustomerDataService';
-import {
-  buildUnifiedBalanceFlexMessage,
-  buildCustomerQuickReply
-} from '@/services/line/lineRichFlexService';
+import { buildUnifiedBalanceFlexMessage } from '@/services/line/lineRichFlexService';
 
 // Disable Next.js body parser to get raw text for HMAC verification
 export async function POST(req) {
@@ -66,9 +63,6 @@ export async function POST(req) {
           type: 'text',
           text: 'สวัสดีค่ะ 🙏 ตลาดนัดลาดสวายวินเทจยินดีให้บริการค่ะ หากเป็นผู้ค้าประจำหรือผู้เช่าห้อง สามารถพิมพ์ "เช็คยอด" ในแชทนี้ได้เลยค่ะ'
         };
-        if (newFlowEnabled) {
-          welcomeMsg.quickReply = buildCustomerQuickReply({ liffUrl });
-        }
         await replyLineMessage(replyToken, [welcomeMsg]);
         continue;
       }
@@ -116,10 +110,7 @@ export async function POST(req) {
 
           const msg = lineUser
             ? buildFlexAlreadyRegistered(lineUser.display_name)
-            : buildFlexUnregistered(liffUrl);
-          if (newFlowEnabled) {
-            msg.quickReply = buildCustomerQuickReply({ liffUrl });
-          }
+            : buildFlexUnregistered();
           await replyLineMessage(replyToken, [msg]);
           continue;
         }
@@ -168,8 +159,7 @@ export async function POST(req) {
             if (!unifiedFlex) {
               await replyLineMessage(replyToken, [{
                 type: 'text',
-                text: `เรียนคุณ ${lineUser.display_name || 'ผู้ค้า'} 🙏\n\nบัญชีนี้ผูกกับเบอร์ ${lineUser.phone} แล้ว แต่ยังไม่พบรายการล็อครายเดือน ห้องเช่า หรือฝากของที่เปิดใช้งานอยู่ค่ะ สามารถกดเปิดศูนย์บริการร้านค้าด้านล่างเพื่อตรวจสอบหรือสลับเบอร์ทดสอบได้ค่ะ`,
-                quickReply: buildCustomerQuickReply({ liffUrl })
+                text: `เรียนคุณ ${lineUser.display_name || 'ผู้ค้า'} 🙏\n\nบัญชีนี้ผูกกับเบอร์ ${lineUser.phone} แล้ว แต่ยังไม่พบรายการเช่าล็อครายเดือน ห้องเช่า หรือฝากของที่เปิดใช้งานอยู่ค่ะ สามารถกดปุ่ม "ศูนย์สมาชิก" ด้านล่างเพื่อตรวจสอบข้อมูลเพิ่มเติมได้ค่ะ`
               }]);
               continue;
             }
