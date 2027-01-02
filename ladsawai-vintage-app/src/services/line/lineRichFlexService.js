@@ -4,9 +4,12 @@
  */
 
 function fmtMoney(val) {
-  return Number(val || 0).toLocaleString('th-TH', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
+  const num = Number(val || 0);
+  const rounded = Math.round(num * 100) / 100;
+  const hasFraction = Math.abs(rounded % 1) > 0.0001;
+  return rounded.toLocaleString('th-TH', {
+    minimumFractionDigits: hasFraction ? 2 : 0,
+    maximumFractionDigits: hasFraction ? 2 : 0
   });
 }
 
@@ -36,8 +39,27 @@ function buildMonthlyBubble(customerName, monthly, liffUrl) {
         type: 'box',
         layout: 'horizontal',
         contents: [
-          { type: 'text', text: 'ยอดรวม / ชำระแล้ว', size: 'xs', color: '#6B7280', flex: 3 },
-          { type: 'text', text: `${fmtMoney(m.totalPrice)} / ${fmtMoney(m.paidAmount)}`, size: 'xs', color: '#374151', align: 'end', flex: 3 }
+          {
+            type: 'text',
+            size: 'xs',
+            flex: 3,
+            contents: [
+              { type: 'span', text: 'ชำระแล้ว', color: '#15803D', weight: 'bold' },
+              { type: 'span', text: ' / ', color: '#9CA3AF' },
+              { type: 'span', text: 'ยอดรวม', color: '#6B7280' }
+            ]
+          },
+          {
+            type: 'text',
+            size: 'xs',
+            align: 'end',
+            flex: 3,
+            contents: [
+              { type: 'span', text: fmtMoney(m.paidAmount), color: m.paidAmount > 0 ? '#15803D' : '#6B7280', weight: 'bold' },
+              { type: 'span', text: ' / ', color: '#9CA3AF' },
+              { type: 'span', text: fmtMoney(m.totalPrice), color: '#374151', weight: 'bold' }
+            ]
+          }
         ]
       },
       {
@@ -188,6 +210,33 @@ function buildRoomBubble(customerName, rooms, liffUrl) {
                   size: 'xxs',
                   color: '#5B21B6',
                   wrap: true
+                },
+                {
+                  type: 'box',
+                  layout: 'horizontal',
+                  contents: [
+                    {
+                      type: 'text',
+                      size: 'xs',
+                      flex: 3,
+                      contents: [
+                        { type: 'span', text: 'ชำระแล้ว', color: '#15803D', weight: 'bold' },
+                        { type: 'span', text: ' / ', color: '#9CA3AF' },
+                        { type: 'span', text: 'ยอดรวม', color: '#6B7280' }
+                      ]
+                    },
+                    {
+                      type: 'text',
+                      size: 'xs',
+                      align: 'end',
+                      flex: 3,
+                      contents: [
+                        { type: 'span', text: fmtMoney(latestInv.paidAmount), color: latestInv.paidAmount > 0 ? '#15803D' : '#6B7280', weight: 'bold' },
+                        { type: 'span', text: ' / ', color: '#9CA3AF' },
+                        { type: 'span', text: fmtMoney(latestInv.totalAmount), color: '#374151', weight: 'bold' }
+                      ]
+                    }
+                  ]
                 },
                 {
                   type: 'box',
