@@ -7,10 +7,11 @@ import { cleanStallName, parseNumber, formatPrice } from '@/utils/numberHelper';
 import { monthNamesFull, formatBookingMonth, sortThaiMonthsDescending, formatPhoneDisplay, getCustomerTypeConfig, getCurrentBookingMonthThai } from '@/utils/thaiDateHelper';
 import { calculateMonthlySummaryStats } from '@/services/monthly/monthlyStatsService';
 import MonthlyTableFooter from '../modals/MonthlyTableFooter';
+import LineInviteLinkModal from '@/components/line-inbox/LineInviteLinkModal';
 import {
   Search, CalendarDays, PlusCircle, RotateCcw, Filter, User, Phone,
   Banknote, FileText, CheckCircle, AlertCircle, ChevronRight, X,
-  Trash2, Edit, CalendarX, Plus, Printer, Loader2, Store, DoorOpen
+  Trash2, Edit, CalendarX, Plus, Printer, Loader2, Store, DoorOpen, Link2
 } from 'lucide-react';
 
 export default function MonthlyManagerMobile({ onClose }) {
@@ -48,6 +49,16 @@ export default function MonthlyManagerMobile({ onClose }) {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
   const [selectedMobileItem, setSelectedMobileItem] = useState(null);
+  const [lineInviteTarget, setLineInviteTarget] = useState(null);
+  const [recentCreatedForLine, setRecentCreatedForLine] = useState(null);
+
+  useEffect(() => {
+    const onMonthlyCreated = (e) => {
+      if (e?.detail?.phone) setRecentCreatedForLine(e.detail);
+    };
+    window.addEventListener('lvt_monthly_created_for_line', onMonthlyCreated);
+    return () => window.removeEventListener('lvt_monthly_created_for_line', onMonthlyCreated);
+  }, []);
   const [statusFilter, setStatusFilter] = useState('ทั้งหมด'); // 'ทั้งหมด' | 'ค้างชำระ' | 'ชำระแล้ว'
 
   // Filter by payment status if selected
@@ -533,13 +544,22 @@ export default function MonthlyManagerMobile({ onClose }) {
                     <FileText className="w-4 h-4 text-[#8B4513]" /> ประวัติการชำระเงิน
                   </h5>
                   {selectedMobileItem.customer_type !== 'Regular' && (
-                    <button
-                      type="button"
-                      onClick={() => handlePrintMonthlyInvoice(selectedMobileItem)}
-                      className="text-[10.5px] font-bold text-purple-700 hover:text-purple-900 flex items-center gap-1"
-                    >
-                      <Printer className="w-3 h-3" /> ใบแจ้งหนี้
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setLineInviteTarget(selectedMobileItem)}
+                        className="px-2.5 py-1 rounded-lg bg-[#06C755] hover:bg-[#05b24c] text-white text-[10.5px] font-extrabold flex items-center gap-1 cursor-pointer shadow-2xs"
+                      >
+                        <Link2 className="w-3 h-3" /> ผูก LINE
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handlePrintMonthlyInvoice(selectedMobileItem)}
+                        className="text-[10.5px] font-bold text-purple-700 hover:text-purple-900 flex items-center gap-1"
+                      >
+                        <Printer className="w-3 h-3" /> ใบแจ้งหนี้
+                      </button>
+                    </div>
                   )}
                 </div>
 
@@ -636,6 +656,40 @@ export default function MonthlyManagerMobile({ onClose }) {
           </div>
         </div>
       )}
+      {recentCreatedForLine && !selectedMobileItem && (
+        <div className="fixed bottom-4 left-3 right-3 z-[60] p-3 rounded-xl bg-emerald-900 text-white shadow-xl border-2 border-[#06C755] flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-xs font-black truncate">เพิ่มคุณ {recentCreatedForLine.booker_name} สำเร็จ</div>
+            <div className="text-[10.5px] text-emerald-100">สร้างลิงก์ผูก LINE (30 นาที) ส่งให้ลูกค้าได้ทันที</div>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setLineInviteTarget(recentCreatedForLine);
+                setRecentCreatedForLine(null);
+              }}
+              className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#06C755] text-white text-xs font-black flex items-center gap-1 cursor-pointer"
+            >
+              <Link2 className="w-3.5 h-3.5" /> สร้างลิงก์
+            </button>
+            <button
+              type="button"
+              onClick={() => setRecentCreatedForLine(null)}
+              className="p-1.5 text-emerald-200 cursor-pointer"
+              aria-label="ปิด"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      <LineInviteLinkModal
+        isOpen={Boolean(lineInviteTarget)}
+        onClose={() => setLineInviteTarget(null)}
+        customer={lineInviteTarget}
+      />
     </div>
   );
 }

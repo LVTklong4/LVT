@@ -4,6 +4,7 @@ import React, { useState, useCallback, useEffect, useRef } from 'react';
 import Script from 'next/script';
 import { Store, Phone, CheckCircle2, AlertCircle, Loader2, UserCheck, RefreshCw } from 'lucide-react';
 import LineCustomerHub from '@/components/line/LineCustomerHub';
+import LineInviteConfirmView from '@/components/line/LineInviteConfirmView';
 import '@/components/line/lineVintageStyles.css';
 
 export default function LineRegisterPage() {
@@ -17,6 +18,10 @@ export default function LineRegisterPage() {
   const [phone, setPhone] = useState('');
   const [successData, setSuccessData] = useState(null);
   const [initialTab, setInitialTab] = useState('overview');
+  const [inviteToken, setInviteToken] = useState('');
+  const [invitePreview, setInvitePreview] = useState(null);
+  const [inviteError, setInviteError] = useState('');
+  const [confirmingInvite, setConfirmingInvite] = useState(false);
   const initCalledRef = useRef(false);
 
   const liffId = (process.env.NEXT_PUBLIC_LINE_LIFF_ID || '2008895416-VNkDCPju').trim();
@@ -26,6 +31,8 @@ export default function LineRegisterPage() {
       const params = new URLSearchParams(window.location.search);
       const tab = params.get('tab');
       if (tab) setInitialTab(tab);
+      const inv = (params.get('invite') || '').trim();
+      if (inv) setInviteToken(inv);
     }
   }, []);
 
@@ -81,7 +88,37 @@ export default function LineRegisterPage() {
       setAuthTokens(tokens);
 
       if (idToken || accessToken) {
-        await loadAccountSession(tokens, userProfile);
+        const params = new URLSearchParams(window.location.search);
+        const invParam = (params.get('invite') || '').trim();
+        if (invParam) {
+          setInviteToken(invParam);
+          const bearer = idToken || accessToken;
+          const prevRes = await fetch('/api/line/invite/confirm', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${bearer}`
+            },
+            body: JSON.stringify({
+              action: 'preview',
+              token: invParam,
+              idToken,
+              accessToken,
+              displayName: userProfile?.displayName || '',
+              pictureUrl: userProfile?.pictureUrl || ''
+            })
+          });
+          const prevJson = await prevRes.json().catch(() => ({}));
+          if (prevRes.ok && prevJson.success) {
+            setInvitePreview(prevJson);
+            setInviteError('');
+          } else {
+            setInvitePreview(null);
+            setInviteError(prevJson.error || 'ลิงก์ยืนยันตัวตนไม่ถูกต้องหรือหมดอายุแล้ว');
+          }
+        } else {
+          await loadAccountSession(tokens, userProfile);
+        }
       } else {
         setErrorMsg('ไม่พบโทเคนยืนยันตัวตนจาก LINE กรุณากด "เข้าสู่ระบบ LINE ใหม่" ด้านล่าง');
       }
@@ -210,7 +247,72 @@ export default function LineRegisterPage() {
     }
   };
 
+  const handleConfirmInvite = async (pdpaAccepted) => {
+    const bearer = authTokens.idToken || authTokens.accessToken || '';
+    if (!bearer || !inviteToken) return;
+    setConfirmingInvite(true);
+    setInviteError('');
+    try {
+      const res = await fetch('/api/line/invite/confirm', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${bearer}`
+        },
+        body: JSON.stringify({
+          action: 'confirm',
+          token: inviteToken,
+          pdpaAccepted: Boolean(pdpaAccepted),
+          idToken: authTokens.idToken,
+          accessToken: authTokens.accessToken,
+          displayName: profile?.displayName || '',
+          pictureUrl: profile?.pictureUrl || ''
+        })
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
+        setInviteError(json.error || 'ไม่สามารถยืนยันตัวตนได้');
+        if (res.status === 410) {
+          setInvitePreview(null);
+        }
+        return;
+      }
+
+      // Clear ?invite= query param and seamlessly open member hub
+      setInviteToken('');
+      setInvitePreview(null);
+      if (typeof window !== 'undefined' && window.history?.replaceState) {
+        window.history.replaceState({}, '', '/line/register?tab=overview');
+      }
+      await loadAccountSession(authTokens, profile);
+    } catch (err) {
+      setInviteError(err.message || 'เกิดข้อผิดพลาดในการเชื่อมต่อ');
+    } finally {
+      setConfirmingInvite(false);
+    }
+  };
+
   const hasToken = Boolean(authTokens.idToken || authTokens.accessToken);
+
+  // Show One-Time 30-Min Invite Verification + PDPA Consent flow when opened via ?invite=<TOKEN>
+  if (!loading && inviteToken) {
+    return (
+      <>
+        <Script
+          src="https://static.line-scdn.net/liff/edge/2/sdk.js"
+          strategy="afterInteractive"
+          onLoad={() => initLiff()}
+        />
+        <LineInviteConfirmView
+          inviteData={invitePreview}
+          errorMsg={inviteError}
+          confirming={confirmingInvite}
+          onConfirm={handleConfirmInvite}
+          onClose={handleClose}
+        />
+      </>
+    );
+  }
 
   // Show Unified 3-Category Hub for registered users with Phase 2 enabled
   if (!loading && accountState?.registered && accountState?.featureEnabled) {

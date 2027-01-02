@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { requireStaffApiAuth } from '@/lib/serverAuth';
-import { pushLineMessage } from '@/services/line/lineService';
-import { isLineSelfServiceEnabled } from '@/services/line/lineAuthService';
+import { getLineLiffId } from '@/services/line/lineAuthService';
+import { syncMemberRichMenuByPhone } from '@/services/line/lineRichMenuService';
 import {
   fetchLineInboxSnapshot,
   approveLineSlipSubmission
@@ -95,14 +95,26 @@ export async function POST(req) {
         details: `ปฏิเสธสลิป LINE ${sub.customer_name} (${sub.target_label}): ${reasonText}`
       }]);
 
-      if (sub.line_user_id && isLineSelfServiceEnabled(sub.line_user_id)) {
-        await pushLineMessage(sub.line_user_id, [{
-          type: 'text',
-          text: `⚠️ แจ้งผลการตรวจสอบสลิป (${sub.target_label})\nยังไม่สามารถอนุมัติได้ เนื่องจาก: ${reasonText}\nกรุณาส่งสลิปใหม่อีกครั้งหรือติดต่อสำนักงานตลาดค่ะ`
-        }]);
+      let lineDisplayName = '';
+      if (sub.line_user_id) {
+        const { data: lu } = await supabaseAdmin
+          .from('line_users')
+          .select('display_name')
+          .eq('line_user_id', sub.line_user_id)
+          .maybeSingle();
+        lineDisplayName = lu?.display_name || '';
       }
 
-      return NextResponse.json({ success: true, message: 'ปฏิเสธสลิปและแจ้งกลับลูกค้าเรียบร้อยแล้ว' });
+      const liffUrl = `https://liff.line.me/${getLineLiffId()}?tab=overview`;
+      const copyReplyText = `⚠️ แจ้งผลการตรวจสอบสลิป (${sub.target_label})\nยังไม่สามารถอนุมัติได้ เนื่องจาก: ${reasonText}\nกรุณาส่งสลิปใหม่อีกครั้งผ่านศูนย์บริการ: ${liffUrl}`;
+
+      return NextResponse.json({
+        success: true,
+        copyReplyText,
+        lineDisplayName,
+        customerName: sub.customer_name || '',
+        message: 'ปฏิเสธสลิปเรียบร้อยแล้ว (คัดลอกข้อความแจ้งลูกค้าด้านบนได้ฟรี 0 โควตา)'
+      });
     }
 
     // 3. Confirm Non-Renewal Request (staff manually closes process after checking balance)
@@ -144,14 +156,30 @@ export async function POST(req) {
         details: `ยืนยันไม่ต่อสัญญา ${reqRow.customer_name} ล็อค ${reqRow.stalls} (${reqRow.booking_month})`
       }]);
 
-      if (reqRow.line_user_id && isLineSelfServiceEnabled(reqRow.line_user_id)) {
-        await pushLineMessage(reqRow.line_user_id, [{
-          type: 'text',
-          text: `📋 เจ้าหน้าที่ได้รับทราบและบันทึกการ "ไม่ต่อสัญญา" ล็อค ${reqRow.stalls} (${reqRow.booking_month}) เรียบร้อยแล้วค่ะ ขอบคุณที่ร่วมค้าขายกับตลาดนัดลาดสวายวินเทจ`
-        }]);
+      // Safely downgrade Rich Menu ONLY if customer has no other active/unpaid assets
+      if (reqRow.phone) {
+        await syncMemberRichMenuByPhone(supabaseAdmin, reqRow.phone).catch(() => {});
       }
 
-      return NextResponse.json({ success: true, message: 'ยืนยันการไม่ต่อสัญญาเรียบร้อยแล้ว' });
+      let lineDisplayName = '';
+      if (reqRow.line_user_id) {
+        const { data: lu } = await supabaseAdmin
+          .from('line_users')
+          .select('display_name')
+          .eq('line_user_id', reqRow.line_user_id)
+          .maybeSingle();
+        lineDisplayName = lu?.display_name || '';
+      }
+
+      const copyReplyText = `📋 เจ้าหน้าที่ได้รับทราบและบันทึกการ "ไม่ต่อสัญญา" ล็อค ${reqRow.stalls} (${reqRow.booking_month}) เรียบร้อยแล้วค่ะ ขอบคุณที่ร่วมค้าขายกับตลาดนัดลาดสวายวินเทจ`;
+
+      return NextResponse.json({
+        success: true,
+        copyReplyText,
+        lineDisplayName,
+        customerName: reqRow.customer_name || '',
+        message: 'ยืนยันการไม่ต่อสัญญาเรียบร้อยแล้ว'
+      });
     }
 
     // 4. Cancel Non-Renewal Request (customer decided to keep stall)
@@ -176,14 +204,25 @@ export async function POST(req) {
         })
         .eq('id', requestId);
 
-      if (reqRow.line_user_id && isLineSelfServiceEnabled(reqRow.line_user_id)) {
-        await pushLineMessage(reqRow.line_user_id, [{
-          type: 'text',
-          text: `ℹ️ ยกเลิกคำร้องแจ้งไม่ต่อสัญญา ล็อค ${reqRow.stalls} เรียบร้อยแล้ว สามารถชำระเงินต่อล็อคได้ตามปกติค่ะ`
-        }]);
+      let lineDisplayName = '';
+      if (reqRow.line_user_id) {
+        const { data: lu } = await supabaseAdmin
+          .from('line_users')
+          .select('display_name')
+          .eq('line_user_id', reqRow.line_user_id)
+          .maybeSingle();
+        lineDisplayName = lu?.display_name || '';
       }
 
-      return NextResponse.json({ success: true, message: 'ยกเลิกคำร้องเรียบร้อยแล้ว' });
+      const copyReplyText = `ℹ️ ยกเลิกคำร้องแจ้งไม่ต่อสัญญา ล็อค ${reqRow.stalls} เรียบร้อยแล้ว สามารถชำระเงินต่อล็อคได้ตามปกติค่ะ`;
+
+      return NextResponse.json({
+        success: true,
+        copyReplyText,
+        lineDisplayName,
+        customerName: reqRow.customer_name || '',
+        message: 'ยกเลิกคำร้องเรียบร้อยแล้ว'
+      });
     }
 
     // 5. Staff manual release of Unconfirmed Renewal -> marks non-renewal & releases unpaid next-month stalls
@@ -193,7 +232,7 @@ export async function POST(req) {
 
       const { data: cur } = await supabaseAdmin
         .from('monthly_bookings')
-        .select('id, booker_name, stalls, booking_month')
+        .select('id, booker_name, phone, stalls, booking_month')
         .eq('id', contractId)
         .maybeSingle();
       if (!cur) return NextResponse.json({ success: false, error: 'ไม่พบสัญญาเดือนปัจจุบัน' }, { status: 404 });
@@ -237,6 +276,11 @@ export async function POST(req) {
         .update({ renewal_status: 'ไม่ต่อสัญญา', updated_at: nowIso })
         .eq('id', contractId);
       if (curErr) throw curErr;
+
+      // Safely downgrade Rich Menu ONLY if customer has no other active/unpaid assets
+      if (cur.phone) {
+        await syncMemberRichMenuByPhone(supabaseAdmin, cur.phone).catch(() => {});
+      }
 
       await supabaseAdmin.from('activity_logs').insert([{
         id: `ACT-RELEASE-NR-${Date.now()}`,

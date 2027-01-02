@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { X, RefreshCw, MessageSquare, Receipt, FileX, UserX, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
+import { X, RefreshCw, MessageSquare, Receipt, FileX, UserX, Loader2, CheckCircle2, AlertCircle, Copy, Check, ExternalLink } from 'lucide-react';
 import { authFetch } from '@/lib/authFetch';
 import { useAuthAdmin } from '@/context/AuthAdminContext';
 import { monthNamesFull } from '@/utils/thaiDateHelper';
@@ -35,6 +35,26 @@ export default function LineInboxModal({ isOpen, onClose, onDataMutated }) {
   const [busyId, setBusyId] = useState('');
   const [data, setData] = useState(null);
   const [feedback, setFeedback] = useState(null); // { type: 'ok'|'err', text }
+  const [replyPack, setReplyPack] = useState(null); // { text, lineDisplayName, customerName }
+  const [copiedReply, setCopiedReply] = useState(false);
+
+  const handleCopyReplyText = async (text) => {
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (_) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch (_) {}
+      document.body.removeChild(ta);
+    }
+    setCopiedReply(true);
+    setTimeout(() => setCopiedReply(false), 2500);
+  };
 
   const showToast = (type, text) => {
     setFeedback({ type, text });
@@ -72,6 +92,14 @@ export default function LineInboxModal({ isOpen, onClose, onDataMutated }) {
       const json = await res.json();
       if (!res.ok || !json.success) throw new Error(json.error || 'ดำเนินการไม่สำเร็จ');
       showToast('ok', json.message || 'ดำเนินการเรียบร้อยแล้ว');
+      if (json.copyReplyText) {
+        setReplyPack({
+          text: json.copyReplyText,
+          lineDisplayName: json.lineDisplayName || '',
+          customerName: json.customerName || ''
+        });
+        setCopiedReply(false);
+      }
       await loadInbox(selectedMonth);
       onDataMutated?.();
     } catch (err) {
@@ -206,6 +234,52 @@ export default function LineInboxModal({ isOpen, onClose, onDataMutated }) {
           >
             {feedback.type === 'ok' ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <AlertCircle className="w-4 h-4 shrink-0" />}
             <span>{feedback.text}</span>
+          </div>
+        )}
+
+        {/* 0-Quota Copy Reply + Open LINE OA Chat Pack */}
+        {replyPack && (
+          <div className="mx-4 sm:mx-6 mt-2.5 p-3 rounded-xl bg-emerald-50/90 border-2 border-emerald-300 flex flex-col gap-2 shrink-0">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-extrabold text-emerald-950 flex flex-wrap items-center gap-2">
+                <span>พร้อมส่งแจ้งลูกค้าในแชท 1:1 (ฟรี 0 โควตา)</span>
+                {(replyPack.lineDisplayName || replyPack.customerName) && (
+                  <span className="px-2 py-0.5 rounded-full bg-white border border-emerald-300 text-[11px] font-bold text-emerald-900">
+                    ชื่อ LINE: {replyPack.lineDisplayName || replyPack.customerName}
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setReplyPack(null)}
+                className="p-1 rounded-lg hover:bg-emerald-100 text-emerald-800 cursor-pointer"
+                aria-label="ปิดแถบคัดลอก"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <pre className="text-[11px] whitespace-pre-wrap font-sans bg-white border border-emerald-200 rounded-lg p-2.5 text-stone-800 max-h-28 overflow-y-auto">
+              {replyPack.text}
+            </pre>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => handleCopyReplyText(replyPack.text)}
+                className="min-h-[40px] px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shadow-xs"
+              >
+                {copiedReply ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                <span>{copiedReply ? 'คัดลอกข้อความ + ลิงก์ดูตั๋วแล้ว ✓' : 'คัดลอกข้อความ + ลิงก์ดูตั๋ว'}</span>
+              </button>
+              <a
+                href="https://chat.line.biz/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-400 text-xs font-extrabold flex items-center gap-1.5"
+              >
+                <ExternalLink className="w-4 h-4" />
+                <span>เปิดแชท LINE OA</span>
+              </a>
+            </div>
           </div>
         )}
 

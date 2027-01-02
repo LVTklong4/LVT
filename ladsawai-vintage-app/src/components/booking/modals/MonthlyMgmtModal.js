@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { useMonthlyBooking } from '@/context/MonthlyBookingContext';
-import { Search, CalendarDays, RotateCcw, Loader2, Plus, Trash2, X, FileText, Info, PlusCircle, Printer, Banknote, CalendarX, AlertCircle, CheckCircle, HelpCircle, DoorOpen } from 'lucide-react';
+import { Search, CalendarDays, RotateCcw, Loader2, Plus, Trash2, X, FileText, Info, PlusCircle, Printer, Banknote, CalendarX, AlertCircle, CheckCircle, HelpCircle, DoorOpen, Link2 } from 'lucide-react';
 import { monthNamesFull, getCustomerTypeConfig, getCurrentBookingMonthThai } from '@/utils/thaiDateHelper';
 import NewMonthlyModal from './NewMonthlyModal';
 import EditMonthlyModal from './EditMonthlyModal';
@@ -16,6 +16,7 @@ import SlipPreviewModal from './SlipPreviewModal';
 import MonthlyReceiptPreviewModal from './MonthlyReceiptPreviewModal';
 import MonthlyTableFooter from './MonthlyTableFooter';
 import MonthlyManagerMobile from '../mobile/MonthlyManagerMobile';
+import LineInviteLinkModal from '@/components/line-inbox/LineInviteLinkModal';
 import { calculateMonthlySummaryStats } from '@/services/monthly/monthlyStatsService';
 
 export default function MonthlyMgmtModal() {
@@ -27,6 +28,18 @@ export default function MonthlyMgmtModal() {
 
   const [currentPage, setCurrentPage] = React.useState(1);
   const [pageSize, setPageSize] = React.useState(15);
+  const [lineInviteTarget, setLineInviteTarget] = React.useState(null);
+  const [recentCreatedForLine, setRecentCreatedForLine] = React.useState(null);
+
+  React.useEffect(() => {
+    const onMonthlyCreated = (e) => {
+      if (e?.detail?.phone) {
+        setRecentCreatedForLine(e.detail);
+      }
+    };
+    window.addEventListener('lvt_monthly_created_for_line', onMonthlyCreated);
+    return () => window.removeEventListener('lvt_monthly_created_for_line', onMonthlyCreated);
+  }, []);
 
   React.useEffect(() => {
     setCurrentPage(1);
@@ -142,6 +155,34 @@ export default function MonthlyMgmtModal() {
                 </div>
               </div>
             </div>
+
+            {recentCreatedForLine && (
+              <div className="mx-3 sm:mx-4 md:mx-5 mt-2.5 p-2.5 rounded-xl bg-emerald-50 border-2 border-emerald-300 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
+                <span className="font-extrabold text-emerald-950">
+                  เพิ่มลูกค้ารายเดือนคุณ {recentCreatedForLine.booker_name} เรียบร้อยแล้ว — กดสร้างลิงก์ผูก LINE (ใช้ครั้งเดียว 30 นาที) ส่งให้ลูกค้าได้เลย
+                </span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLineInviteTarget(recentCreatedForLine);
+                      setRecentCreatedForLine(null);
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-[#06C755] hover:bg-[#05b24c] text-white font-extrabold text-xs flex items-center gap-1.5 cursor-pointer shadow-xs"
+                  >
+                    <Link2 className="w-3.5 h-3.5" /> สร้างลิงก์ผูก LINE (30 นาที)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRecentCreatedForLine(null)}
+                    className="p-1.5 text-emerald-700 hover:bg-emerald-100 rounded-lg cursor-pointer"
+                    aria-label="ปิด"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
             
             <div className="p-3 sm:p-4 md:p-5 flex flex-col md:flex-row gap-4 md:gap-5 flex-1 min-h-0 overflow-y-auto md:overflow-hidden">
               {/* Left Side: List panel */}
@@ -374,6 +415,16 @@ export default function MonthlyMgmtModal() {
                               <FileText className="w-3 h-3" /> ใบแจ้งหนี้
                             </button>
                           )}
+                          {activeMonthlyBooking?.customer_type !== 'Regular' && (
+                            <button
+                              type="button"
+                              onClick={() => setLineInviteTarget(activeMonthlyBooking)}
+                              className="px-2.5 py-1 bg-[#06C755] hover:bg-[#05b24c] text-white rounded-lg text-[10px] font-bold flex items-center gap-1 shadow-sm transition-all cursor-pointer min-w-28 justify-center"
+                              title="สร้างลิงก์ผูก LINE (ใช้ครั้งเดียว 30 นาที) หรือปลดผูก LINE"
+                            >
+                              <Link2 className="w-3 h-3" /> ผูก LINE
+                            </button>
+                          )}
                         </div>
                       </div>
                       <div className="text-[11px] text-gray-600 mt-1 font-bold flex items-center gap-1.5 flex-wrap">
@@ -552,6 +603,12 @@ export default function MonthlyMgmtModal() {
               </button>
             </div>
           )}
+
+          <LineInviteLinkModal
+            isOpen={Boolean(lineInviteTarget)}
+            onClose={() => setLineInviteTarget(null)}
+            customer={lineInviteTarget}
+          />
 
           {/* Confirm Dialog for Monthly Actions */}
           {confirmInfo && (

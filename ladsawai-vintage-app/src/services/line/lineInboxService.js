@@ -1,7 +1,7 @@
 import { parseNumber, cleanStallName } from '@/utils/numberHelper';
 import { monthNamesFull, formatBookingMonth } from '@/utils/thaiDateHelper';
-import { getBookingMonthKey, getBangkokCurrentMonthKey, pushLineMessage } from './lineService';
-import { isLineSelfServiceEnabled } from './lineAuthService';
+import { getBookingMonthKey, getBangkokCurrentMonthKey } from './lineService';
+import { getLineLiffId } from './lineAuthService';
 import { getBangkokNow } from './lineCustomerDataService';
 import { calculateStallDayPrice, checkIsFullPackage } from '@/services/monthly/monthlyPricingService';
 import { parseContractYearMonth } from '@/services/monthly/invoiceMinimumDueService';
@@ -504,9 +504,28 @@ export async function approveLineSlipSubmission(supabaseAdmin, { submissionId, a
     details: `อนุมัติสลิป LINE ${sub.customer_name} (${sub.target_label}) ยอด ${finalAmt.toLocaleString('th-TH')} บาท`
   }]);
 
-  if (confirmLineText && sub.line_user_id && isLineSelfServiceEnabled(sub.line_user_id)) {
-    await pushLineMessage(sub.line_user_id, [{ type: 'text', text: confirmLineText }]);
+  // 0-Quota Strategy: do NOT auto-push via Messaging API; return ready-to-paste text + LIFF receipt link for 1:1 LINE OA chat
+  let lineDisplayName = '';
+  if (sub.line_user_id) {
+    const { data: lu } = await supabaseAdmin
+      .from('line_users')
+      .select('display_name')
+      .eq('line_user_id', sub.line_user_id)
+      .maybeSingle();
+    lineDisplayName = lu?.display_name || '';
   }
 
-  return { success: true, approvedAmount: finalAmt };
+  const tabParam = sub.target_type === 'room' ? 'room' : (sub.target_type === 'storage' ? 'storage' : 'monthly');
+  const receiptLiffUrl = `https://liff.line.me/${getLineLiffId()}?tab=${tabParam}`;
+  const copyReplyText = confirmLineText
+    ? `${confirmLineText}\nดูใบเสร็จ/ประวัติการชำระ: ${receiptLiffUrl}`
+    : '';
+
+  return {
+    success: true,
+    approvedAmount: finalAmt,
+    copyReplyText,
+    lineDisplayName,
+    customerName: sub.customer_name || ''
+  };
 }

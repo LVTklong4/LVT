@@ -725,6 +725,17 @@ export function MonthlyBookingProvider({ children }) {
         customPrice: newMonthlyCustomPrice
       }));
       showAlert(`จองล็อครายเดือนสำเร็จ สำหรับคุณ "${newMonthlyBookerName}"`, "สำเร็จ");
+      const createdPhone = String(newMonthlyPhone || '').replace(/[^0-9]/g, '');
+      if (typeof window !== 'undefined' && createdPhone.length >= 9) {
+        window.dispatchEvent(new CustomEvent('lvt_monthly_created_for_line', {
+          detail: {
+            id: res?.id || null,
+            booker_name: newMonthlyBookerName,
+            phone: createdPhone,
+            targetType: 'monthly'
+          }
+        }));
+      }
       setShowNewMonthlyModal(false);
       fetchMonthlyBookings();
       broadcastBookingSync({ type: SYNC_EVENT_TYPES.MONTHLY_MUTATION });
@@ -904,6 +915,15 @@ export function MonthlyBookingProvider({ children }) {
       }
       await fetchMonthlyBookings();
       broadcastBookingSync({ type: SYNC_EVENT_TYPES.MONTHLY_MUTATION });
+
+      // Safely sync member LINE Rich Menu on non-renewal toggle (only reverts if no other active/unpaid assets remain)
+      if (item?.phone) {
+        authFetch('/api/line/invite', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'sync_rich_menu', phone: item.phone })
+        }).catch(() => {});
+      }
     } catch (err) {
       console.error(err);
       showAlert("เกิดข้อผิดพลาดในการบันทึกสถานะ: " + err.message, "ข้อผิดพลาด", true);
@@ -955,6 +975,15 @@ export function MonthlyBookingProvider({ children }) {
       setMoveOutTargetItem(null);
       await fetchMonthlyBookings();
       broadcastBookingSync({ type: SYNC_EVENT_TYPES.MONTHLY_MUTATION });
+
+      // Safely sync member LINE Rich Menu on mid-month move-out (only reverts if no other active/unpaid assets remain)
+      if (item?.phone) {
+        authFetch('/api/line/invite', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'sync_rich_menu', phone: item.phone })
+        }).catch(() => {});
+      }
     } catch (err) {
       console.error(err);
       showAlert("เกิดข้อผิดพลาดในการแจ้งย้ายออก: " + err.message, "ข้อผิดพลาด", true);

@@ -1,10 +1,9 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import {
-  pushLineMessage,
-  buildFlexRegistrationSuccess,
   normalizeThaiPhoneNumber
 } from '@/services/line/lineService';
+import { linkVendorRichMenuToUser } from '@/services/line/lineRichMenuService';
 import {
   authenticateLiffRequest,
   isLineSelfServiceEnabled,
@@ -123,6 +122,7 @@ export async function POST(req) {
         phone: cleanInputPhone,
         display_name: displayName || customerName,
         picture_url: pictureUrl || '',
+        rich_menu_tier: 'vendor',
         updated_at: new Date().toISOString()
       }, { onConflict: 'line_user_id' });
 
@@ -131,15 +131,8 @@ export async function POST(req) {
       throw upsertError;
     }
 
-    // 4. Send direct confirmation card only on first-time bind (avoid push spam when test user switches phones)
-    const shouldPushConfirm = !(isTestAccount && allowSwitchPhone);
-    if (shouldPushConfirm) {
-      const flexSuccess = buildFlexRegistrationSuccess({
-        customerName,
-        phone: cleanInputPhone
-      });
-      await pushLineMessage(lineUserId, [flexSuccess]);
-    }
+    // 4. Switch to Vendor Rich Menu (FREE 0 Push Quota; no auto Push message sent)
+    await linkVendorRichMenuToUser(lineUserId);
 
     return NextResponse.json({
       success: true,
