@@ -1,6 +1,13 @@
 /**
- * Creates the 4-button Vendor Rich Menu on LINE Messaging API and links it
+ * Creates the 5-button Vendor Rich Menu on LINE Messaging API and links it
  * STRICTLY to LINE_TEST_USER_IDS (per-user only — never affects real customers).
+ *
+ * Layout (2500 x 1686):
+ * - Top Left  (0..1250, 0..830):     ผังตลาด (/kiosk)
+ * - Top Right (1250..2500, 0..830):  เช็คยอด (message 'เช็คยอด' -> 0-quota Flex Card)
+ * - Bottom 1  (0..833, 830..1686):   แจ้งลาหยุด (LIFF ?action=leave)
+ * - Bottom 2  (833..1667, 830..1686): ชำระค่าล็อค (LIFF ?action=pay)
+ * - Bottom 3  (1667..2500, 830..1686): ศูนย์สมาชิก (LIFF ?tab=overview)
  *
  * Usage: node scripts/linkTestRichMenu.mjs
  */
@@ -20,6 +27,7 @@ const env = Object.fromEntries(
 
 const token = env.LINE_CHANNEL_ACCESS_TOKEN;
 const liffId = env.NEXT_PUBLIC_LINE_LIFF_ID || '2008895416-VNkDCPju';
+const appOrigin = (env.NEXT_PUBLIC_APP_URL || 'https://ladsawaivintage.vercel.app').replace(/\/$/, '');
 const testUserIds = (env.LINE_TEST_USER_IDS || '').split(',').map(s => s.trim()).filter(Boolean);
 
 if (!token) throw new Error('Missing LINE_CHANNEL_ACCESS_TOKEN in .env.local');
@@ -33,23 +41,27 @@ const richMenuPayload = {
   size: { width: 2500, height: 1686 },
   selected: true,
   name: 'LVT Vendor Menu (Test Sandbox)',
-  chatBarText: 'เมนูร้านค้า',
+  chatBarText: 'เมนูสมาชิกผู้ค้า',
   areas: [
     {
-      bounds: { x: 0, y: 0, width: 1250, height: 843 },
+      bounds: { x: 0, y: 0, width: 1250, height: 830 },
+      action: { type: 'uri', label: 'ผังตลาด', uri: `${appOrigin}/kiosk` }
+    },
+    {
+      bounds: { x: 1250, y: 0, width: 1250, height: 830 },
       action: { type: 'message', label: 'เช็คยอด', text: 'เช็คยอด' }
     },
     {
-      bounds: { x: 1250, y: 0, width: 1250, height: 843 },
-      action: { type: 'uri', label: 'ศูนย์บริการร้านค้า', uri: `${liffUrl}?tab=overview` }
+      bounds: { x: 0, y: 830, width: 833, height: 856 },
+      action: { type: 'uri', label: 'แจ้งลาหยุด', uri: `${liffUrl}?action=leave` }
     },
     {
-      bounds: { x: 0, y: 843, width: 1250, height: 843 },
-      action: { type: 'uri', label: 'แจ้งลาหยุด / ต่อล็อค', uri: `${liffUrl}?tab=monthly` }
+      bounds: { x: 833, y: 830, width: 834, height: 856 },
+      action: { type: 'uri', label: 'ชำระค่าล็อค', uri: `${liffUrl}?action=pay` }
     },
     {
-      bounds: { x: 1250, y: 843, width: 1250, height: 843 },
-      action: { type: 'uri', label: 'ส่งสลิปชำระเงิน', uri: `${liffUrl}?tab=overview` }
+      bounds: { x: 1667, y: 830, width: 833, height: 856 },
+      action: { type: 'uri', label: 'ศูนย์สมาชิก', uri: `${liffUrl}?tab=overview` }
     }
   ]
 };

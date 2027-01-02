@@ -18,6 +18,7 @@ export default function LineRegisterPage() {
   const [phone, setPhone] = useState('');
   const [successData, setSuccessData] = useState(null);
   const [initialTab, setInitialTab] = useState('overview');
+  const [initialAction, setInitialAction] = useState('');
   const [inviteToken, setInviteToken] = useState('');
   const [invitePreview, setInvitePreview] = useState(null);
   const [inviteError, setInviteError] = useState('');
@@ -31,6 +32,8 @@ export default function LineRegisterPage() {
       const params = new URLSearchParams(window.location.search);
       const tab = params.get('tab');
       if (tab) setInitialTab(tab);
+      const act = (params.get('action') || '').trim().toLowerCase();
+      if (act === 'leave' || act === 'pay') setInitialAction(act);
       const inv = (params.get('invite') || '').trim();
       if (inv) setInviteToken(inv);
     }
@@ -329,6 +332,7 @@ export default function LineRegisterPage() {
           authTokens={authTokens}
           isTestUser={accountState.isTestUser}
           initialTab={initialTab}
+          initialAction={initialAction}
           onRefresh={handleRefresh}
           onSwitchTestPhone={handleSwitchTestPhone}
           refreshing={refreshing}

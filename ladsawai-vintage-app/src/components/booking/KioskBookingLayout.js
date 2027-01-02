@@ -161,7 +161,7 @@ export default function KioskBookingLayout() {
   };
 
   return (
-    <div className="min-h-screen bg-[#FFFDF9] flex flex-col justify-between text-stone-800 font-sans selection:bg-amber-200">
+    <div className="min-h-dvh bg-[#FFFDF9] flex flex-col justify-between text-stone-800 font-sans selection:bg-amber-200">
       
       {/* 1. Header (Unified Signature Vintage Aesthetic) */}
       <header className="sticky top-0 z-40 bg-[AntiqueWhite] border-b-3 border-[#8B4513] shadow-md py-2 px-3 md:px-6">
@@ -334,9 +334,9 @@ export default function KioskBookingLayout() {
             placeholder="ค้นหาแผงค้า เช่น 13/2, พื้น1..."
             value={searchQuery}
             onChange={handleSearch}
-            className="pl-8 pr-3 py-1.5 w-full rounded-full border border-amber-300 bg-amber-50/70 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-amber-500 focus:bg-white text-gray-800 shadow-inner placeholder:text-gray-400"
+            className="pl-9 pr-3 py-2 min-h-[42px] w-full rounded-full border border-amber-300 bg-amber-50/70 text-base sm:text-xs font-bold focus:outline-none focus:ring-2 focus:ring-amber-500 focus:bg-white text-gray-800 shadow-inner placeholder:text-gray-400"
           />
-          <Search className="w-3.5 h-3.5 text-amber-700 absolute left-2.5 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-amber-700 absolute left-3 top-1/2 -translate-y-1/2" />
           
           {searchResults.length > 0 && (
             <div className="absolute top-full right-0 left-0 mt-1 bg-white border-2 border-[#8B4513] rounded-xl shadow-xl z-50 max-h-48 overflow-y-auto divide-y divide-amber-100 animate-fade-in">

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Store, Home, Package, RefreshCw, FlaskConical, PhoneCall } from 'lucide-react';
 import LineMonthlyTab from './LineMonthlyTab';
 import LineRoomTab from './LineRoomTab';
@@ -8,6 +8,10 @@ import LineStorageTab from './LineStorageTab';
 import LineLeaveModal from './LineLeaveModal';
 import LineNonRenewalModal from './LineNonRenewalModal';
 import LineSlipSubmitModal from './LineSlipSubmitModal';
+import LineQuickActionPickerModal, {
+  getEligibleLeaveContracts,
+  buildPayableItems
+} from './LineQuickActionPickerModal';
 import './lineVintageStyles.css';
 
 const SLIP_MODAL_SESSION_KEY = 'lvt_line_open_slip_modal';
@@ -18,6 +22,7 @@ export default function LineCustomerHub({
   authTokens,
   isTestUser = false,
   initialTab = 'overview',
+  initialAction = '',
   onRefresh,
   onSwitchTestPhone,
   refreshing = false
@@ -54,6 +59,8 @@ export default function LineCustomerHub({
   const [switchError, setSwitchError] = useState('');
   const [leaveContract, setLeaveContract] = useState(null);
   const [nonRenewalContract, setNonRenewalContract] = useState(null);
+  const [quickPicker, setQuickPicker] = useState(null); // { mode: 'leave'|'pay', options: [] }
+  const handledActionRef = useRef(false);
   const [slipModalConfig, setSlipModalConfig] = useState(() => {
     if (typeof window === 'undefined') return null;
     try {
@@ -82,6 +89,51 @@ export default function LineCustomerHub({
       setActiveTab(availableTabs[0].id);
     }
   }, [availableTabs, activeTab]);
+
+  // Smart Auto-Open from Rich Menu direct actions (?action=leave or ?action=pay)
+  useEffect(() => {
+    if (!initialAction || handledActionRef.current || !portfolio) return;
+    handledActionRef.current = true;
+
+    // Strip ?action=... from URL cleanly so refresh/close won't re-trigger
+    try {
+      if (typeof window !== 'undefined') {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('action');
+        window.history.replaceState({}, '', url.toString());
+      }
+    } catch (_) {}
+
+    if (initialAction === 'leave') {
+      const eligible = getEligibleLeaveContracts(monthly);
+      if (eligible.length === 1) {
+        setLeaveContract(eligible[0]);
+      } else if (eligible.length > 1) {
+        setQuickPicker({
+          mode: 'leave',
+          options: eligible.map(c => ({
+            key: `leave-${c.id}`,
+            badge: c.bookingMonth,
+            badgeColor: 'bg-[#3A2214] text-[#FAF3E3]',
+            icon: Store,
+            title: `ล็อค ${c.stalls}`,
+            subtitle: c.product || '-',
+            contract: c
+          }))
+        });
+      }
+    } else if (initialAction === 'pay') {
+      const payables = buildPayableItems(portfolio);
+      if (payables.length === 1) {
+        handleOpenSlipModal(payables[0].slipConfig);
+      } else if (payables.length > 1) {
+        setQuickPicker({
+          mode: 'pay',
+          options: payables
+        });
+      }
+    }
+  }, [initialAction, portfolio, monthly]);
 
   const handleOpenSwitchModal = () => {
     setTestPhoneInput(profile?.phone || '');
@@ -325,6 +377,23 @@ export default function LineCustomerHub({
           authTokens={authTokens}
           onClose={handleCloseSlipModal}
           onSuccess={() => onRefresh?.()}
+        />
+      )}
+
+      {quickPicker && (
+        <LineQuickActionPickerModal
+          mode={quickPicker.mode}
+          options={quickPicker.options}
+          onClose={() => setQuickPicker(null)}
+          onSelect={(opt) => {
+            const mode = quickPicker.mode;
+            setQuickPicker(null);
+            if (mode === 'leave' && opt.contract) {
+              setLeaveContract(opt.contract);
+            } else if (mode === 'pay' && opt.slipConfig) {
+              handleOpenSlipModal(opt.slipConfig);
+            }
+          }}
         />
       )}
     </div>
