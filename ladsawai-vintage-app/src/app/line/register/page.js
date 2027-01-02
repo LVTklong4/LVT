@@ -413,17 +413,17 @@ export default function LineRegisterPage() {
                 </button>
               </div>
             ) : (
-              <form onSubmit={handleRegister} className="flex flex-col gap-4">
+              <div className="flex flex-col gap-3.5 text-center py-2">
                 {profile && (
-                  <div className="bg-[#FAF0E6] p-3 rounded-xl border border-[#8B4513]/15 flex items-center gap-3">
+                  <div className="bg-[#FAF0E6] p-3 rounded-xl border border-[#8B4513]/15 flex items-center gap-3 text-left">
                     {profile.pictureUrl ? (
                       <img
                         src={profile.pictureUrl}
                         alt="LINE Avatar"
-                        className="w-11 h-11 rounded-full border-2 border-white shadow-xs object-cover"
+                        className="w-11 h-11 rounded-full border-2 border-white shadow-xs object-cover shrink-0"
                       />
                     ) : (
-                      <div className="w-11 h-11 rounded-full bg-[#8B4513]/15 flex items-center justify-center text-[#8B4513]">
+                      <div className="w-11 h-11 rounded-full bg-[#8B4513]/15 flex items-center justify-center text-[#8B4513] shrink-0">
                         <UserCheck className="w-6 h-6" />
                       </div>
                     )}
@@ -434,43 +434,36 @@ export default function LineRegisterPage() {
                   </div>
                 )}
 
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-xs font-extrabold text-[#4A3B32] flex items-center gap-1.5">
-                    <Phone className="w-3.5 h-3.5 text-[#8B4513]" />
-                    เบอร์โทรศัพท์มือถือที่แจ้งไว้กับตลาด
-                  </label>
-                  <input
-                    type="tel"
-                    inputMode="tel"
-                    maxLength={10}
-                    pattern="0[0-9]{9}"
-                    placeholder="เช่น 0812345678"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value.replace(/[^0-9]/g, '').slice(0, 10))}
-                    required
-                    className="w-full min-h-[48px] px-3.5 py-2.5 bg-white border-2 border-[#8B4513]/30 rounded-xl text-base font-bold text-gray-900 focus:outline-none focus:border-[#8B4513]"
-                  />
-                  <span className="text-[11px] text-gray-500">
-                    รองรับผู้ค้ารายเดือน ผู้เช่าห้อง และลูกค้าฝากของ
-                  </span>
+                <div className="bg-[#FAF4E8] border border-[#DDD0B8] rounded-xl p-4 space-y-2 text-left">
+                  <div className="font-extrabold text-sm text-[#2A190E]">
+                    ยังไม่พบข้อมูลการผูกบัญชีสมาชิก
+                  </div>
+                  <p className="text-xs text-[#6B5747] leading-relaxed">
+                    บัญชี LINE นี้ยังไม่ได้เปิดใช้งานระบบสมาชิก (เช่าล็อครายเดือน / ห้องเช่า / ฝากของ)
+                  </p>
+                  <p className="text-xs text-[#4A3B32] leading-relaxed font-semibold">
+                    หากท่านเป็นผู้ค้ารายเดือน ผู้เช่าห้อง หรือประสงค์สมัครเช่าล็อครายเดือน กรุณาติดต่อเจ้าหน้าที่ผ่านแชท LINE <strong>@ladsawaivintage</strong> หรือสำนักงานตลาด เพื่อให้เจ้าหน้าที่ส่งลิงก์เปิดใช้งานสมาชิกให้ครับ
+                  </p>
+                  <div className="pt-1.5 border-t border-[#DDD0B8] text-[11px] font-bold text-[#8A5A2B]">
+                    โทร. 097-969-7774, 097-969-7775
+                  </div>
                 </div>
 
                 {errorMsg && (
-                  <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 text-xs font-bold flex items-start gap-2">
+                  <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 text-xs font-bold flex items-start gap-2 text-left">
                     <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                     <span>{errorMsg}</span>
                   </div>
                 )}
 
                 <button
-                  type="submit"
-                  disabled={submitting}
-                  className="w-full min-h-[48px] py-3 bg-[#06C755] hover:bg-[#05b34c] text-white rounded-xl font-extrabold text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                  type="button"
+                  onClick={handleClose}
+                  className="w-full min-h-[48px] py-3 bg-[#3A2214] hover:bg-[#28160C] text-[#FAF3E3] rounded-xl font-extrabold text-sm shadow-md transition-all cursor-pointer"
                 >
-                  {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-                  <span>{submitting ? 'กำลังตรวจสอบข้อมูล...' : 'ยืนยันผูกบัญชี LINE'}</span>
+                  ปิดหน้านี้
                 </button>
-              </form>
+              </div>
             )}
           </div>
         </div>

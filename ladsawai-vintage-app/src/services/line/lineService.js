@@ -130,27 +130,25 @@ export function normalizeThaiPhoneNumber(value) {
 }
 
 /**
- * Builds Flex Message for Unregistered Merchant
+ * Builds Flex Message for Unregistered Account (Staff-Controlled 30-Min Invite Link Flow)
  */
-export function buildFlexUnregistered(liffUrl) {
-  const targetUrl = liffUrl || 'https://liff.line.me/2008895416-VNkDCPju';
-
+export function buildFlexUnregistered() {
   return {
     type: 'flex',
-    altText: 'กรุณาลงทะเบียนผู้ค้ารายเดือน ตลาดนัดลาดสวายวินเทจ',
+    altText: 'ยังไม่พบข้อมูลการผูกบัญชีสมาชิก ตลาดนัดลาดสวายวินเทจ',
     contents: {
       type: 'bubble',
       size: 'mega',
       header: {
         type: 'box',
         layout: 'vertical',
-        backgroundColor: '#5D4037',
+        backgroundColor: '#3A2214',
         paddingAll: '16px',
         contents: [
           {
             type: 'text',
             text: 'ตลาดนัดลาดสวายวินเทจ',
-            color: '#FFE082',
+            color: '#F7E3B5',
             weight: 'bold',
             size: 'xs'
           },
@@ -171,35 +169,31 @@ export function buildFlexUnregistered(liffUrl) {
         contents: [
           {
             type: 'text',
-            text: 'สวัสดีค่ะ 🙏 บัญชี LINE นี้ยังไม่ได้ลงทะเบียนผูกกับข้อมูลร้านค้ารายเดือนในระบบ',
+            text: 'สวัสดีค่ะ 🙏 บัญชี LINE นี้ยังไม่ได้เปิดใช้งานระบบสมาชิก (เช่าล็อครายเดือน / ห้องเช่า / ฝากของ)',
             wrap: true,
             size: 'sm',
-            color: '#4A3B32'
+            color: '#2A190E',
+            weight: 'bold'
           },
           {
             type: 'text',
-            text: 'หากท่านเป็นผู้ค้ารายเดือนของตลาด กรุณากดปุ่มด้านล่างเพื่อกรอกเบอร์โทรศัพท์ที่เคยแจ้งไว้กับตลาดเพื่อเริ่มใช้งานค่ะ',
+            text: 'หากท่านเป็นผู้ค้ารายเดือน ผู้เช่าห้อง หรือต้องการสมัครเช่าล็อครายเดือน กรุณาแจ้งเจ้าหน้าที่ผ่านแชทนี้หรือที่สำนักงานตลาด เพื่อให้เจ้าหน้าที่ส่งลิงก์เปิดใช้งานสมาชิกให้นะคะ',
             wrap: true,
             size: 'xs',
-            color: '#795548'
-          }
-        ]
-      },
-      footer: {
-        type: 'box',
-        layout: 'vertical',
-        spacing: 'sm',
-        contents: [
+            color: '#6B5747'
+          },
           {
-            type: 'button',
-            style: 'primary',
-            color: '#8B4513',
-            height: 'sm',
-            action: {
-              type: 'uri',
-              label: '📝 ผูกเบอร์โทรศัพท์ผู้ค้า',
-              uri: targetUrl
-            }
+            type: 'separator',
+            margin: 'sm',
+            color: '#DDD0B8'
+          },
+          {
+            type: 'text',
+            text: 'ติดต่อสำนักงานตลาด: โทร. 097-969-7774, 097-969-7775',
+            wrap: true,
+            size: 'xxs',
+            color: '#8A5A2B',
+            weight: 'bold'
           }
         ]
       }
