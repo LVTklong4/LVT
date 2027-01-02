@@ -4,15 +4,10 @@ import {
   verifyLineSignature,
   replyLineMessage,
   buildFlexAlreadyRegistered,
-  buildFlexUnregistered,
-  buildFlexContractSummary,
-  getBookingMonthKey,
-  getBangkokCurrentMonthKey,
-  normalizeThaiPhoneNumber
+  buildFlexUnregistered
 } from '@/services/line/lineService';
 import {
   getLineLiffId,
-  isLineSelfServiceEnabled,
   isLineTestMode,
   isLineTestUser
 } from '@/services/line/lineAuthService';
@@ -54,8 +49,6 @@ export async function POST(req) {
       if (isLineTestMode() && !isLineTestUser(userId)) {
         continue;
       }
-
-      const newFlowEnabled = isLineSelfServiceEnabled(userId);
 
       // Handle Follow / Unblock
       if (event.type === 'follow') {
@@ -141,88 +134,29 @@ export async function POST(req) {
           }
 
           if (!lineUser || !lineUser.phone) {
-            await replyLineMessage(replyToken, [buildFlexUnregistered(liffUrl)]);
+            await replyLineMessage(replyToken, [buildFlexUnregistered()]);
             continue;
           }
 
-          // NEW PHASE 2 UNIFIED 3-CATEGORY EXPERIENCE (Test-Mode isolated to owner while LINE_TEST_MODE=true)
-          if (newFlowEnabled) {
-            const portfolio = await fetchUnifiedCustomerPortfolio(supabaseAdmin, lineUser.phone);
-            const unifiedFlex = buildUnifiedBalanceFlexMessage({
-              customerName: portfolio.customerName || lineUser.display_name,
-              monthly: portfolio.monthly,
-              rooms: portfolio.rooms,
-              storage: portfolio.storage,
-              liffUrl
-            });
-
-            if (!unifiedFlex) {
-              await replyLineMessage(replyToken, [{
-                type: 'text',
-                text: `เรียนคุณ ${lineUser.display_name || 'ผู้ค้า'} 🙏\n\nบัญชีนี้ผูกกับเบอร์ ${lineUser.phone} แล้ว แต่ยังไม่พบรายการเช่าล็อครายเดือน ห้องเช่า หรือฝากของที่เปิดใช้งานอยู่ค่ะ สามารถกดปุ่ม "ศูนย์สมาชิก" ด้านล่างเพื่อตรวจสอบข้อมูลเพิ่มเติมได้ค่ะ`
-              }]);
-              continue;
-            }
-
-            await replyLineMessage(replyToken, [unifiedFlex]);
-            continue;
-          }
-
-          // LEGACY FLOW FOR REAL CUSTOMERS (optimized with phone suffix filter instead of full table scan)
-          const cleanPhone = normalizeThaiPhoneNumber(lineUser.phone);
-          const tail4 = cleanPhone.slice(-4);
-          const mid4 = cleanPhone.slice(-8, -4);
-          const phonePattern = cleanPhone.length >= 8 ? `%${mid4}%${tail4}%` : `%${cleanPhone}%`;
-
-          const { data: bookings, error: bError } = await supabaseAdmin
-            .from('monthly_bookings')
-            .select('id, booker_name, phone, stalls, booking_month, total_price, paid_amount, status, customer_type, timestamp, start_date, product, stall_details, selected_days')
-            .ilike('phone', phonePattern)
-            .neq('status', 'ยกเลิก')
-            .limit(40);
-
-          if (bError || !bookings) {
-            console.error('[LINE Webhook] Error reading monthly contracts:', bError);
-            await replyLineMessage(replyToken, [{
-              type: 'text',
-              text: 'ขออภัยค่ะ ระบบกำลังดึงข้อมูลเช่าล็อครายเดือน กรุณาลองใหม่อีกครั้งในอีกสักครู่ค่ะ'
-            }]);
-            continue;
-          }
-
-          const matchedContracts = bookings.filter(
-            b => b.phone && normalizeThaiPhoneNumber(b.phone) === cleanPhone
-          );
-
-          const currentMonthKey = getBangkokCurrentMonthKey();
-          const relevantContracts = matchedContracts
-            .filter(contract => {
-              if (contract.status === 'ยกเลิก' || contract.customer_type === 'Regular') return false;
-              const total = Number(contract.total_price || 0);
-              const paid = Number(contract.paid_amount || 0);
-              const remaining = Math.max(0, total - paid);
-              const monthKey = getBookingMonthKey(contract.booking_month);
-              return remaining > 0 || (monthKey && monthKey >= currentMonthKey);
-            })
-            .sort((a, b) => getBookingMonthKey(b.booking_month).localeCompare(getBookingMonthKey(a.booking_month)));
-
-          if (relevantContracts.length === 0) {
-            await replyLineMessage(replyToken, [{
-              type: 'text',
-              text: `เรียนคุณ ${lineUser.display_name || 'ผู้ค้า'} 🙏\n\nบัญชีของท่านลงทะเบียนแล้ว แต่ยังไม่พบรายการเช่าล็อครายเดือนที่เปิดใช้งานหรือมียอดค้างชำระค่ะ หากข้อมูลไม่ถูกต้อง กรุณาติดต่อเจ้าหน้าที่ตลาด`
-            }]);
-            continue;
-          }
-
-          const customerName = relevantContracts[0]?.booker_name || lineUser.display_name;
-          const flexMsg = buildFlexContractSummary({
-            customerName,
-            phone: lineUser.phone,
-            contracts: relevantContracts,
+          // Unified 3-Category Balance Check (Monthly + Room + Storage) — 0 Push Quota via replyToken
+          const portfolio = await fetchUnifiedCustomerPortfolio(supabaseAdmin, lineUser.phone);
+          const unifiedFlex = buildUnifiedBalanceFlexMessage({
+            customerName: portfolio.customerName || lineUser.display_name,
+            monthly: portfolio.monthly,
+            rooms: portfolio.rooms,
+            storage: portfolio.storage,
             liffUrl
           });
 
-          await replyLineMessage(replyToken, [flexMsg]);
+          if (!unifiedFlex) {
+            await replyLineMessage(replyToken, [{
+              type: 'text',
+              text: `เรียนคุณ ${lineUser.display_name || 'ผู้ค้า'} 🙏\n\nบัญชีนี้ผูกกับเบอร์ ${lineUser.phone} แล้ว แต่ยังไม่พบรายการเช่าล็อครายเดือน ห้องเช่า หรือฝากของที่เปิดใช้งานอยู่ค่ะ สามารถกดปุ่ม "ศูนย์สมาชิก" ด้านล่างเพื่อตรวจสอบข้อมูลเพิ่มเติมได้ค่ะ`
+            }]);
+            continue;
+          }
+
+          await replyLineMessage(replyToken, [unifiedFlex]);
           continue;
         }
       }

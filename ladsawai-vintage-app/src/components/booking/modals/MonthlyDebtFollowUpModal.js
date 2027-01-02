@@ -326,7 +326,7 @@ function MonthlyDebtFollowUpModalContent({ isOpen, onClose }) {
                 </span>
               </div>
               <p className="text-xs text-stone-600 font-medium">
-                คำนวณยอดขั้นต่ำตามบันได 4 สัปดาห์ (50% → 75% → 100% → มัดจำ 25%)
+                คำนวณยอดขั้นต่ำตามบันได 4 สัปดาห์ (50% → 75% → 100% → ชำระล่วงหน้า 25%)
               </p>
             </div>
           </div>
@@ -360,19 +360,21 @@ function MonthlyDebtFollowUpModalContent({ isOpen, onClose }) {
               </button>
             </div>
 
-            <button
-              onClick={() => {
-                setLineSendResult(null);
-                setShowLineNotifyModal(true);
-              }}
-              disabled={filteredItems.length === 0}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-[#06C755] hover:bg-[#05b34c] text-white rounded-xl text-xs font-black shadow-md hover:shadow-lg transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-              title="ส่งแจ้งเตือนยอดค้างผ่าน LINE ให้กับผู้ค้าที่ผูกบัญชีไว้"
-            >
-              <MessageSquare className="w-4 h-4" />
-              <span className="hidden sm:inline">แจ้งเตือนผ่าน LINE ({connectedDebtors.length})</span>
-              <span className="sm:hidden">LINE ({connectedDebtors.length})</span>
-            </button>
+            {adminUser?.role === 'Super Admin' && (
+              <button
+                onClick={() => {
+                  setLineSendResult(null);
+                  setShowLineNotifyModal(true);
+                }}
+                disabled={filteredItems.length === 0}
+                className="flex items-center gap-1.5 px-3.5 py-2 bg-[#06C755] hover:bg-[#05b34c] text-white rounded-xl text-xs font-black shadow-md hover:shadow-lg transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                title="ส่งแจ้งเตือนยอดค้างผ่าน LINE (เฉพาะ Super Admin • ใช้โควตาข้อความ Push)"
+              >
+                <MessageSquare className="w-4 h-4" />
+                <span className="hidden sm:inline">แจ้งเตือนผ่าน LINE ({connectedDebtors.length})</span>
+                <span className="sm:hidden">LINE ({connectedDebtors.length})</span>
+              </button>
+            )}
 
             <button
               onClick={handlePrintA4}
@@ -989,13 +991,18 @@ function MonthlyDebtFollowUpModalContent({ isOpen, onClose }) {
                         <div>
                           <div className="font-bold">ไม่พบผู้ค้าที่ผูก LINE ในกลุ่มนี้</div>
                           <div className="text-[11px] mt-0.5 text-amber-800">
-                            แนะนำให้แชร์ LINE Official <span className="font-bold">@ladsawaivintage</span> ให้ผู้ค้าแอดเพื่อน และกดปุ่มลงทะเบียนใน LINE เพื่อผูกเบอร์โทรค่ะ
+                            แนะนำให้เจ้าหน้าที่สร้างลิงก์เปิดใช้งานสมาชิก (อายุ 30 นาที) จากหน้าจัดการรายเดือน ส่งให้ผู้ค้ากดยืนยันและรับทราบ PDPA ก่อนค่ะ
                           </div>
                         </div>
                       </div>
                     ) : (
-                      <div className="p-2.5 bg-emerald-50/60 border border-emerald-200 rounded-xl text-emerald-900 text-[11px]">
-                        💡 ข้อความจะส่งเป็นการ์ดแจ้งเตือน (Flex Card) แสดงเลขล็อค ยอดคงค้าง และวิธีการชำระเงินอย่างสุภาพ
+                      <div className="space-y-1.5">
+                        <div className="p-2.5 bg-emerald-50/60 border border-emerald-200 rounded-xl text-emerald-900 text-[11px]">
+                          💡 ข้อความจะส่งเป็นการ์ดแจ้งเตือนแสดงเลขล็อค ยอดคงค้าง และวิธีการชำระเงินอย่างสุภาพ
+                        </div>
+                        <div className="p-2.5 bg-amber-50 border border-amber-300 rounded-xl text-amber-950 text-[11px] font-bold">
+                          ⚠️ เฉพาะ Super Admin: การส่งแจ้งเตือนแบบกลุ่มจะใช้โควตาข้อความ Push ของ LINE OA ({connectedDebtors.length} ข้อความ)
+                        </div>
                       </div>
                     )}
 

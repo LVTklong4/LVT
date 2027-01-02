@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { supabase } from '@/lib/supabase';
+import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { pushLineMessage, buildFlexDebtReminder } from '@/services/line/lineService';
 import { requireStaffApiAuth } from '@/lib/serverAuth';
 
@@ -7,6 +7,22 @@ export async function POST(req) {
   try {
     const auth = await requireStaffApiAuth(req);
     if (auth.error) return auth.error;
+
+    // Strictly restrict batch LINE Push notifications (which consume paid/free Push quota) to Super Admin only
+    if (auth.admin?.role !== 'Super Admin') {
+      return NextResponse.json({
+        success: false,
+        error: 'สิทธิ์ไม่เพียงพอ — เฉพาะ Super Admin เท่านั้นที่สามารถส่งแจ้งเตือนแบบกลุ่มผ่าน LINE ได้'
+      }, { status: 403 });
+    }
+
+    const supabaseAdmin = getSupabaseAdmin();
+    if (!supabaseAdmin) {
+      return NextResponse.json({
+        success: false,
+        error: 'ระบบฐานข้อมูลไม่พร้อมใช้งาน'
+      }, { status: 503 });
+    }
 
     const body = await req.json();
     const { targets = [], customNote = '' } = body;
@@ -18,8 +34,8 @@ export async function POST(req) {
       }, { status: 400 });
     }
 
-    // 1. Fetch all registered line_users
-    const { data: lineUsers, error: userError } = await supabase
+    // 1. Fetch all registered line_users via admin client
+    const { data: lineUsers, error: userError } = await supabaseAdmin
       .from('line_users')
       .select('line_user_id, phone, display_name');
 

@@ -40,7 +40,7 @@ const imgBuffer = fs.readFileSync(imgPath);
 const richMenuPayload = {
   size: { width: 2500, height: 1686 },
   selected: true,
-  name: 'LVT Vendor Menu (Test Sandbox)',
+  name: 'LVT Vendor Menu',
   chatBarText: 'เมนูสมาชิกผู้ค้า',
   areas: [
     {
@@ -73,7 +73,7 @@ async function main() {
   });
   const listJson = await listRes.json();
   for (const rm of (listJson.richmenus || [])) {
-    if (rm.name === 'LVT Vendor Menu (Test Sandbox)') {
+    if (rm.name === 'LVT Vendor Menu (Test Sandbox)' || rm.name === 'LVT Vendor Menu') {
       await fetch(`https://api.line.me/v2/bot/richmenu/${rm.richMenuId}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` }

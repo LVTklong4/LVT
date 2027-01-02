@@ -24,6 +24,19 @@ export async function POST(req) {
     }
 
     const { lineUserId, displayName, pictureUrl } = auth;
+    const isTestAccount = isLineTestUser(lineUserId);
+
+    // STRICT SECURITY LOCK: Public self-registration is permanently disabled.
+    // All real customers MUST bind via a 30-min one-time Staff Invite Link + PDPA (/api/line/invite/confirm).
+    // This endpoint is retained strictly for owner sandbox test-phone switching inside LineCustomerHub.
+    if (!isTestAccount || !allowSwitchPhone) {
+      return NextResponse.json({
+        success: false,
+        error: 'self_registration_disabled',
+        message: 'ระบบปิดการผูกเบอร์ด้วยตนเองแล้ว กรุณาขอรับลิงก์เปิดใช้งานสมาชิก (อายุ 30 นาที) จากเจ้าหน้าที่ตลาดนัดลาดสวายวินเทจ'
+      }, { status: 403 });
+    }
+
     const cleanInputPhone = normalizeThaiPhoneNumber(phone);
 
     if (!cleanInputPhone || cleanInputPhone.length < 9) {
@@ -42,63 +55,6 @@ export async function POST(req) {
         error: 'server_configuration',
         message: 'ระบบกำลังปรับปรุงการเชื่อมต่อ กรุณาลองใหม่ภายหลัง'
       }, { status: 503 });
-    }
-
-    const { data: existingUser, error: existingUserError } = await supabaseAdmin
-      .from('line_users')
-      .select('phone')
-      .eq('line_user_id', lineUserId)
-      .maybeSingle();
-
-    if (existingUserError) throw existingUserError;
-
-    const isTestAccount = isLineTestUser(lineUserId);
-
-    // 1.1 While LINE_TEST_MODE=true, block non-test accounts from binding or viewing customer data
-    if (isLineTestMode() && !isTestAccount) {
-      return NextResponse.json({
-        success: false,
-        error: 'test_mode_only',
-        message: 'ระบบบริการตนเองผ่าน LINE อยู่ระหว่างทดสอบเฉพาะเจ้าหน้าที่ จะเปิดให้ใช้งานเร็วๆ นี้'
-      }, { status: 403 });
-    }
-
-    const existingPhone = normalizeThaiPhoneNumber(existingUser?.phone);
-    // 1.2 Real customers: lock 1 LINE ID -> 1 phone permanently (prevent self-switching to snoop on another phone)
-    if (existingPhone && !isTestAccount) {
-      if (existingPhone === cleanInputPhone) {
-        return NextResponse.json({
-          success: false,
-          error: 'already_registered',
-          message: 'บัญชี LINE นี้ได้ลงทะเบียนผูกกับเบอร์โทรศัพท์นี้แล้ว'
-        }, { status: 409 });
-      }
-      return NextResponse.json({
-        success: false,
-        error: 'phone_locked',
-        message: 'บัญชี LINE นี้ผูกกับเบอร์โทรศัพท์ไว้แล้ว ไม่สามารถเปลี่ยนเบอร์ด้วยตนเองได้ กรุณาติดต่อเจ้าหน้าที่ตลาด'
-      }, { status: 403 });
-    }
-
-    // 1.3 Real customers: lock 1 phone -> 1 LINE ID (prevent another LINE account from hijacking an already-bound phone)
-    if (!isTestAccount) {
-      const { data: phoneOwners, error: ownerErr } = await supabaseAdmin
-        .from('line_users')
-        .select('line_user_id')
-        .eq('phone', cleanInputPhone)
-        .neq('line_user_id', lineUserId)
-        .limit(5);
-
-      if (ownerErr) throw ownerErr;
-
-      const hasRealOwner = (phoneOwners || []).some(row => !isLineTestUser(row.line_user_id));
-      if (hasRealOwner) {
-        return NextResponse.json({
-          success: false,
-          error: 'phone_already_bound',
-          message: 'เบอร์โทรศัพท์นี้ถูกผูกกับบัญชี LINE อื่นเรียบร้อยแล้ว หากต้องการเปลี่ยนบัญชี กรุณาติดต่อเจ้าหน้าที่ตลาด'
-        }, { status: 409 });
-      }
     }
 
     // 2. Verify phone across all 3 modules (Monthly / Room / Storage) using supabaseAdmin
