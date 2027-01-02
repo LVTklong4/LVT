@@ -9,7 +9,9 @@ import {
   insertRoomPaymentRecord,
   createRoomReservationRecord,
   updateRoomReservationStatus,
-  insertMoveOutSettlementRecord
+  insertMoveOutSettlementRecord,
+  deleteRoomPaymentAndRevert,
+  resetRoomMonthBillingRecords
 } from '@/services/room/roomLifecycleService';
 
 const RoomContext = createContext(null);
@@ -708,6 +710,20 @@ export function RoomProvider({ children }) {
     return { success: true, payment: saved };
   };
 
+  // --- Delete Payment & Revert to Meter Entry ---
+  const deleteRoomPayment = async ({ txn, invoice = null, reading = null }) => {
+    const res = await deleteRoomPaymentAndRevert({ txn, invoice, reading });
+    await fetchAllRoomData();
+    return res;
+  };
+
+  // --- Reset Unpaid Invoice & Meter Reading Back to Pre-Meter State ---
+  const resetRoomMonthBilling = async ({ roomId, billingMonth, invoiceId = null, reading = null }) => {
+    const res = await resetRoomMonthBillingRecords({ roomId, billingMonth, invoiceId, reading });
+    await fetchAllRoomData();
+    return res;
+  };
+
   const updateContractDeposits = async (contractId, { advance_rent, deposit_amount }) => {
     if (!contractId) return;
     const upd = {
@@ -833,6 +849,8 @@ export function RoomProvider({ children }) {
         showConfirm,
         markInvoicePaid,
         recordRoomPayment,
+        deleteRoomPayment,
+        resetRoomMonthBilling,
         updateContractDeposits,
         createReservation,
         cancelReservation,

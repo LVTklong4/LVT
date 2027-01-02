@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { deleteMeterPhotoByUrl, extractMeterPhotos } from './roomMeterPhotoService';
 
 const MIGRATION_HINT = 'กรุณารันไฟล์ SQL 20261220_room_lifecycle_tables.sql บน Supabase SQL Editor ก่อนใช้งานฟีเจอร์นี้';
 
@@ -159,4 +160,132 @@ export async function insertMoveOutSettlementRecord(settlementData) {
   }
 
   return data;
+}
+
+/**
+ * Deletes an invoice and its matching meter reading (plus uploaded meter photos)
+ * so the room cleanly reverts back to the pre-meter ("จดมิเตอร์") step.
+ */
+export async function resetRoomMonthBillingRecords({ roomId, billingMonth, invoiceId = null, reading = null }) {
+  if (!roomId || !billingMonth) {
+    throw new Error('ไม่พบข้อมูลห้องหรือรอบเดือนที่ต้องการล้างข้อมูล');
+  }
+
+  // Resolve target invoice(s) and ensure no remaining payments are attached before removing invoice
+  let targetInvoiceIds = invoiceId ? [invoiceId] : [];
+  if (targetInvoiceIds.length === 0) {
+    const { data: matchedInvs, error: invLookupErr } = await supabase
+      .from('room_invoices')
+      .select('id')
+      .eq('room_id', roomId)
+      .eq('billing_month', billingMonth);
+    if (invLookupErr) throw new Error(`ตรวจสอบใบแจ้งหนี้ไม่สำเร็จ: ${invLookupErr.message}`);
+    targetInvoiceIds = (matchedInvs || []).map((inv) => inv.id).filter(Boolean);
+  }
+
+  for (const invId of targetInvoiceIds) {
+    const { data: remainingPays, error: checkErr } = await supabase
+      .from('room_payments')
+      .select('id')
+      .eq('invoice_id', invId)
+      .limit(1);
+    if (checkErr) throw new Error(`ตรวจสอบประวัติชำระเงินไม่สำเร็จ: ${checkErr.message}`);
+    if (remainingPays && remainingPays.length > 0) {
+      throw new Error('ยังมีรายการรับชำระเงินผูกอยู่กับใบแจ้งหนี้นี้ กรุณาลบรายการชำระเงินให้ครบก่อน');
+    }
+
+    const { error: invErr } = await supabase.from('room_invoices').delete().eq('id', invId);
+    if (invErr) throw new Error(`ลบใบแจ้งหนี้ไม่สำเร็จ: ${invErr.message}`);
+  }
+
+  // Clean up meter photos in storage (best-effort) before deleting DB reading rows
+  let readingsToClean = reading ? [reading] : [];
+  if (readingsToClean.length === 0) {
+    const { data: foundReadings } = await supabase
+      .from('room_meter_readings')
+      .select('id, meter_photo_url, water_photo_url, elec_photo_url')
+      .eq('room_id', roomId)
+      .eq('billing_month', billingMonth);
+    if (foundReadings) readingsToClean = foundReadings;
+  }
+
+  for (const r of readingsToClean) {
+    const { waterPhotoUrl, elecPhotoUrl } = extractMeterPhotos(r);
+    if (waterPhotoUrl) await deleteMeterPhotoByUrl(waterPhotoUrl);
+    if (elecPhotoUrl && elecPhotoUrl !== waterPhotoUrl) await deleteMeterPhotoByUrl(elecPhotoUrl);
+  }
+
+  const { error: meterErr } = await supabase
+    .from('room_meter_readings')
+    .delete()
+    .eq('room_id', roomId)
+    .eq('billing_month', billingMonth);
+  if (meterErr) throw new Error(`ลบข้อมูลมิเตอร์ไม่สำเร็จ: ${meterErr.message}`);
+
+  return { success: true };
+}
+
+/**
+ * Deletes a room payment row; if linked to an invoice and no other payments remain,
+ * automatically deletes the invoice & meter reading to revert back to the "จดมิเตอร์" step.
+ */
+export async function deleteRoomPaymentAndRevert({ txn, invoice = null, reading = null }) {
+  if (!txn?.id) throw new Error('ไม่พบรหัสรายการชำระเงินที่ต้องการลบ');
+
+  const { error: delPayErr } = await supabase.from('room_payments').delete().eq('id', txn.id);
+  if (delPayErr) throw new Error(`ลบรายการชำระเงินไม่สำเร็จ: ${delPayErr.message}`);
+
+  if (txn.slip_url) {
+    await deleteMeterPhotoByUrl(txn.slip_url);
+  }
+
+  if (!txn.invoice_id) {
+    return { success: true, revertedToMeter: false, remainingPaid: 0 };
+  }
+
+  // Re-check remaining payments on this invoice directly from Supabase
+  const { data: siblingPayments, error: sibErr } = await supabase
+    .from('room_payments')
+    .select('id, amount')
+    .eq('invoice_id', txn.invoice_id);
+  if (sibErr) throw new Error(`ตรวจสอบยอดชำระคงเหลือไม่สำเร็จ: ${sibErr.message}`);
+
+  const remainingCount = (siblingPayments || []).length;
+  const remainingPaid = (siblingPayments || []).reduce((sum, p) => sum + Number(p.amount || 0), 0);
+
+  // Resolve invoice room_id & billing_month if not already passed
+  let targetInv = invoice;
+  if (!targetInv || !targetInv.room_id || !targetInv.billing_month) {
+    const { data: fetchedInv } = await supabase
+      .from('room_invoices')
+      .select('id, room_id, billing_month, total_amount')
+      .eq('id', txn.invoice_id)
+      .maybeSingle();
+    targetInv = fetchedInv || targetInv;
+  }
+
+  if (remainingCount === 0 && targetInv?.room_id && targetInv?.billing_month) {
+    await resetRoomMonthBillingRecords({
+      roomId: targetInv.room_id,
+      billingMonth: targetInv.billing_month,
+      invoiceId: targetInv.id,
+      reading
+    });
+    return { success: true, revertedToMeter: true, remainingPaid: 0, billingMonth: targetInv.billing_month };
+  }
+
+  // Still has other partial payment installments -> update invoice paid_amount
+  const totalAmt = Number(targetInv?.total_amount || 0);
+  const nextStatus = remainingPaid >= totalAmt && totalAmt > 0 ? 'paid' : 'partial';
+  const { error: updInvErr } = await supabase
+    .from('room_invoices')
+    .update({
+      payment_status: nextStatus,
+      paid_amount: remainingPaid,
+      updated_at: new Date().toISOString()
+    })
+    .eq('id', txn.invoice_id);
+  if (updInvErr) throw new Error(`อัปเดตยอดคงเหลือใบแจ้งหนี้ไม่สำเร็จ: ${updInvErr.message}`);
+
+  return { success: true, revertedToMeter: false, remainingPaid, billingMonth: targetInv?.billing_month || '' };
 }

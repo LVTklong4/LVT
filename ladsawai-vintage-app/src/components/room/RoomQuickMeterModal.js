@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { X, Droplet, Zap, Camera, Check, AlertCircle, Lock, ChevronDown, ChevronUp, RotateCcw } from 'lucide-react';
+import { X, Droplet, Zap, Camera, Check, AlertCircle, Lock, ChevronDown, ChevronUp, RotateCcw, Trash2 } from 'lucide-react';
 import { useRoom } from '@/context/RoomContext';
 import { DEFAULT_ROOM_WATER_RATE, DEFAULT_ROOM_ELEC_RATE } from '@/config/roomRatesConfig';
 import { useAuthAdmin } from '@/context/AuthAdminContext';
@@ -30,7 +30,7 @@ export default function RoomQuickMeterModal({
   invoice,
   billingMonth
 }) {
-  const { meterReadings, saveMeterReading, updateMeterPhotos, generateInvoice, showToast } = useRoom();
+  const { meterReadings, saveMeterReading, updateMeterPhotos, generateInvoice, resetRoomMonthBilling, showToast, showConfirm } = useRoom();
   const { adminUser } = useAuthAdmin();
 
   const [waterPrevInput, setWaterPrevInput] = useState('0');
@@ -49,6 +49,7 @@ export default function RoomQuickMeterModal({
   const [waterPhotoUrl, setWaterPhotoUrl] = useState(null);
   const [elecPhotoUrl, setElecPhotoUrl] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const [error, setError] = useState('');
   const [previewOpen, setPreviewOpen] = useState(false);
 
@@ -410,6 +411,42 @@ export default function RoomQuickMeterModal({
                 {grandTotal.toLocaleString()} บาท
               </span>
             </div>
+
+            {(reading || invoice) && !isInvoicePaidOrPartial && (
+              <button
+                type="button"
+                disabled={saving || resetting}
+                onClick={async () => {
+                  const ok = await showConfirm({
+                    title: 'ล้างข้อมูลมิเตอร์และใบแจ้งหนี้',
+                    message: `ยืนยันล้างข้อมูลมิเตอร์และใบแจ้งหนี้ห้อง ${room.room_no} (รอบ ${billingMonth}) เพื่อย้อนกลับเป็นสถานะ "ยังไม่จดมิเตอร์"?`,
+                    confirmText: 'ล้างข้อมูลรอบนี้',
+                    isDanger: true
+                  });
+                  if (!ok) return;
+                  setResetting(true);
+                  setError('');
+                  try {
+                    await resetRoomMonthBilling({
+                      roomId: room.id,
+                      billingMonth,
+                      invoiceId: invoice?.id || null,
+                      reading: reading || null
+                    });
+                    showToast(`ล้างข้อมูลมิเตอร์และใบแจ้งหนี้ห้อง ${room.room_no} เรียบร้อยแล้ว`, 'สำเร็จ');
+                    onClose();
+                  } catch (err) {
+                    setError(err?.message || 'ล้างข้อมูลมิเตอร์ไม่สำเร็จ');
+                  } finally {
+                    setResetting(false);
+                  }
+                }}
+                className="w-full min-h-[44px] py-2 px-3 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <Trash2 className="w-4 h-4" />
+                <span>{resetting ? 'กำลังล้างข้อมูล...' : 'ล้างข้อมูลมิเตอร์และใบแจ้งหนี้รอบนี้ (จดใหม่)'}</span>
+              </button>
+            )}
 
             {error && (
               <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-bold flex items-start gap-2">
